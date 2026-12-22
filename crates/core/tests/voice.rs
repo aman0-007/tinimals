@@ -113,6 +113,7 @@ fn acts_on_the_screen() {
         ("LastApp", &["go to the last app", "switch to previous app", "open the previous app"]),
         ("QuickSettings", &["open quick settings"]),
         ("CloseShade", &["close notifications"]),
+        ("CloseAll", &["close all apps", "close all"]),
         ("Lock", &["lock the phone", "lock screen"]),
         ("Screenshot", &["take a screenshot", "take screenshot"]),
         ("VolumeUp", &["volume up", "increase the volume", "turn the volume up"]),
@@ -190,4 +191,20 @@ fn takes_the_first_version_that_makes_sense() {
     assert_eq!(any(&["type hello", "scroll down"]), understand_all("type hello", &[], &NOW));
     assert_eq!(any(&["yes"]), Some(vec![Request::Answer(true)]));
     assert_eq!(any(&["yet", "yes"]), None, "a guess must not agree to anything");
+}
+
+#[test]
+fn closes_apps() {
+    let apps = ["Maps", "WhatsApp", "WhatsApp Business", "YouTube"].map(str::to_owned);
+    let one = |text: &str| understand_all(text, &apps, &NOW);
+    for text in ["close WhatsApp", "please close the WhatsApp", "quit whats app", "exit WhatsApp", "close WhatsApp app", "hey foxy close whatsapp"] {
+        assert_eq!(one(text), Some(vec![Request::CloseApp(Some(1))]), "{text}");
+    }
+    for text in ["close app", "close this app", "close the app", "close it"] {
+        assert_eq!(one(text), Some(vec![Request::CloseApp(None)]), "{text}");
+    }
+    assert_eq!(one("close WhatsApp and open YouTube"), Some(vec![Request::CloseApp(Some(1)), Request::OpenApp(3)]));
+    for text in ["close the door", "close the tab", "close Instagram"] {
+        assert_eq!(one(text), None, "{text}");
+    }
 }

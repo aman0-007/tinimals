@@ -54,6 +54,8 @@ data class Status(
 /** Something spoken that only the app can do. */
 sealed interface Deed {
     data class OpenApp(val index: Int) : Deed
+    /** The same, or null for whichever is in front. */
+    data class CloseApp(val index: Int?) : Deed
     data class Flashlight(val on: Boolean) : Deed
     data class TakePhoto(val selfie: Boolean) : Deed
     data object Hide : Deed
@@ -73,8 +75,8 @@ sealed interface Touch {
 
     /** The phone's own buttons. */
     enum class Key {
-        BACK, HOME, RECENTS, LAST_APP, NOTIFICATIONS, QUICK_SETTINGS, CLOSE_SHADE, LOCK, SCREENSHOT, VOLUME_UP, VOLUME_DOWN, MUTE,
-        UNMUTE,
+        BACK, HOME, RECENTS, LAST_APP, NOTIFICATIONS, QUICK_SETTINGS, CLOSE_SHADE, CLOSE_ALL, LOCK, SCREENSHOT, VOLUME_UP,
+        VOLUME_DOWN, MUTE, UNMUTE,
     }
 
     data class Press(val key: Key) : Touch
@@ -236,6 +238,7 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("session") -> Deed.Session(json.getBoolean("session"))
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
+    json is JSONObject && json.has("close_app") -> Deed.CloseApp(if (json.isNull("close_app")) null else json.getInt("close_app"))
     json is JSONObject && json.has("flashlight") -> Deed.Flashlight(json.getBoolean("flashlight"))
     json is JSONObject && json.has("take_photo") -> Deed.TakePhoto(json.getJSONObject("take_photo").getBoolean("selfie"))
     else -> error("unknown deed: $json")

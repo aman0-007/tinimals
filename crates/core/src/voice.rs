@@ -14,6 +14,8 @@ pub enum Request {
     Flashlight(Option<bool>),
     /// Index into the list of app names.
     OpenApp(usize),
+    /// The same, or whichever is in front.
+    CloseApp(Option<usize>),
     Remember(Entry),
     Photo { selfie: bool },
     FlipCoin,
@@ -42,11 +44,16 @@ const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "conf
 const NO: [&str; 8] = ["no", "nope", "no dont", "dont send", "dont send it", "do not send", "cancel", "cancel it"];
 
 /// A request may follow another one only if it starts with one of these.
-const VERBS: [&str; 35] = [
+const VERBS: [&str; 37] = [
     "open", "launch", "scroll", "swipe", "go", "tap", "click", "press", "type", "write", "send", "read", "message", "show",
     "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat", "change", "replace",
-    "lock", "close", "volume", "mute", "unmute", "increase", "reduce",
+    "lock", "close", "quit", "exit", "volume", "mute", "unmute", "increase", "reduce",
 ];
+
+const OPEN: [&str; 4] = ["open", "launch", "start", "run"];
+const CLOSE: [&str; 3] = ["close", "quit", "exit"];
+/// Said after those, exactly, for the app in front.
+const THIS: [&str; 7] = ["app", "the app", "this app", "current app", "the current app", "this", "it"];
 
 const PHRASES: [(&str, Request); 36] = [
     ("start listening", Request::Session(true)),
@@ -147,6 +154,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     let spoken = words.concat();
     answer(&words)
         .or_else(|| touch::dictation(raw).map(Request::Touch))
+        .or_else(|| close_app(&words, apps, SURE))
         .or_else(|| phrase(&spoken, SURE))
         .or_else(|| touch::scroll(&words).map(|t| Request::Touch(vec![t])))
         .or_else(|| photo(&words))
@@ -154,6 +162,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
         .or_else(|| open_app(&words, apps, SURE))
         .or_else(|| touch::chat(raw).map(Request::Touch))
         .or_else(|| open_app(&words, apps, 0.7))
+        .or_else(|| close_app(&words, apps, 0.7))
         .or_else(|| touch::tap(raw, &words).map(|t| Request::Touch(vec![t])))
         .or_else(|| parse(&reminder(&words), now).ok().map(Request::Remember))
         .or_else(|| phrase(&spoken, LIKELY))
@@ -216,9 +225,25 @@ fn flashlight(words: &[String]) -> Option<Request> {
 }
 
 fn open_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
+    named_app(words, &OPEN, apps, least).map(Request::OpenApp)
+}
+
+fn close_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
+    let (verb, rest) = words.split_first()?;
+    if CLOSE.contains(&verb.as_str()) && THIS.contains(&rest.join(" ").as_str()) {
+        return Some(Request::CloseApp(None));
+    }
+    // "app" may belong to the name, as in "whats app", or not.
+    let shorter = words.strip_suffix(&["app".to_owned()]).filter(|w| w.len() > 1);
+    let named = |words| named_app(words, &CLOSE, apps, least);
+    named(words).or_else(|| shorter.and_then(named)).map(|app| Request::CloseApp(Some(app)))
+}
+
+/// The app in "open WhatsApp", if it starts with one of the `verbs`.
+fn named_app(words: &[String], verbs: &[&str], apps: &[String], least: f32) -> Option<usize> {
     let (verb, name) = words.split_first()?;
     let name = if name.first().is_some_and(|w| w == "the" || w == "my") { &name[1..] } else { name };
-    if name.is_empty() || !["open", "launch", "start", "run"].iter().any(|v| similarity(verb, v) >= 0.75) {
+    if name.is_empty() || !verbs.iter().any(|v| similarity(verb, v) >= 0.75) {
         return None;
     }
     let wanted = name.concat();
@@ -241,7 +266,7 @@ fn open_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
     };
     let scored = apps.iter().enumerate().map(|(i, app)| (score(app), i));
     let (best, index) = scored.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))?;
-    (best >= least).then_some(Request::OpenApp(index))
+    (best >= least).then_some(index)
 }
 
 /// Lower-case words without politeness, and with numbers as digits.

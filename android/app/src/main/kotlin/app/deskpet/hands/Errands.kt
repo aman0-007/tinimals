@@ -8,6 +8,8 @@ sealed interface Step {
     /** Something the pet does itself. [opens] is the app that comes to the front, if any. */
     class Do(val opens: String? = null, val act: () -> Unit) : Step
     class Use(val touch: Touch) : Step
+    /** Closes the app with this package name, or whichever is in front. */
+    class Close(val app: String? = null, val name: String? = null) : Step
 }
 
 /**
@@ -95,6 +97,7 @@ class Errands(
                     tell(started, step.act)
                     hands.settle(step.opens)
                 }
+                is Step.Close -> hands.close(step.app, step.name)
                 is Step.Use -> hands.perform(step.touch)?.let { question ->
                     return tell(started) {
                         pending = Pending(question, steps.drop(i + 1))
