@@ -13,6 +13,10 @@ const SETTLE_SPEED: f32 = 420.0;
 /// Walking speed in body widths per second, so it suits every size.
 const WALK_WIDTHS: f32 = 0.55;
 const RUN_WIDTHS: f32 = 1.7;
+/// Seconds to get up to walking speed, and to slow down again.
+const EASE: f32 = 0.35;
+/// Share of full speed at the very start and end of a walk.
+const CREEP: f32 = 0.15;
 /// Letting go faster than this is a throw.
 const ROUGH: f32 = 900.0;
 const STRETCH: f32 = 1.88;
@@ -103,6 +107,8 @@ pub struct Pet {
     state: State,
     /// Seconds until the current state ends. Infinite when only input ends it.
     left: f32,
+    /// Seconds since setting off or turning round.
+    stride: f32,
     /// Index into the animation, or usize::MAX before its first frame.
     frame: usize,
     frame_left: f32,
@@ -139,6 +145,7 @@ impl Pet {
             vy: 0.0,
             state: State::Idle,
             left: 2.0,
+            stride: 0.0,
             frame: usize::MAX,
             frame_left: 0.0,
             grab: (0.0, 0.0),
@@ -236,6 +243,7 @@ impl Pet {
         if self.state != state {
             self.x += std::mem::take(&mut self.tucked);
             self.state = state;
+            self.stride = 0.0;
             self.restart_animation();
         }
     }
@@ -354,9 +362,12 @@ impl Pet {
         }
         let dir = if self.facing_left { -1.0 } else { 1.0 };
         let speed = if self.state == State::Run { RUN_WIDTHS } else { WALK_WIDTHS };
-        let step = dir * speed * self.w * dt;
+        self.stride += dt;
+        let ease = (self.stride.min(self.left) / EASE).clamp(CREEP, 1.0);
+        let step = dir * speed * ease * self.w * dt;
         if !world.is_open(self.x + step + dir * self.w / 2.0, self.y - 1.0) {
             self.facing_left = !self.facing_left;
+            self.stride = 0.0;
             return;
         }
         self.x += step;
