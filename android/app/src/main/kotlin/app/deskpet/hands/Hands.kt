@@ -46,6 +46,10 @@ class Hands(
             is Touch.Scroll -> scroll(touch)
             is Touch.Press -> press(touch.key)
             is Touch.Tap -> return tap(touch.name, before)
+            is Touch.DoubleTap -> return tap(touch.name, before) { it.middle(phone::doubleTap) }
+            is Touch.Hold -> return tap(touch.name, before) { if (!it.hold()) it.middle(phone::hold) }
+            is Touch.Zoom -> phone.zoom(touch.closer)
+            is Touch.Change -> if (!fieldOf(look()).edit(touch.how)) cannot(R.string.cannot_edit)
             Touch.Numbers -> showMarks(tappable(look()))
             is Touch.Type -> type(touch.text)
             is Touch.Replace -> replace(touch.old, touch.new)
@@ -54,6 +58,7 @@ class Hands(
             Touch.Send -> return askToSend(look())
             is Touch.OpenChat -> chats.open(touch.person)
             Touch.ReadLast -> read(chats.lastMessage(look()))
+            Touch.ReadScreen -> readScreen(look())
         }
         pause(SETTLE)
         return null
@@ -142,12 +147,12 @@ class Hands(
     }
 
     /** Presses whatever belongs to [element], unless it would send or pay. */
-    fun press(screen: Screen, element: Element): Question? {
+    fun press(screen: Screen, element: Element, act: (Element) -> Unit = ::click): Question? {
         val target = screen.target(element)
         if (screen.isSend(target)) return askToSend(screen)
         val words = screen.inside(target).map { it.label } + element.label
         if (words.any(Safety::spendsMoney)) cannot(R.string.spends_money)
-        click(target)
+        act(target)
         return null
     }
 
@@ -223,16 +228,18 @@ class Hands(
             phone.press(Touch.Key.RECENTS)
         } else if (key == Touch.Key.CLOSE_ALL) {
             closeAll()
+        } else if (key == Touch.Key.BRIGHTNESS_UP || key == Touch.Key.BRIGHTNESS_DOWN) {
+            if (!phone.brighten(key == Touch.Key.BRIGHTNESS_UP)) cannot(R.string.cannot_brighten)
         } else {
             phone.press(key)
         }
     }
 
-    private fun tap(name: String, marks: List<Element>): Question? {
+    private fun tap(name: String, marks: List<Element>, act: (Element) -> Unit = ::click): Question? {
         val screen = look()
         name.toIntOrNull()?.let { marks.getOrNull(it - 1) }?.let {
             if (!it.isStillThere()) cannot(R.string.changed)
-            return press(screen, it)
+            return press(screen, it, act)
         }
         val labelled = screen.elements.filter { it.label.isNotBlank() }
         val found = choose(name, labelled.map { it.label }).map { labelled[it] }.distinctBy { screen.target(it).area }
@@ -241,7 +248,7 @@ class Hands(
             showMarks(found)
             cannot(R.string.which_one)
         }
-        return press(screen, found.single())
+        return press(screen, found.single(), act)
     }
 
     private fun tappable(screen: Screen) =
@@ -253,7 +260,17 @@ class Hands(
     }
 
     private fun click(element: Element) {
-        if (!element.click()) element.area.let { phone.tap(it.left + it.width / 2, it.top + it.height / 2) }
+        if (!element.click()) element.middle(phone::tap)
+    }
+
+    private fun Element.middle(touch: (Int, Int) -> Unit) = touch(area.left + area.width / 2, area.top + area.height / 2)
+
+    /** Whatever is written there, from top to bottom, but not for minutes. */
+    private fun readScreen(screen: Screen) {
+        val words = screen.elements.filter { it.area.height > 0 && it.label.isNotBlank() }.sortedBy { it.area.top }.map { it.label.trim() }
+        val all = words.distinct().joinToString(". ")
+        if (all.isEmpty()) cannot(R.string.cannot_see)
+        read(if (all.length > MOST_READ) all.take(MOST_READ).substringBeforeLast(' ') + "…" else all)
     }
 
     private fun scroll(touch: Touch.Scroll) {
@@ -289,6 +306,7 @@ class Hands(
         private const val SWIPING = 400L
         private val CLOSE_ALL = setOf("close all", "clear all")
         private const val MOST_PAGES = 40
+        private const val MOST_READ = 500
 
         /** Which of [names] was meant; several if it is not clear. */
         fun choose(wanted: String, names: List<String>): List<Int> =

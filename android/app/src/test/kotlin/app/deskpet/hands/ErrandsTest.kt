@@ -305,4 +305,38 @@ class ErrandsTest : Errands.Report {
         assertEquals(listOf("light", "opened"), done)
         assertEquals(listOf(true, false), working)
     }
+
+    @Test
+    fun `uses its fingers in other ways`() {
+        phone.page = FakePhone.Page.CHAT
+        phone.person = "Mom"
+        say("long press ok")
+        say("zoom in")
+        say("double tap are you coming")
+        assertEquals(listOf("hold 540 545", "zoom in", "double tap 540 745"), phone.pressed.takeLast(3))
+        say("brightness up")
+        assertEquals(context.getString(app.deskpet.R.string.cannot_brighten), failure)
+        phone.mayBrighten = true
+        say("increase the brightness")
+        assertEquals("brighter true", phone.pressed.last())
+        say("read the screen")
+        assertTrue(heard.last(), heard.last().contains("Are you coming?"))
+        say("select all")
+        assertNull(failure)
+    }
+
+    @Test
+    fun `holding a pay or send button is no way around the rules`() {
+        phone.page = FakePhone.Page.SHOP
+        say("long press pay")
+        assertNotNull(failure)
+        say("double tap pay")
+        assertNotNull(failure)
+        assertFalse("pay" in phone.pressed || phone.pressed.any { it.startsWith("hold") || it.startsWith("double") })
+        phone.page = FakePhone.Page.CHAT
+        phone.draft = "hello"
+        say("double tap send")
+        assertNotNull(question)
+        assertTrue(phone.sent.isEmpty())
+    }
 }

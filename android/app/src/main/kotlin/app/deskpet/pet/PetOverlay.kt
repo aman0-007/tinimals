@@ -26,6 +26,7 @@ class PetOverlay(
     private val print = PrintView(context, ::open)
     private val ask = AskView(context, brain::answer)
     private val marks = MarksView(context, bubble.seeThrough)
+    private val sky = SkyView(context, bubble.seeThrough)
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
@@ -57,6 +58,7 @@ class PetOverlay(
         menu.close()
         bubble.hide()
         coin.hide()
+        sky.hide()
         ask.hide()
         marks.hide()
         brain.onPrint = {}
@@ -71,7 +73,7 @@ class PetOverlay(
         val screen = usableScreen()
         if (view.character != brain.character) {
             view.character = brain.character
-            coin.coin = brain.character.coin
+            coin.sheet = brain.character.coin
         }
         val scale = brain.settings.size.scale(context.resources.displayMetrics.density)
         if (screen != this.screen || scale != this.scale) {
@@ -113,7 +115,11 @@ class PetOverlay(
         window.show(pet.left, pet.top, pet.width, pet.height)
         view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.wears)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
-        if (ask.show(brain.question, pet, screen)) bubble.hide() else bubble.show(brain.speech, petAndCoin, screen)
+        val isAsking = ask.show(brain.question, pet, screen)
+        // One thing at a time above its head.
+        val hasRoom = petAndCoin == pet && !isAsking
+        val everything = sky.show(if (hasRoom) brain.picture.sky else -1, scale, petAndCoin, screen)
+        if (isAsking) bubble.hide() else bubble.show(brain.speech, everything, screen)
         marks.show(brain.marks, screen.left + screen.right, screen.top + screen.bottom)
     }
 

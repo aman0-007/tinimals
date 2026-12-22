@@ -27,4 +27,5 @@ enum class Animal(
     GIZMO("gizmo", R.string.gizmo, R.drawable.ic_gizmo, "hey hooty, hey owl, hey gizmo", 1.05f),
     TOCKY("tocky", R.string.tocky, R.drawable.ic_tocky, "hello turtle, hey turtle, hey tocky", 0.75f),
     POCKETS("pockets", R.string.pockets, R.drawable.ic_pockets, "hey pockets", 1.1f),
+    BENNY("benny", R.string.benny, R.drawable.ic_benny, "hey benny", 0.95f),
 }

@@ -112,7 +112,7 @@
     <string name="hands_allow">See and touch other apps</string>
     <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
     <string name="hands_contacts">Find people in my contacts</string>
-    <string name="hands_examples">Say \"start listening\", then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · go back · close WhatsApp · stop listening</string>
+    <string name="hands_examples">Say \"start listening\", then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · long press photos · zoom in · copy that · paste · read the screen · brightness up · split screen · call Mom · navigate to India Gate · search for pasta recipes · open wifi settings · go back · close WhatsApp · stop listening</string>
     <string name="app_info">App info</string>
     <string name="on">On</string>
     <string name="yes">Yes</string>
@@ -169,7 +169,27 @@
     <string name="gizmo">Gizmo</string>
     <string name="tocky">Tocky</string>
     <string name="pockets">Pockets</string>
-    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave. A quick swipe across your pet rolls it over.</string>
+    <string name="benny">Benny</string>
+
+    <!-- Music, the weather and opening things -->
+    <string name="previous_song">Previous song</string>
+    <string name="play_or_pause">Play or pause</string>
+    <string name="next_song">Next song</string>
+    <string name="no_music">Nothing to play yet. Start a song in your music app once, or say: play, and its name</string>
+    <string name="weather">Weather</string>
+    <string name="town">Your town</string>
+    <string name="town_help">Your pet dresses for the weather there. Only the town is sent, to Open-Meteo.com. Leave it empty to switch this off.</string>
+    <string name="town_looking">Looking for it…</string>
+    <string name="town_saved">Saved! Now showing the weather in %1$s. Data by Open-Meteo.com (CC BY 4.0)</string>
+    <string name="town_unknown">I can\'t find that town. Try the English spelling, or a bigger town nearby</string>
+    <string name="need_weather_internet">I couldn\'t reach the weather service. Is the internet on?</string>
+    <string name="need_contacts">Allow the contacts in my app first, so I can find the number</string>
+    <string name="no_contact">I can\'t find that name in your contacts</string>
+    <string name="which_contact">Several people are called that. Say the whole name</string>
+    <string name="cannot_edit">That isn\'t possible in this text</string>
+    <string name="cannot_brighten">Allow me to change the brightness in my app first</string>
+    <string name="hands_brightness">Change the brightness</string>
+    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
 
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>

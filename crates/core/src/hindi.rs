@@ -116,7 +116,7 @@ const HINT: &str = "zara jara please plz jaldi ab abhi mera meri mere";
 const HINDI: &str = "karo karna kariye kijiye kardo kholo khol kholna kholiye kholdo bhejo bhej bhejna bhejdo bhejiye bolo kaho likho \
     batao jao jaao jaiye chalo aao neeche nichey upar uper oopar peeche wapas vapas jalao jalado bujhao band chalu chalao dabao dabaye \
     khincho kheecho khicho kheench nikalo padho sunao suno sunna sunte dikhao mitao hatao badhao badha ghatao ruko rukja chup nacho \
-    naacho kudo khao ghumo palto khelo dahado hilao uchalo sikka kitne kitni kitna baje samay lagao yaad haan nahi nahin mat rehne bas lo";
+    naacho kudo khao ghumo palto khelo dahado hilao uchalo mausam mosam barish baarish gana gaana gaane bajao baja agla pichla sikka kitne kitni kitna baje samay lagao yaad haan nahi nahin mat rehne bas lo";
 
 const NUMBERS: [(&str, u32); 19] = [
     ("ek", 1), ("do", 2), ("teen", 3), ("char", 4), ("chaar", 4), ("paanch", 5), ("chhe", 6), ("chah", 6), ("saat", 7), ("aath", 8),
@@ -209,6 +209,20 @@ fn simple(words: &[Word], has: &dyn Fn(&str) -> bool) -> Option<String> {
     let is_off = has("band off mat bas");
     if has("sunna suno sunte") {
         return is(if is_off { "stop listening" } else { "start listening" });
+    }
+    if has("mausam mosam") || has("barish baarish") && has("ho rahi hai kya") {
+        return is("what is the weather");
+    }
+    if has("gana gaana gaane music song") {
+        let named: Vec<&str> = words.iter().filter(|w| !w.is("gana gaana gaane music song ka ke ki wala koi ek bajao baja chalao chalu karo kar lagao sunao play")).map(|w| w.raw).collect();
+        return match () {
+            () if has("agla agle next") => is("next song"),
+            () if has("pichla pichle previous") => is("previous song"),
+            () if is_off || has("roko ruko pause stop") => is("pause the music"),
+            () if !has("bajao baja chalao chalu lagao sunao play") => None,
+            () if named.is_empty() => is("play music"),
+            () => Some(format!("play {}", named.join(" "))),
+        };
     }
     if has("sikka") {
         return is("flip a coin");

@@ -24,6 +24,8 @@ interface Element {
     fun click(): Boolean
     fun write(text: String): Boolean
     fun enter(): Boolean
+    fun hold(): Boolean
+    fun edit(how: Touch.Edit): Boolean
     fun scroll(forward: Boolean): Boolean
 
     /** Swipes it away, such as an app from the recent ones. */
@@ -63,6 +65,12 @@ interface Phone {
     fun screen(): Screen?
     fun press(key: Touch.Key)
     fun tap(x: Int, y: Int)
+    fun hold(x: Int, y: Int)
+    fun doubleTap(x: Int, y: Int)
+    /** Two fingers that move apart to see things [closer], or together. */
+    fun zoom(closer: Boolean)
+    /** Returns false if the user has not allowed it. */
+    fun brighten(isUp: Boolean): Boolean
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int)
 
     /** True for the moment that a page of the pet's own is in the way. */

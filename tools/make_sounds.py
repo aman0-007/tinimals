@@ -121,6 +121,17 @@ def shimmer(t, _):
     return out
 
 
+def whistle(t, noise):
+    """Whistles three notes, sliding from one to the next."""
+    out, notes = 0.0, ((0.0, 0.28, 1050, 1320), (0.34, 0.26, 1320, 1180), (0.68, 0.6, 1180, 1580))
+    for start, length, low, high in notes:
+        age = t - start
+        if 0 < age < length:
+            pitch = low + (high - low) * min(1, age / length * 1.6)
+            out += hump(age, 0, length) * (math.sin(TAU * pitch * age + 0.3 * math.sin(TAU * 6 * age)) + 0.06 * noise)
+    return out
+
+
 SOUNDS = {
     "fox": (0.6, yip),
     "panda": (1.5, tumble),
@@ -131,6 +142,7 @@ SOUNDS = {
     "gizmo": (2.0, contraption),
     "tocky": (1.9, ticking),
     "pockets": (1.5, shimmer),
+    "benny": (1.5, whistle),
 }
 
 for animal, (seconds, tone) in SOUNDS.items():

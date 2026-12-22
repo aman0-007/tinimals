@@ -28,6 +28,9 @@ class HandsCard(private val activity: Activity) {
             if (hasContacts || shouldShowRequestPermissionRationale(READ_CONTACTS)) openAppInfo()
             else requestPermissions(arrayOf(READ_CONTACTS), 0)
         }))
+        view.addView(row(getString(R.string.hands_brightness), state(Settings.System.canWrite(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }))
         if (isAllowed) view.addView(text(getString(R.string.hands_examples), 13f, R.color.muted))
     }
 

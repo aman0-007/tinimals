@@ -338,7 +338,8 @@ impl Pet {
         // Not twice in a row, and not when it is late or in a bad mood.
         let is_fit = !matches!(feeling, Feeling::Grumpy | Feeling::Sleepy) && !matches!(self.state, State::Do(_));
         if is_fit && self.music && self.random() < FUN_WITH_MUSIC {
-            return self.perform(Move::Dance, c);
+            let m = if self.random() < 0.5 { Move::Dance } else { Move::Groove };
+            return self.perform(m, c);
         }
         if is_fit && self.random() < fun(feeling, routine) {
             let is_mealtime = matches!(self.hour, 8 | 13 | 20);

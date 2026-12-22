@@ -116,3 +116,18 @@ fn learns_what_it_mishears() {
     lessons.forget(9);
     assert_eq!(lessons.apply("open wats up"), "open wats up");
 }
+
+#[test]
+fn asks_for_music_and_the_weather() {
+    for (hindi, english) in [
+        ("mausam kaisa hai", "what is the weather"),
+        ("मौसम कैसा है", "what is the weather"),
+        ("gana bajao", "play music"),
+        ("gana band karo", "pause the music"),
+        ("agla gana bajao", "next song"),
+        ("pichla gana", "previous song"),
+        ("Kesariya gana bajao", "play Kesariya"),
+    ] {
+        assert_eq!(in_english(hindi).as_deref(), Some(english), "{hindi}");
+    }
+}

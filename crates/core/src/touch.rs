@@ -41,6 +41,21 @@ pub enum Key {
     VolumeDown,
     Mute,
     Unmute,
+    BrightnessUp,
+    BrightnessDown,
+    SplitScreen,
+    /// Shows the choice to restart or switch off.
+    PowerMenu,
+    AllApps,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Edit {
+    SelectAll,
+    Copy,
+    Cut,
+    Paste,
 }
 
 /// One thing to do in the app that is open.
@@ -51,6 +66,12 @@ pub enum Touch {
     Press { key: Key },
     /// A label, or a number shown by `Numbers`.
     Tap { name: String },
+    /// The same, but twice, or for longer.
+    DoubleTap { name: String },
+    Hold { name: String },
+    /// With two fingers.
+    Zoom { closer: bool },
+    Edit { how: Edit },
     /// Put a number on everything that can be tapped.
     Numbers,
     Type { text: String },
@@ -62,9 +83,14 @@ pub enum Touch {
     Send,
     OpenChat { person: String },
     ReadLast,
+    /// Everything that is visible.
+    ReadScreen,
 }
 
-const PHRASES: [(&str, Touch); 22] = [
+const PAGE_DOWN: Touch = Touch::Scroll { toward: Toward::Down, far: Far::Page };
+const PAGE_UP: Touch = Touch::Scroll { toward: Toward::Up, far: Far::Page };
+
+const PHRASES: &[(&str, Touch)] = &[
     // Close to "send the message", so it has to be known exactly.
     ("read the message", Touch::ReadLast),
     ("read message", Touch::ReadLast),
@@ -88,9 +114,32 @@ const PHRASES: [(&str, Touch); 22] = [
     ("send this", Touch::Send),
     ("press send", Touch::Send),
     ("click send", Touch::Send),
+    ("read the screen", Touch::ReadScreen),
+    ("read this page", Touch::ReadScreen),
+    ("read this", Touch::ReadScreen),
+    ("read it to me", Touch::ReadScreen),
+    ("what is on the screen", Touch::ReadScreen),
+    ("zoom in", Touch::Zoom { closer: true }),
+    ("zoom out", Touch::Zoom { closer: false }),
+    ("select all", Touch::Edit { how: Edit::SelectAll }),
+    ("select everything", Touch::Edit { how: Edit::SelectAll }),
+    ("copy", Touch::Edit { how: Edit::Copy }),
+    ("copy that", Touch::Edit { how: Edit::Copy }),
+    ("copy the text", Touch::Edit { how: Edit::Copy }),
+    ("cut the text", Touch::Edit { how: Edit::Cut }),
+    ("cut that", Touch::Edit { how: Edit::Cut }),
+    ("paste", Touch::Edit { how: Edit::Paste }),
+    ("paste it", Touch::Edit { how: Edit::Paste }),
+    ("paste it here", Touch::Edit { how: Edit::Paste }),
+    ("next video", PAGE_DOWN),
+    ("next reel", PAGE_DOWN),
+    ("next short", PAGE_DOWN),
+    ("previous video", PAGE_UP),
+    ("previous reel", PAGE_UP),
+    ("previous short", PAGE_UP),
 ];
 
-const KEYS: [(Key, &[&str]); 14] = [
+const KEYS: [(Key, &[&str]); 19] = [
     (Key::Back, &[
         "go back", "back", "press back", "previous screen", "previous page", "last screen", "go to previous screen",
         "go to the previous screen", "go to previous page", "go to the previous page", "go to last screen", "go to the last screen",
@@ -116,12 +165,31 @@ const KEYS: [(Key, &[&str]); 14] = [
     ]),
     (Key::Mute, &["mute", "mute the phone", "mute the sound", "mute the volume"]),
     (Key::Unmute, &["unmute", "unmute the phone", "unmute the sound", "unmute the volume"]),
+    (Key::BrightnessUp, &[
+        "brightness up", "increase the brightness", "increase brightness", "turn up the brightness", "make the screen brighter", "brighter",
+    ]),
+    (Key::BrightnessDown, &[
+        "brightness down", "decrease the brightness", "decrease brightness", "reduce the brightness", "reduce brightness", "lower the brightness",
+        "turn down the brightness", "make the screen darker", "dim the screen",
+    ]),
+    (Key::SplitScreen, &["split screen", "split the screen", "open split screen"]),
+    (Key::PowerMenu, &["power menu", "open power menu", "show power menu", "restart the phone", "switch off the phone", "turn off the phone"]),
+    (Key::AllApps, &["show all apps", "open app drawer", "app drawer"]),
 ];
 
 const TYPE: [&str; 2] = ["type", "write"];
 const TAP: [&str; 7] = ["tap", "tab", "press", "click", "touch", "select", "choose"];
 const SAYING: [&str; 3] = ["saying", "that", "says"];
 const SMALL: [&str; 6] = ["the", "my", "me", "a", "out", "on"];
+
+/// Said before a label, and what to do with it.
+const FINGERS: [(&str, fn(String) -> Touch); 5] = [
+    ("long press", |name| Touch::Hold { name }),
+    ("press and hold", |name| Touch::Hold { name }),
+    ("tap and hold", |name| Touch::Hold { name }),
+    ("double tap", |name| Touch::DoubleTap { name }),
+    ("double click", |name| Touch::DoubleTap { name }),
+];
 
 /// How well the words fit one of the fixed phrases, which, and what it asks for.
 pub(crate) fn phrase(spoken: &str) -> (f32, &'static str, Touch) {
@@ -244,9 +312,14 @@ pub(crate) fn chat(raw: &[&str]) -> Option<Vec<Touch>> {
 }
 
 pub(crate) fn tap(raw: &[&str], words: &[String]) -> Option<Touch> {
-    if raw.len() < 2 || !TAP.contains(&norm(raw[0]).as_str()) {
-        return None;
-    }
+    let whole = words.join(" ");
+    let finger = FINGERS.iter().find_map(|(verb, touch)| Some((verb.split(' ').count(), touch, whole.strip_prefix(verb)?)));
+    let (verb, touch) = match finger {
+        Some((count, touch, rest)) if rest.starts_with(' ') => (count, *touch),
+        _ if raw.len() > 1 && TAP.contains(&norm(raw[0]).as_str()) => (1, (|name| Touch::Tap { name }) as fn(String) -> Touch),
+        _ => return None,
+    };
+    let words = &words[verb - 1..];
     // Lone numbers are often heard as the word that sounds the same.
     let skip = usize::from(words.len() > 2 && ["on", "number"].contains(&words[1].as_str()));
     let label = words[1 + skip..].join(" ");
@@ -257,7 +330,7 @@ pub(crate) fn tap(raw: &[&str], words: &[String]) -> Option<Touch> {
         "ate" => "8",
         l => l.strip_prefix("the ").unwrap_or(l),
     };
-    Some(Touch::Tap { name: label.to_owned() })
+    Some(touch(label.to_owned()))
 }
 
 fn said(raw: &[&str]) -> String {

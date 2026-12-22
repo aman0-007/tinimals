@@ -2,6 +2,7 @@ package app.deskpet.hands
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import app.deskpet.core.Area
 import app.deskpet.core.Touch
 import app.deskpet.ui.HelperActivity
+import kotlin.math.roundToInt
 
 /**
  * Android's permission to see and touch other apps. It asks for no events, so
@@ -63,6 +65,11 @@ class HandsService : AccessibilityService(), Phone {
             Touch.Key.VOLUME_DOWN -> changeVolume(AudioManager.ADJUST_LOWER)
             Touch.Key.MUTE -> changeVolume(AudioManager.ADJUST_MUTE)
             Touch.Key.UNMUTE -> changeVolume(AudioManager.ADJUST_UNMUTE)
+            Touch.Key.BRIGHTNESS_UP -> brighten(true)
+            Touch.Key.BRIGHTNESS_DOWN -> brighten(false)
+            Touch.Key.SPLIT_SCREEN -> performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+            Touch.Key.POWER_MENU -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+            Touch.Key.ALL_APPS -> performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
         }
     }
 
@@ -70,7 +77,35 @@ class HandsService : AccessibilityService(), Phone {
     private fun changeVolume(how: Int) = getSystemService(AudioManager::class.java)
         .adjustStreamVolume(AudioManager.STREAM_MUSIC, how, AudioManager.FLAG_SHOW_UI)
 
+    override fun brighten(isUp: Boolean): Boolean {
+        if (!Settings.System.canWrite(this)) return false
+        val now = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, BRIGHTEST / 2)
+        // Eyes notice the same share of the light, not the same amount.
+        val next = (if (isUp) now * 1.8f + 5 else now / 1.8f - 3).roundToInt().coerceIn(DARKEST, BRIGHTEST)
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        return Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, next)
+    }
+
     override fun tap(x: Int, y: Int) = draw(TAP_MILLIS) { moveTo(x.toFloat(), y.toFloat()) }
+    override fun hold(x: Int, y: Int) = draw(HOLD_MILLIS) { moveTo(x.toFloat(), y.toFloat()) }
+
+    override fun doubleTap(x: Int, y: Int) {
+        val spot = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        dispatch(StrokeDescription(spot, 0, TAP_MILLIS), StrokeDescription(spot, 2 * TAP_MILLIS, TAP_MILLIS))
+    }
+
+    override fun zoom(closer: Boolean) {
+        val (x, y) = width / 2f to height / 2f
+        fun finger(side: Int): StrokeDescription {
+            val (near, far) = x + side * width * 0.08f to x + side * width * 0.36f
+            val path = Path().apply {
+                moveTo(if (closer) near else far, y)
+                lineTo(if (closer) far else near, y)
+            }
+            return StrokeDescription(path, 0, SWIPE_MILLIS)
+        }
+        dispatch(finger(-1), finger(1))
+    }
 
     override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int) = draw(SWIPE_MILLIS) {
         moveTo(fromX.toFloat(), fromY.toFloat())
@@ -82,13 +117,21 @@ class HandsService : AccessibilityService(), Phone {
     override val height get() = bounds.height()
 
     private fun draw(millis: Long, path: Path.() -> Unit) {
-        val stroke = GestureDescription.StrokeDescription(Path().apply(path), 0, millis)
-        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        dispatch(StrokeDescription(Path().apply(path), 0, millis))
+    }
+
+    private fun dispatch(vararg fingers: StrokeDescription) {
+        val gesture = GestureDescription.Builder()
+        fingers.forEach(gesture::addStroke)
+        dispatchGesture(gesture.build(), null, null)
     }
 
     companion object {
         private const val TAP_MILLIS = 60L
         private const val SWIPE_MILLIS = 300L
+        private const val HOLD_MILLIS = 900L
+        private const val DARKEST = 4
+        private const val BRIGHTEST = 255
 
         /** Set while the user allows it. */
         @Volatile
@@ -140,6 +183,31 @@ private class Node(private val node: AccessibilityNodeInfo, override val parent:
     }
 
     override fun enter() = node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)
+
+    override fun hold() = node.isLongClickable && node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
+
+    override fun edit(how: Touch.Edit): Boolean {
+        if (isPassword) return false
+        if (!isFocused) node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val selectAll = { select(0, typed.length) }
+        return when (how) {
+            Touch.Edit.SELECT_ALL -> selectAll()
+            Touch.Edit.PASTE -> node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            // Without a selection, everything is meant.
+            Touch.Edit.COPY -> (hasSelection() || selectAll()) && node.performAction(AccessibilityNodeInfo.ACTION_COPY)
+            Touch.Edit.CUT -> (hasSelection() || selectAll()) && node.performAction(AccessibilityNodeInfo.ACTION_CUT)
+        }
+    }
+
+    private fun hasSelection() = node.refresh() && node.textSelectionStart != node.textSelectionEnd
+
+    private fun select(start: Int, end: Int) = node.performAction(
+        AccessibilityNodeInfo.ACTION_SET_SELECTION,
+        Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        },
+    )
 
     override fun scroll(forward: Boolean) = node.performAction(
         if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,

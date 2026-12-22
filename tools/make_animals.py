@@ -81,6 +81,7 @@ class Fox:
     lash = N         # closed eyes
     feet = ((13, 1), (23, 1), (10, 0), (20, 0))  # where the legs are, and which are the far ones
     hand = None      # a raised paw, if it looks different from the feet
+    sleeve = None    # and the arm it belongs to
 
     def tail(self, c, y, sway=0, x=0):
         """Standing. sway moves the tip down (+) or up (-)."""
@@ -478,9 +479,134 @@ class Pockets(Fox):
             c.d.arc((8, 8, 27, 27), 100, 260, fill=self.cape, width=5)
 
 
+class Benny(Fox):
+    """A child who explores the world, with a big backpack. Stands on two legs."""
+    name = "Benny"
+    fur, shade, light = (206, 146, 104, 255), (170, 112, 78, 255), (206, 146, 104, 255)
+    pale, hand = fur, fur
+    paw = (238, 236, 230, 255)  # shoes
+    cheek = (226, 124, 96, 255)
+    hair, curl = (58, 40, 44, 255), (92, 64, 62, 255)
+    jumper, sleeve, trousers = (42, 150, 150, 255), (30, 118, 124, 255), (66, 74, 112, 255)
+    pack, flap, mat = (232, 146, 52, 255), (190, 104, 36, 255), (150, 196, 92, 255)
+
+    def ears(self, c, x, y, droop):
+        for ex, ey, r in ((x + 2, y, 3), (x + 6, y - 2, 3), (x + 10, y - 1, 3), (x, y + 3, 2), (x + 13, y + 3, 2)):
+            c.oval((ex - r, ey - r, ex + r, ey + r), self.hair)
+
+    def face(self, c, x, y):
+        c.box((x + 2, y, x + 11, y + 1), self.hair)
+        for ex, ey in ((x + 1, y + 2), (x + 4, y + 2), (x + 8, y + 2), (x + 12, y + 2)):
+            c.box((ex, ey, ex + 1, ey), self.hair)
+        for ex, ey in ((x + 3, y - 2), (x + 7, y - 4), (x + 11, y - 2), (x + 6, y - 1)):
+            c.px(ex, ey, self.curl)
+
+    def nose(self, c, x, y):
+        c.box((x + 7, y + 7, x + 8, y + 7), self.shade)
+        if c.im.getpixel((x + 7, y + 9)) != N:
+            c.box((x + 6, y + 9, x + 8, y + 9), self.shade)  # a small smile
+
+    def backpack(self, c, x, y):
+        """x, y: its top left; 10 wide, 11 high."""
+        c.oval((x, y - 3, x + 8, y + 1), self.mat); c.d.line([(x + 2, y - 2), (x + 6, y - 2)], fill=PALE)
+        c.box((x, y, x + 9, y + 10), self.pack)
+        c.box((x, y, x + 9, y + 3), self.flap); c.box((x + 4, y + 3, x + 5, y + 5), PALE_GOLD)
+
+    def stand(self, bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0, mouth=False):
+        c, b = Canvas(), bob
+        self.backpack(c, 9, 14 + b)
+        for x, (shift, lift), dark in ((24, legs[1], True), (20, legs[0], False)):
+            c.box((x + shift // 2, 23, x + 2 + shift // 2, 26 - lift), self.trousers)
+            c.box((x + shift, 27 - lift, x + 3 + shift, 28 - lift), self.shade if dark else self.paw)
+            if dark:
+                c.box((x + shift, 27 - lift, x + 3 + shift, 28 - lift), SILVER)
+        c.box((18, 17 + b, 28, 23 + b), self.jumper)
+        head(c, 19, 8 + b + nod, eye, mouth)
+        c.d.line([(21, 20 + b), (21 - sway, 23 + b)], fill=self.sleeve, width=3)
+        c.box((20 - sway, 23 + b, 21 - sway, 24 + b), self.hand)
+        return c.outline()
+
+    def sit(self, breath=0, eye="open", tip=0, paw=None, mouth=False, nod=0, droop=False):
+        """Cross-legged, with the backpack beside it."""
+        c = Canvas()
+        self.backpack(c, 6, 18)
+        c.box((17, 17 - breath, 27, 26), self.jumper)
+        c.poly([(13, 26), (17, 23), (28, 23), (32, 26), (31, 28), (14, 28)], self.trousers)
+        c.box((12, 27 - max(0, tip), 15, 28 - max(0, tip)), self.paw); c.box((28, 27, 31, 28), self.paw)
+        c.d.line([(20, 20), (19, 24)], fill=self.sleeve, width=3); c.box((19, 24, 21, 25), self.hand)
+        if paw is None:
+            c.d.line([(26, 20), (26, 23)], fill=self.sleeve, width=3); c.box((25, 24, 27, 25), self.hand)
+        head(c, 17, 7 - breath + nod, eye, mouth)
+        if paw is not None:
+            c.box((27, 19 - paw, 29, 22), self.sleeve); c.box((27, 16 - paw, 29, 18 - paw), self.hand)
+        return c.outline()
+
+    def sleep(self, breath, z=None, eye="shut", nod=0):
+        """In a sleeping bag."""
+        c = Canvas()
+        c.oval((3, 19 - breath, 27, 28), self.pack); c.box((8, 24, 27, 28), self.pack)
+        c.d.line([(8, 22 - breath), (20, 22 - breath)], fill=PALE_GOLD); c.d.line([(6, 25), (20, 25)], fill=self.flap)
+        head(c, 18, 18 + nod, eye)
+        c.outline()
+        return c if z is None else snore(c, 26 + z, 9 - 2 * z)
+
+    def dangle(self, s, kick):
+        c = Canvas()
+        c.box((10 - s, 17, 13 - s, 25), self.pack); c.box((22 - s, 17, 25 - s, 25), self.pack)
+        for x, k in ((13, kick), (19, -kick)):
+            c.box((x + s, 23, x + 2 + s, 26), self.trousers); c.box((x + s + k, 27, x + 3 + s + k, 28), self.paw)
+        c.box((13, 15, 22, 23), self.jumper)
+        for x in (11, 22):
+            c.box((x, 16, x + 2, 20), self.sleeve); c.box((x, 21, x + 2, 22), self.hand)
+        head(c, 11, 5, "wide")
+        return c.outline()
+
+    def land(self, squash):
+        c, s = Canvas(), squash
+        self.backpack(c, 8, 16 + s)
+        c.box((17, 20 + s, 28, 27), self.jumper)
+        c.box((18, 25, 28, 27), self.trousers); c.box((16, 27, 21, 28), self.paw); c.box((25, 27, 30, 28), self.paw)
+        head(c, 19, 11 + s, "shut")
+        c.box((15, 24, 17, 26), self.hand)
+        return c.outline()
+
+    def stretch(self, i, eye=None):
+        """Hands on the floor and up on its toes."""
+        c, low = Canvas(), (2, 5, 5)[i]
+        c.poly([(9, 27), (10, 18), (15, 15), (16, 20), (13, 27)], self.trousers); c.box((8, 27, 13, 28), self.paw)
+        c.poly([(11, 14), (17, 12), (26, 18 + low), (24, 25), (15, 22)], self.jumper)
+        c.poly([(10, 9), (17, 8), (21, 13 + low // 2), (15, 17)], self.pack); c.d.line([(12, 11), (18, 12)], fill=self.flap)
+        c.d.line([(24, 20 + low // 2), (30, 26)], fill=self.sleeve, width=3); c.box((29, 26, 33, 28), self.hand)
+        head(c, 19, 10 + low, eye or ("shut" if i else "half"))
+        return c.outline()
+
+    def ball(self, turn):
+        """A somersault."""
+        c = Canvas()
+        c.oval((7, 7, 28, 28), self.jumper)
+        c.d.arc((7, 7, 28, 28), 100, 250, fill=self.pack, width=5)
+        c.box((13, 22, 24, 25), self.trousers); c.box((10, 24, 14, 27), self.paw); c.box((21, 24, 25, 27), self.paw)
+        head(c, 12, 9, "shut")
+        return rolled(c, turn)
+
+    def scratch(self, i):
+        """Wonders about something."""
+        c = sit(0, "up", nod=i, tip=i)
+        c.d.line([(20, 21), (15, 9 + 2 * i)], fill=N, width=5); c.d.line([(20, 21), (15, 9 + 2 * i)], fill=self.sleeve, width=3)
+        c.box((13, 5 + 2 * i, 17, 9 + 2 * i), N); c.box((14, 6 + 2 * i, 16, 8 + 2 * i), self.hand)
+        return c
+
+
 ANIMALS = {"fox": Fox(), "panda": Panda(), "lion": Lion(), "stormy": Stormy(), "ember": Ember(), "rusty": Rusty(),
-           "gizmo": Gizmo(), "tocky": Tocky(), "pockets": Pockets()}
+           "gizmo": Gizmo(), "tocky": Tocky(), "pockets": Pockets(), "benny": Benny()}
 A = ANIMALS["fox"]  # the one being drawn
+
+
+def pose(drawn):
+    """An animal can have a pose of its own, as a method with the same name."""
+    def either(*args, **options):
+        return getattr(A, drawn.__name__, drawn)(*args, **options)
+    return either
 
 
 def head(c, x, y, eye="open", mouth=False, droop=False):
@@ -524,6 +650,7 @@ def leg(c, x, top, bottom, far=False, shift=0):
     c.box((x + shift, mid, x + 2 + shift, bottom), A.paw)
 
 
+@pose
 def stand(bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0, mouth=False):
     c, b = Canvas(), bob
     A.tail(c, 18 + b, sway)
@@ -551,6 +678,7 @@ def run(i):
     return stand((0, -2, -1, 0)[i], "glad", (2, 0, -1, 1)[i], (back, front, back, front))
 
 
+@pose
 def sleep(breath, z=None, eye="shut", nod=0):
     c = Canvas()
     c.oval((5, 18 - breath, 28, 28), A.fur)
@@ -559,14 +687,16 @@ def sleep(breath, z=None, eye="shut", nod=0):
     head(c, 18, 18 + nod, eye)
     A.tail_asleep(c)
     c.outline()
-    if z is None:
-        return c
-    x, y = 26 + z, 9 - 2 * z
+    return c if z is None else snore(c, 26 + z, 9 - 2 * z)
+
+
+def snore(c, x, y):
     for dx, dy in ((0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (1, 3), (2, 3), (3, 3)):
         c.px(x + dx, y + dy, Z)
     return c
 
 
+@pose
 def dangle(s, kick):
     c = Canvas()
     A.tail_hanging(c, s)
@@ -585,6 +715,7 @@ def fall(i):
     return stand(-2, "wide", -2 + i, legs)
 
 
+@pose
 def land(squash):
     c, s = Canvas(), squash
     A.tail(c, 20 + s, 2)
@@ -597,6 +728,7 @@ def land(squash):
     return c.outline()
 
 
+@pose
 def sit(breath=0, eye="open", tip=0, paw=None, mouth=False, nod=0, droop=False):
     """Sitting upright. paw: how far a front paw is raised, for washing."""
     c = Canvas()
@@ -625,7 +757,7 @@ def eat(bite):
     c.box((x + 2, y - 1, x + 4, y - 1), N)
     c.box((x + 1, y + 1, x + 5, y + 8), GREEN)
     c.box((x + 1, y + 1, x + 2, y + 8), PALE)
-    c.box((x - 1, y + 5, x + 1, y + 7), A.paw)
+    c.box((x - 1, y + 5, x + 1, y + 7), A.hand or A.paw)
     return c
 
 
@@ -640,7 +772,7 @@ def photo(flash):
     c.box((x + 3, y + 2, x + 6, y + 6), N)
     c.box((x + 4, y + 3, x + 5, y + 5), Z)
     c.px(x + 4, y + 3, WHITE)
-    c.box((x - 1, y + 7, x + 2, y + 9), A.paw)       # paw under it
+    c.box((x - 1, y + 7, x + 2, y + 9), A.hand or A.paw)  # paw under it
     c.px(x + 1, y + 1, (232, 60, 60, 255))
     if flash:
         for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2), (0, -3), (0, 3),
@@ -649,6 +781,7 @@ def photo(flash):
     return c
 
 
+@pose
 def stretch(i, eye=None):
     """Front low, rump up: 0 eases in, 1 is the full stretch, 2 wags."""
     c, low = Canvas(), (2, 5, 5)[i]
@@ -787,6 +920,17 @@ nrwrwrwrn
 .nwrwrwn.
 .nwrwrwn.
 ..nnnnn..
+""", "Benny": """
+..nnnnn..
+.neeeeen.
+neeeeeeen
+nyyyyyyyn
+nyrryyyn.
+.nrryryn.
+.nyyyrn..
+..nyyn...
+..nyn....
+...n.....
 """}
 NOTE = """
 ..nnn
@@ -813,6 +957,7 @@ def sparks(c, points, colour):
     return c
 
 
+@pose
 def ball(turn):
     """Curled up and rolling: a quarter turn per frame."""
     c = Canvas()
@@ -821,6 +966,10 @@ def ball(turn):
     A.coat(c, "ball")
     c.box((8, 21, 11, 24), A.paw); c.box((14, 25, 17, 28), A.paw); c.box((21, 24, 24, 27), A.paw)
     head(c, 12, 9, "shut")
+    return rolled(c, turn)
+
+
+def rolled(c, turn):
     c.head = None
     box = (3, 3, 33, 33)
     c.im.paste(c.im.crop(box).rotate(-90 * turn), box[:2])
@@ -880,6 +1029,7 @@ def sneeze(i):
     return sparks(sit(0, "shut", nod=3, tip=-2, mouth=True), ((33, 17), (35, 15), (34, 19), (35, 21), (32, 21), (33, 23)), Z)
 
 
+@pose
 def scratch(i):
     """A hind paw at the ear."""
     c = sit(0, "shut", nod=2, droop=True, tip=i)
@@ -898,7 +1048,7 @@ def shake(i):
 def arm(c, x, y):
     """A front leg stretched out beside the face, with its paw at x, y."""
     c.d.line([(25, 21), (x + 1, y + 2)], fill=N, width=5)
-    c.d.line([(25, 21), (x + 1, y + 2)], fill=A.fur, width=3)
+    c.d.line([(25, 21), (x + 1, y + 2)], fill=A.sleeve or A.fur, width=3)
     c.box((x - 1, y - 1, x + 3, y + 3), N); c.box((x, y, x + 2, y + 2), A.hand or A.paw)
     return c
 
@@ -1336,6 +1486,67 @@ def juggle(i):
     return c
 
 
+# Benny's adventures
+
+def skate(i):
+    c = stand((0, -1, 0, 1)[i], "glad", (2, 3, 2, 1)[i], ((-3, 0), (2, 0), (2, 0), (-3, 0))).moved(0, -4)
+    c.box((12, 24, 32, 26), N); c.box((13, 25, 31, 25), RED); c.px(11, 23, N); c.px(33, 23, N)
+    for x in (15, 27):
+        c.oval((x, 26, x + 3, 29), N); c.px(x + 1 + i % 2, 27 + i // 2, WHITE)
+    for y, x in ((9, 1), (16, 0), (22, 3)):
+        c.d.line([(x + i, y), (x + 3 + i, y)], fill=WHITE)
+    return c
+
+
+def guitar(i):
+    c = sit(0, ("glad", "shut")[i], nod=1 + i, tip=i).moved(-3)
+    c.d.line([(22, 22), (34, 15)], fill=N, width=4); c.d.line([(22, 22), (33, 16)], fill=EARTH, width=2)
+    c.box((32, 12, 35, 15), N); c.box((33, 13, 34, 14), BROWN)
+    c.oval((12, 18, 21, 27), N); c.oval((17, 18, 24, 25), N)
+    c.oval((13, 19, 20, 26), ORANGE); c.oval((18, 19, 23, 24), ORANGE); c.oval((16, 21, 19, 24), N)
+    c.box((18, 20 + 2 * i, 20, 22 + 2 * i), A.hand); c.box((27, 18, 29, 20), A.hand)
+    return c.art((29, 31)[i], (4, 1)[i], NOTE, {"n": (VIOLET, PINK)[i]})
+
+
+PLANE = """
+nn......
+nwnnn...
+.nwwwnnn
+..nzzwwn
+...nnnnn
+"""
+
+
+def paper_plane(i):
+    """Aims, throws, and watches it go."""
+    c = arm(sit(i % 2, ("half", "glad", "up", "up")[i], nod=-(i > 1), tip=i % 2).moved(-7), (17, 26, 25, 25)[i], (6, 9, 13, 13)[i])
+    x, y = ((14, 1), (28, 5), (27, 0), (0, 0))[i]
+    if i < 3:
+        c.art(x, y, PLANE, INK)
+    if i in (1, 2):
+        for k in range(3):
+            c.px(x - 2 - 2 * k, y + 5 + k, WHITE)
+    return c
+
+
+def chai(i):
+    """Holds a hot cup, and drinks."""
+    c = sit(i % 2, ("open", "glad", "shut")[i], nod=1).moved(-3)
+    x, y = 24, (17, 17, 13)[i]
+    c.box((x, y, x + 6, y + 6), N); c.box((x + 1, y + 1, x + 5, y + 5), (244, 240, 232, 255)); c.box((x + 1, y + 1, x + 5, y + 1), EARTH)
+    c.box((x + 7, y + 2, x + 8, y + 4), N); c.px(x + 7, y + 3, CLEAR)
+    c.box((x - 1, y + 3, x + 1, y + 5), A.hand)
+    for k in range(3) if i < 2 else ():
+        c.px(x + 2 + (k + i) % 2, y - 2 - 2 * k, WHITE); c.px(x + 5 - (k + i) % 2, y - 3 - 2 * k, WHITE)
+    return c
+
+
+# For everyone, while music plays: the headset comes with it.
+
+def groove(i):
+    return sit((0, 1, 0, 1)[i], "glad", nod=(2, 0, 2, 0)[i], tip=(0, 2, 0, -1)[i]).moved((0, -1, 0, 1)[i])
+
+
 class Move:
     """cells: what to draw. order: which of them, one after the other, each with its milliseconds.
 
@@ -1379,6 +1590,7 @@ def signature():
                               trick + ["time travel", "travel in time", "vanish"], motion="vanish", follow="appear"),
         "Pockets": lambda: Move(draw(from_cape, 4), [(0, 450), (1, 900), (0, 450), (2, 900), (0, 450), (3, 1000)],
                                 trick + ["magic", "do some magic", "magic trick", "abracadabra"]),
+        "Benny": lambda: Move(draw(skate, 4), each(4, 90, 7), trick + ["skateboard", "ride your skateboard", "go skating"], "Woohoo!", motion="dash"),
     }[A.name]()
 
 
@@ -1429,6 +1641,11 @@ def own_tricks():
             Move(draw(puff, 3), [(0, 220), (1, 900), (2, 900), (1, 400), (0, 260)], ["disappear", "smoke", "smoke bomb"], "Now you see me..."),
             Move(draw(juggle, 4), each(4, 130, 7), ["juggle", "juggle the balls", "can you juggle"], "Don't drop it..."),
         ],
+        "Benny": lambda: [
+            Move(draw(guitar, 2), each(2, 230, 10), ["play the guitar", "play guitar", "guitar"], "This one is for you!"),
+            Move(draw(paper_plane, 4), [(0, 900), (1, 180), (2, 260), (3, 1400)], ["throw a paper plane", "paper plane"], "There it goes!"),
+            Move(draw(chai, 3), [(0, 700), (1, 700), (2, 900)] * 2 + [(1, 600)], ["drink chai", "drink tea", "have some chai", "chai"], "Chai time!"),
+        ],
     }[A.name]()
 
 
@@ -1451,6 +1668,7 @@ def moves():
         "scratch": Move(draw(scratch, 2), each(2, 120, 8), ["scratch", "scratch your ear"]),
         "shake": Move(draw(shake, 2), each(2, 70, 9), ["shake", "shake it", "shake yourself"]),
         "wave": Move(draw(wave, 2), each(2, 200, 5), ["wave", "say hi", "say hello", "wave at me"], "Hi!"),
+        "groove": Move(draw(groove, 4), each(4, 270, 6), ["vibe", "groove", "listen to music", "nod your head"]),
         **({"appear": Move(draw(time_back, 3), [(0, 200), (1, 200), (2, 900)], [])} if A.name == "Tocky" else {}),
     }
 
@@ -1494,7 +1712,38 @@ nnnnnn
 """, INK)
 
 
-OUTFITS = nightcap, santa_hat, colours, diyas
+def rain_hat(c, x, y):
+    c.oval((x + 2, y - 5, x + 11, y + 5), YELLOW)
+    c.box((x - 1, y + 1, x + 14, y + 2), YELLOW); c.box((x - 3, y + 2, x, y + 3), YELLOW)
+    c.box((x + 1, y + 3, x + 12, y + 6), CLEAR)
+    c.box((x + 2, y + 11, x + 11, y + 12), YELLOW)
+    c.outline()
+    c.d.line([(x + 1, y + 1), (x + 12, y + 1)], fill=ORANGE); c.d.line([(x + 4, y - 3), (x + 6, y - 4)], fill=WHITE)
+    c.box((x + 1, y + 3, x + 12, y + 3), CLEAR); c.px(x + 7, y + 11, ORANGE)
+
+
+def winter_wear(c, x, y):
+    c.oval((x + 1, y - 4, x + 12, y + 6), BLUE); c.box((x, y + 2, x + 13, y + 7), CLEAR)
+    c.oval((x + 5, y - 7, x + 8, y - 4), WHITE)
+    c.box((x + 1, y + 11, x + 12, y + 12), RED); c.box((x + 3, y + 12, x + 5, y + 15), RED)
+    c.outline()
+    c.box((x, y, x + 13, y + 1), WHITE); c.box((x + 1, y + 2, x + 12, y + 2), CLEAR)
+    for dx in (3, 7, 11):
+        c.px(x + dx, y - 2, WHITE)
+    c.px(x + 4, y + 14, WHITE); c.px(x + 8, y + 11, WHITE)
+
+
+def sun_wear(c, x, y):
+    straw, band = (246, 220, 150, 255), (214, 92, 70, 255)
+    c.box((x + 3, y - 4, x + 10, y), straw); c.box((x - 2, y, x + 15, y + 1), straw)
+    c.outline()
+    c.box((x + 3, y - 1, x + 10, y - 1), band); c.box((x - 1, y + 2, x + 14, y + 2), CLEAR)
+    for ex in (x + 3, x + 9):  # sunglasses
+        c.box((ex, y + 4, ex + 3, y + 6), N); c.px(ex + 1, y + 4, Z)
+    c.box((x + 7, y + 4, x + 8, y + 4), N); c.px(x + 13, y + 4, N); c.px(x + 2, y + 4, N)
+
+
+OUTFITS = nightcap, santa_hat, colours, diyas, rain_hat, winter_wear, sun_wear
 
 
 def dressed(frame, wear):
@@ -1761,6 +2010,29 @@ xxxxx++xxxxx
 .xxxx..xxxx.
 .x........x.
 """, ((228, 196, 110, 255), (255, 240, 180, 255), (120, 100, 90, 255), (126, 34, 62, 255))),
+    "benny": ("""
+...xx.xx....
+..xxxxxxxx..
+.xxxxxxxxxx.
+.xx++++++xx.
+.x++++++++x.
+..+x++++x+..
+..++++++++..
+..++x++x++..
+...++xx++...
+....++++....
+""", """
+.....xx.....
+....x+xx....
+...x++xxx...
+...x+++xx...
+..xx+oo+xx..
+..x++oo++x..
+...x++++x...
+...xx++xx...
+....xxxx....
+.....xx.....
+""", ((94, 190, 190, 255), (206, 246, 240, 255), (40, 124, 130, 255), (58, 40, 44, 255))),
     "stormy": ("""
 ..+......+..
 ..xx....xx..

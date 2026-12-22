@@ -70,6 +70,8 @@ moves! {
     Scratch = "scratch", 1.0;
     Shake = "shake", 0.7;
     Wave = "wave", 0.3;
+    // Only while music plays.
+    Groove = "groove", 0.0;
     // Only follow another one.
     Dizzy = "dizzy", 0.0;
     Appear = "appear", 0.0;
