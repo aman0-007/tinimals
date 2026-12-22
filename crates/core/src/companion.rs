@@ -16,6 +16,7 @@ const SLOT: i64 = 1800;
 const SNOOZE: i64 = 5 * 60;
 const LOW_BATTERY: u8 = 15;
 const LISTENING: f32 = 20.0;
+const AIMING: f32 = 8.0;
 /// The headlamp glows brighter and dimmer at this pace, in seconds.
 const GLOW: f32 = 0.45;
 /// Brightness over time: it warms up, then breathes.
@@ -68,6 +69,7 @@ pub enum Deed {
     /// Index into the names given to `obey`.
     OpenApp(usize),
     Flashlight(bool),
+    TakePhoto { selfie: bool },
     Hide,
 }
 
@@ -238,12 +240,22 @@ impl Companion {
         let heads = self.pet.random() < 0.5;
         self.said = None;
         self.toss = Some(Toss::new(heads));
-        self.pet.watch(3.0);
+        self.pet.pose(State::Watch, 3.0);
     }
 
     /// The coin in the air or on the pet's head, if there is one.
     pub fn coin(&self) -> Option<Coin> {
         self.toss.as_ref().map(Toss::coin)
+    }
+
+    /// Holds up the camera while the app counts down.
+    pub fn aim(&mut self) {
+        self.pet.pose(State::Aim, AIMING);
+    }
+
+    /// The photo was taken.
+    pub fn snap(&mut self) {
+        self.pet.pose(State::Snap, 0.7);
     }
 
     /// The device's flashlight went on or off; the pet wears a headlamp.
@@ -253,7 +265,7 @@ impl Companion {
         }
         self.lamp = on.then(Since::default);
         if on && self.pet.state() != State::Peek {
-            self.pet.celebrate(1.2);
+            self.pet.pose(State::Happy, 1.2);
         }
     }
 
@@ -268,7 +280,7 @@ impl Companion {
     /// None when the microphone is off again.
     pub fn listen(&mut self, words: Option<String>) {
         if words.is_some() && self.hearing.is_none() {
-            self.pet.watch(LISTENING);
+            self.pet.pose(State::Watch, LISTENING);
         }
         self.hearing = words;
     }
@@ -276,13 +288,13 @@ impl Companion {
     /// Does what was said, and returns what is left for the app to do.
     pub fn obey(&mut self, text: &str, apps: &[String], now: &Clock) -> Option<Deed> {
         self.hearing = None;
-        self.pet.celebrate(1.0);
+        self.pet.pose(State::Happy, 1.0);
         if text.trim().is_empty() {
             self.say("I didn't hear anything");
             return None;
         }
         let Some(request) = understand(text, apps, now) else {
-            self.pet.watch(2.5);
+            self.pet.pose(State::Watch, 2.5);
             self.say(format!("I heard \"{}\". Try \"open camera\"", text.trim()));
             return None;
         };
@@ -296,6 +308,7 @@ impl Companion {
                 self.say(format!("Opening {}!", apps[index]));
                 return Some(Deed::OpenApp(index));
             }
+            Request::Photo { selfie } => return Some(Deed::TakePhoto { selfie }),
             Request::Hide => return Some(Deed::Hide),
             Request::Remember(entry) => {
                 let words = entry.describe(now);
@@ -395,7 +408,7 @@ impl Companion {
         }
         if landed {
             self.say(if heads { "Heads!" } else { "Tails!" });
-            self.pet.celebrate(2.0);
+            self.pet.pose(State::Happy, 2.0);
         }
     }
 

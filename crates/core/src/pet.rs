@@ -47,6 +47,9 @@ pub enum State {
     Peek,
     /// Looking up, all ears: at a coin in the air, or listening.
     Watch,
+    /// Holding up a small camera, and the moment it flashes.
+    Aim,
+    Snap,
     Sleep,
     Drag,
     Fall,
@@ -69,6 +72,8 @@ impl State {
             State::Tired => "tired",
             State::Peek => "peek",
             State::Watch => "watch",
+            State::Aim => "aim",
+            State::Snap => "snap",
             State::Sleep => "sleep",
             State::Drag => "drag",
             State::Fall => "fall",
@@ -522,17 +527,10 @@ impl Pet {
         }
     }
 
-    /// Sits and pays attention for `secs`, unless it is in the air.
-    pub fn watch(&mut self, secs: f32) {
+    /// Shows `state` for `secs`, unless the pet is in the air.
+    pub(crate) fn pose(&mut self, state: State, secs: f32) {
         if !matches!(self.state, State::Drag | State::Fall) {
-            self.enter(State::Watch, secs);
-        }
-    }
-
-    /// Beams with joy for `secs`, unless it is in the air.
-    pub fn celebrate(&mut self, secs: f32) {
-        if !matches!(self.state, State::Drag | State::Fall) {
-            self.enter(State::Happy, secs);
+            self.enter(state, secs);
         }
     }
 

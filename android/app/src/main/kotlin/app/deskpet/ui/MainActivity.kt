@@ -1,6 +1,8 @@
 package app.deskpet.ui
 
+import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -25,6 +27,7 @@ class MainActivity : Activity() {
             PetService.sync(this)
         }
     }
+    private val wake by lazy { toggle(R.string.wake_by_name, settings.wakeByName, ::setWake) }
     private val setup by lazy { card(R.string.setup) {} }
     private val mood by lazy { text("") }
     private val today by lazy { DayView(this) }
@@ -43,6 +46,7 @@ class MainActivity : Activity() {
                     addView(reminders)
                 })
                 addView(dayCard())
+                addView(voiceCard())
                 addView(settingsCard())
             },
         )
@@ -63,6 +67,11 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
+        if (code == ASK_MICROPHONE) {
+            // Switching back also stops listening.
+            if (results.firstOrNull() != PERMISSION_GRANTED) wake.isChecked = false
+            PetService.sync(this)
+        }
         showSetup()
     }
 
@@ -90,6 +99,27 @@ class MainActivity : Activity() {
         for ((name, color) in LEGEND) {
             addView(text("■ ", 13f, color))
             addView(text(getString(name), 13f).apply { setPadding(0, 0, dp(12), 0) })
+        }
+    }
+
+    private fun voiceCard() = card(R.string.talking) {
+        val style = link(getString(settings.voice.label)) {}
+        style.setOnClickListener {
+            settings.voice = settings.voice.next()
+            style.setText(settings.voice.label)
+            brain.say(getString(R.string.voice_sample))
+        }
+        addView(row(getString(R.string.voice), style))
+        addView(wake)
+        addView(NamesForm(context, brain))
+    }
+
+    private fun setWake(on: Boolean) {
+        settings.wakeByName = on
+        if (on && checkSelfPermission(RECORD_AUDIO) != PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(RECORD_AUDIO), ASK_MICROPHONE)
+        } else {
+            PetService.sync(this)
         }
     }
 
@@ -136,6 +166,7 @@ class MainActivity : Activity() {
     private fun percent(value: Float) = (value * 100).roundToInt()
 
     private companion object {
+        const val ASK_MICROPHONE = 1
         val LEGEND = listOf(
             R.string.sleep to R.color.day_sleep,
             R.string.rest to R.color.day_rest,

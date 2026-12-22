@@ -1,5 +1,6 @@
 import org.gradle.kotlin.dsl.support.serviceOf
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -13,7 +14,6 @@ val sdkMin = 31
 val processors = mapOf(
     "arm64-v8a" to "aarch64-linux-android",
     "armeabi-v7a" to "armv7-linux-androideabi",
-    "x86_64" to "x86_64-linux-android",
 )
 
 /** The version is kept in one place, the Rust workspace. */
@@ -29,6 +29,7 @@ android {
         minSdk = sdkMin
         targetSdk = 36
         val (major, minor, patch) = petVersion.destructured
+        ndk.abiFilters += processors.keys
         versionCode = major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
         versionName = "$major.$minor.$patch"
     }
@@ -50,11 +51,15 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
 
+    // Compressed, because the wake-word engine is large.
+    packaging.jniLibs.useLegacyPackaging = true
+    // Interfaces for other languages, which this app does not use.
+    packaging.jniLibs.excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
     testOptions.unitTests.isIncludeAndroidResources = true
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -65,12 +70,14 @@ android {
         // The characters are shared with the PC version.
         assets.srcDir(File(root, "characters"))
         jniLibs.srcDir(layout.buildDirectory.dir("rust"))
+        assets.srcDir(layout.buildDirectory.dir("wake/assets"))
     }
 }
 
 kotlin.compilerOptions.jvmTarget = JvmTarget.JVM_17
 
 dependencies {
+    implementation(files(layout.buildDirectory.file("wake/sherpa-onnx.aar")).builtBy("fetchWake"))
     compileOnly("androidx.annotation:annotation:1.9.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
@@ -102,7 +109,41 @@ val buildRust = tasks.register("buildRust") {
     }
 }
 
-tasks.named("preBuild") { dependsOn(buildRust) }
+/** The engine and small model that listen for the pet's name, too large for the repository. */
+val fetchWake = tasks.register("fetchWake") {
+    description = "Downloads the wake-word engine and model, and checks that they are the expected files."
+    group = "build"
+    val site = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+    val downloads = mapOf(
+        "sherpa-onnx.aar" to ("$site/v2.0.4/sherpa-onnx-2.0.4.aar" to
+            "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"),
+        "model.tar.bz2" to ("$site/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2" to
+            "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"),
+    )
+    inputs.property("downloads", downloads.toString())
+    val output = layout.buildDirectory.dir("wake")
+    outputs.dir(output)
+    val files = serviceOf<FileSystemOperations>()
+    val archives = serviceOf<ArchiveOperations>()
+    doLast {
+        for ((name, source) in downloads) {
+            val (url, expected) = source
+            val file = output.get().file(name).asFile
+            uri(url).toURL().openStream().use { input -> file.outputStream().use(input::copyTo) }
+            val hash = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+            check(hash == expected) { "$url is not the expected file: $hash" }
+        }
+        files.copy {
+            from(archives.tarTree(output.get().file("model.tar.bz2"))) { include("*/*.int8.onnx", "*/tokens.txt") }
+            // "encoder-epoch-12.int8.onnx" becomes "encoder.onnx".
+            eachFile { path = "wake/" + if (name.endsWith(".onnx")) name.substringBefore('-') + ".onnx" else name }
+            includeEmptyDirs = false
+            into(output.get().dir("assets"))
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(buildRust, fetchWake) }
 
 val buildRustForTests = tasks.register<Exec>("buildRustForTests") {
     description = "Compiles the Rust pet for this computer, so unit tests can use the real one."

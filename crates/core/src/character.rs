@@ -46,7 +46,7 @@ impl Character {
     pub fn animation(&self, name: &str) -> &Animation {
         let fallback = match name {
             "run" => "walk",
-            "happy" | "sit" | "groom" | "stretch" | "yawn" | "grumpy" | "eat" | "tired" | "peek" | "watch" => "idle",
+            "happy" | "sit" | "groom" | "stretch" | "yawn" | "grumpy" | "eat" | "tired" | "peek" | "watch" | "aim" | "snap" => "idle",
             other => other,
         };
         self.animations.get(name).unwrap_or_else(|| &self.animations[fallback])

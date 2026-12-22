@@ -12,6 +12,30 @@
     <string name="cannot_open">I can\'t open that</string>
     <string name="no_flashlight">The flashlight isn\'t available right now</string>
 
+    <string name="deaf">Double-tap me once so I can hear my name again</string>
+    <string name="talking">Talking</string>
+    <string name="voice">Voice</string>
+    <string name="voice_chirps">Fox chirps</string>
+    <string name="voice_words">Tiny robot</string>
+    <string name="voice_silent">Silent</string>
+    <string name="voice_sample">Hello, it\'s me!</string>
+    <string name="wake_by_name">Wake up to its name</string>
+    <string name="names">Names, separated by commas</string>
+    <string name="names_help">Listens on the phone itself while the fox is on the screen. Uses some battery.</string>
+    <string name="names_saved">Saved! I will listen for that</string>
+    <string name="names_bad">Please use English letters, at least five in each name, such as: hey fox</string>
+    <string name="save">Save</string>
+
+    <!-- Photos -->
+    <string name="take_photo">Take a photo</string>
+    <string name="take_selfie">Take a selfie</string>
+    <string name="cancel_photo">Cancel the photo</string>
+    <string name="open_photo">Open the photo</string>
+    <string name="photo_taken">Got it!</string>
+    <string name="photo_not_saved">I couldn\'t save the photo</string>
+    <string name="need_camera">I need the camera for that. Allow it in my app info</string>
+    <string name="no_camera">The camera isn\'t available right now</string>
+
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>
     <string name="flip_coin">Flip a coin</string>

@@ -54,6 +54,7 @@ data class Status(
 sealed interface Deed {
     data class OpenApp(val index: Int) : Deed
     data class Flashlight(val on: Boolean) : Deed
+    data class TakePhoto(val selfie: Boolean) : Deed
     data object Hide : Deed
 }
 
@@ -92,6 +93,8 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun startTimer(minutes: Int) = answer("timer", "minutes" to minutes)
     fun remove(index: Int) = run("remove", "index" to index)
     fun flipCoin() = run("flip_coin")
+    fun aim() = run("aim")
+    fun snap() = run("snap")
     fun setFlashlight(on: Boolean) = run("flashlight", "on" to on)
     fun say(text: String) = run("say", "text" to text)
 
@@ -128,10 +131,14 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
 
     private fun offset(millis: Long) = TimeZone.getDefault().getOffset(millis) / 1000L
 
-    private companion object {
+    companion object {
         init {
             System.loadLibrary("deskpet")
         }
+
+        /** The pet's voice saying [text]: mono samples, 22050 per second. */
+        @JvmStatic
+        external fun babble(text: String): ShortArray
 
         @JvmStatic
         private external fun create(
@@ -179,6 +186,7 @@ private fun readDeed(json: Any): Deed? = when {
     json == "hide" -> Deed.Hide
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
     json is JSONObject && json.has("flashlight") -> Deed.Flashlight(json.getBoolean("flashlight"))
+    json is JSONObject && json.has("take_photo") -> Deed.TakePhoto(json.getJSONObject("take_photo").getBoolean("selfie"))
     else -> null
 }
 

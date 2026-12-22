@@ -247,3 +247,28 @@ fn time_spent_resting_does_not_count_for_the_coin_or_lamp() {
     c.advance(0.3, &later(5), true);
     assert!(c.coin().unwrap().height > 20.0);
 }
+
+#[test]
+fn poses_with_a_camera_for_a_photo() {
+    use deskpet_core::Deed;
+    let mut c = companion();
+    assert_eq!(c.obey("click a selfie", &[], &NOW), Some(Deed::TakePhoto { selfie: true }));
+    c.aim();
+    c.say("3");
+    c.advance(1.0, &later(1), true);
+    assert_eq!(c.pet.state(), State::Aim);
+    c.snap();
+    assert_eq!(c.pet.state(), State::Snap);
+}
+
+#[test]
+fn babbles_the_same_way_every_time() {
+    use deskpet_core::{babble, BABBLE_RATE};
+    let hello = babble("Hello!");
+    assert_eq!(hello, babble("Hello!"));
+    assert_ne!(hello, babble("Hello?!no"));
+    assert!((0.3..0.7).contains(&(hello.len() as f32 / BABBLE_RATE as f32)));
+    assert!(hello.iter().any(|s| s.abs() > 8000) && hello.iter().all(|s| s.abs() < 26_000));
+    assert!(babble("").is_empty() && babble("?!").is_empty());
+    assert!(babble(&"long ".repeat(500)).len() < 4 * BABBLE_RATE as usize);
+}

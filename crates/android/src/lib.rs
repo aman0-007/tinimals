@@ -5,9 +5,9 @@
 
 pub mod session;
 
-use deskpet_core::Clock;
+use deskpet_core::{babble, Clock};
 use jni::objects::{JByteArray, JClass, JFloatArray, JString};
-use jni::sys::{jboolean, jfloat, jlong, jstring};
+use jni::sys::{jboolean, jfloat, jlong, jshortArray, jstring};
 use jni::JNIEnv;
 use session::Session;
 
@@ -103,4 +103,17 @@ pub extern "system" fn Java_app_deskpet_core_Engine_command(
         }
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_deskpet_core_Engine_babble(mut env: JNIEnv, _: JClass, text: JString) -> jshortArray {
+    let mut make = || -> Jni<jshortArray> {
+        let text: String = env.get_string(&text)?.into();
+        let samples = babble(&text);
+        let array = env.new_short_array(samples.len() as i32)?;
+        env.set_short_array_region(&array, 0, &samples)?;
+        Ok(array.into_raw())
+    };
+    // Null comes with a pending Java exception.
+    make().unwrap_or(std::ptr::null_mut())
 }

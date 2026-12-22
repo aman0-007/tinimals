@@ -3,6 +3,7 @@ package app.deskpet.core
 import android.content.Context
 import androidx.annotation.StringRes
 import app.deskpet.R
+import app.deskpet.voice.VoiceStyle
 import kotlin.math.roundToInt
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
@@ -33,10 +34,28 @@ class Settings(context: Context) {
     var hideInLandscape by flag(true)
     var startOnBoot by flag(true)
 
+    /** Whether to wait for one of the [names] to be said. */
+    var wakeByName by flag(false)
+
     var size: PetSize
         get() = PetSize.entries.getOrElse(prefs.getInt("size", -1)) { PetSize.MEDIUM }
         set(value) {
             prefs.edit().putInt("size", value.ordinal).apply()
+            onChange()
+        }
+
+    /** Separated by commas. */
+    var names: String
+        get() = prefs.getString("names", null) ?: DEFAULT_NAMES
+        set(value) {
+            prefs.edit().putString("names", value).apply()
+            onChange()
+        }
+
+    var voice: VoiceStyle
+        get() = VoiceStyle.entries.getOrElse(prefs.getInt("voice", 0)) { VoiceStyle.CHIRPS }
+        set(value) {
+            prefs.edit().putInt("voice", value.ordinal).apply()
             onChange()
         }
 
@@ -47,5 +66,9 @@ class Settings(context: Context) {
             prefs.edit().putBoolean(property.name, value).apply()
             onChange()
         }
+    }
+
+    private companion object {
+        const val DEFAULT_NAMES = "hey fox, hey foxyy"
     }
 }

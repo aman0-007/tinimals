@@ -76,3 +76,11 @@ ms = [1600, 900, 1600, 130, 1200, 900, 500]
 [animations.watch]
 frames = [50, 51, 50, 51]
 ms = [500, 350, 700, 350]
+
+[animations.aim]
+frames = [52]
+ms = [1000]
+
+[animations.snap]
+frames = [53, 52, 53, 52]
+ms = [160, 90, 160, 290]
