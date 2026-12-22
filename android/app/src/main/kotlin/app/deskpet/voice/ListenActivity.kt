@@ -11,6 +11,8 @@ import app.deskpet.ui.HelperActivity
 
 /** Open only while the pet listens to a sentence. */
 class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string.need_microphone), Listener.Callback {
+    private var tries = 0
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         page.contentDescription = getString(R.string.stop_listening)
@@ -26,6 +28,7 @@ class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string
             }, HANDOVER_MILLIS)
             return
         }
+        tries = 0
         brain.stopSession()
         brain.listen("")
         brain.listener.start(this)
@@ -44,6 +47,15 @@ class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string
 
     override fun onSentence(texts: List<String>) {
         brain.obey(texts)
+        finish()
+    }
+
+    /** Listens once more, for whoever needed a moment to start. */
+    @SuppressLint("MissingPermission") // Checked before begin().
+    override fun onNothing(heardSound: Boolean, code: Int) {
+        if (tries++ == 0) return brain.listener.start(this)
+        // The number tells which way the phone's speech recognition gave up.
+        brain.say(getString(if (heardSound) R.string.not_understood else R.string.no_sound, code))
         finish()
     }
 
