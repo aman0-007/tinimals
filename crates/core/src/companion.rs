@@ -5,8 +5,8 @@
 use crate::since::Since;
 use crate::toss::Toss;
 use crate::touch::Touch;
-use crate::voice::{understand_any, Request};
-use crate::{Activity, Coin, Character, Clock, Diary, Event, Mood, Pet, Phase, Planner, Power, State, World};
+use crate::voice::{tidy, understand_any, Request};
+use crate::{outfit, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -60,6 +60,8 @@ pub struct News {
     pub ring: Option<Ring>,
     /// Said while the pet was out of sight; worth a notification.
     pub unseen: Vec<String>,
+    /// The pet just began its own special move, which has a sound.
+    pub signature: bool,
     /// Something changed that must not get lost.
     pub save: bool,
 }
@@ -98,6 +100,8 @@ pub struct Companion {
     /// Seconds since the flashlight went on.
     lamp: Option<Since>,
     battery: Option<(u8, bool)>,
+    /// What the pet was doing after the last step.
+    shown: State,
     seen_at: i64,
     /// Where to put the pet once the screen is known.
     arriving: Option<Memory>,
@@ -121,6 +125,7 @@ impl Companion {
             toss: None,
             lamp: None,
             battery: None,
+            shown: State::Idle,
             seen_at: if memory.saved > 0 { memory.saved } else { now.unix },
             arriving: Some(memory),
         }
@@ -190,7 +195,7 @@ impl Companion {
     }
 
     pub fn release(&mut self, vx: f32, vy: f32) {
-        self.pet.release(vx, vy, &self.world);
+        self.pet.release(vx, vy, &self.world, &self.character);
     }
 
     pub fn peek(&mut self) {
@@ -330,6 +335,11 @@ impl Companion {
             self.say("I didn't hear anything");
             return Vec::new();
         }
+        let called = texts.iter().find_map(|t| Move::called(&self.character, &tidy(t).join(" ")));
+        if let Some(m) = called {
+            self.perform(m);
+            return Vec::new();
+        }
         let Some(requests) = understand_any(texts, apps, now) else {
             self.pet.pose(State::Watch, 2.5);
             let hint = if self.in_session { "" } else { ". Try \"open camera\"" };
@@ -337,6 +347,26 @@ impl Companion {
             return Vec::new();
         };
         requests.into_iter().flat_map(|request| self.carry_out(request, apps, now)).collect()
+    }
+
+    /// Does one of its moves because the user asked for it.
+    pub fn perform(&mut self, m: Move) {
+        self.pet.perform(m, &self.character);
+        if let Some(says) = self.character.animations.get(m.name()).and_then(|a| a.says.clone()) {
+            self.say(says);
+        }
+    }
+
+    /// The user is back, so it waves, unless it has something better to do.
+    pub fn greet(&mut self) {
+        let is_free = matches!(self.pet.state(), State::Idle | State::Walk | State::Run | State::Sit | State::Groom);
+        if is_free && self.ringing.is_none() && !self.in_session {
+            self.pet.perform(Move::Wave, &self.character);
+        }
+    }
+
+    pub fn outfit(&self, now: &Clock) -> Option<Outfit> {
+        outfit(now, self.pet.state() == State::Sleep)
     }
 
     fn carry_out(&mut self, request: Request, apps: &[String], now: &Clock) -> Vec<Deed> {
@@ -436,6 +466,9 @@ impl Companion {
                 self.pet.pose(State::Watch, LISTENING);
             }
             let state = self.pet.state();
+            let is_signature = |s| s == State::Do(Move::Signature);
+            news.signature = is_signature(state) && !is_signature(self.shown);
+            self.shown = state;
             if state == State::Sleep && before != state {
                 self.diary.naps += 1;
             }

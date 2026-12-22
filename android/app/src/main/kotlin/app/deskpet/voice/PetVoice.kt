@@ -44,6 +44,12 @@ class PetVoice(private val context: Context) {
         }
     }
 
+    /** Plays [samples], such as a roar. */
+    fun play(samples: ShortArray) {
+        stop()
+        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) chirp(samples)
+    }
+
     fun stop() {
         chirps?.release()
         chirps = null

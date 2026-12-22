@@ -3,7 +3,8 @@
 
 The poses are shared. An animal is a class with its colours and the parts that
 make it look different: tail, ears, face, mane. To add one, write such a class
-and append it to ANIMALS. FRAMES gives the order that character.toml refers to.
+and append it to ANIMALS. frames() gives the order that character.toml refers to;
+moves() adds what the animals do for fun, and writes their part of that file.
 """
 import math
 from pathlib import Path
@@ -41,6 +42,30 @@ class Canvas:
                     for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))
                 ):
                     self.im.putpixel((x, y), N)
+        return self
+
+
+    def art(self, x, y, rows, colours):
+        """Small pictures typed as text. Keys of colours are letters; '.' is empty."""
+        for dy, row in enumerate(rows.split()):
+            for dx, dot in enumerate(row):
+                if dot != ".":
+                    self.px(x + dx, y + dy, colours[dot])
+        return self
+
+    def mirrored(self):
+        self.im = self.im.transpose(Image.FLIP_LEFT_RIGHT)
+        self.d = ImageDraw.Draw(self.im)
+        if self.head:
+            self.head = (W - 14 - self.head[0], self.head[1])
+        return self
+
+    def moved(self, dx, dy=0):
+        im = Image.new("RGBA", (W, H), CLEAR)
+        im.paste(self.im, (dx, dy))
+        self.im, self.d = im, ImageDraw.Draw(im)
+        if self.head:
+            self.head = (self.head[0] + dx, self.head[1] + dy)
         return self
 
 
@@ -208,7 +233,94 @@ class Stormy(Fox):
             c.px(x + dx, y + dy, self.glow)
 
 
-ANIMALS = {"fox": Fox(), "panda": Panda(), "lion": Lion(), "stormy": Stormy()}
+class Ember(Fox):
+    """A baby dragon."""
+    name = "Ember"
+    fur, shade, light = (60, 158, 134, 255), (34, 108, 98, 255), (118, 204, 172, 255)
+    pale, paw = (246, 232, 184, 255), (30, 84, 82, 255)
+    leg = fur
+    wing, wing_dark = (238, 146, 84, 255), (190, 98, 56, 255)
+    wings_up = 0
+
+    def tail(self, c, y, sway=0, x=0):
+        s = y + sway
+        c.poly([(x + 12, y + 4), (x + 6, y + 4), (x + 2, s), (x + 3, s - 4), (x + 7, y), (x + 13, y - 1)], self.fur)
+        c.poly([(x + 1, s - 2), (x + 3, s - 7), (x + 5, s - 2)], self.wing)
+
+    def tail_sitting(self, c, tip):
+        c.poly([(12, 28), (6, 28), (2, 25 - tip), (3, 22 - tip), (7, 24), (13, 24)], self.fur)
+        c.poly([(1, 24 - tip), (3, 18 - tip), (5, 23 - tip)], self.wing)
+
+    def tail_asleep(self, c):
+        c.poly([(6, 25), (8, 28), (17, 28), (17, 26)], self.shade)
+        c.poly([(16, 25), (21, 27), (16, 28)], self.wing)
+
+    def tail_hanging(self, c, s):
+        c.poly([(14, 21), (9 - s, 23), (7 - s, 27), (13, 25)], self.fur)
+        c.poly([(5 - s, 26), (8 - s, 29), (10 - s, 25)], self.wing)
+
+    def ears(self, c, x, y, droop):
+        for ex, side in ((x + 2, -1), (x + 11, 1)):  # horns, then small fins at the side
+            c.poly([(ex, y + 2), (ex + side, y - 4), (ex + 2 * side, y - 4), (ex + 2 * side, y + 3)], self.pale)
+            low = 3 if droop else 0
+            c.poly([(ex + 2 * side, y + 3), (ex + 4 * side, y + 1 + low), (ex + 4 * side, y + 5 + low), (ex + 2 * side, y + 7)], self.wing)
+
+    def coat(self, c, shape):
+        """A wing on its back."""
+        up = self.wings_up
+        at = {"stand": (15, 17), "sit": (14, 18), "land": (14, 19), "stretch": (13, 18), "sleep": (13, 21)}.get(shape)
+        if not at:
+            return
+        x, y = at
+        c.poly([(x + 3, y), (x - 2, y - 7 - up), (x - 8, y - 5 - up), (x - 7, y - 1 - up // 2), (x - 3, y - 1), (x - 1, y + 2)], self.wing)
+        c.d.line([(x + 2, y), (x - 2, y - 6 - up)], fill=self.wing_dark)
+        c.d.line([(x + 1, y), (x - 6, y - 3 - up)], fill=self.wing_dark)
+
+
+class Rusty(Fox):
+    """A robot puppy, bolted together from spare parts."""
+    name = "Rusty"
+    fur, shade, light = (190, 200, 210, 255), (128, 140, 156, 255), (230, 236, 242, 255)
+    pale, paw = (244, 246, 248, 255), (166, 88, 54, 255)
+    rust = (222, 140, 84, 255)
+    leg = shade
+    bulb = (140, 236, 120, 255)
+    cheek = (255, 214, 120, 255)
+
+    def rod(self, c, points):
+        c.d.line(points, fill=self.shade)
+        x, y = points[-1]
+        c.box((x - 1, y - 1, x + 1, y + 1), self.rust)
+
+    def tail(self, c, y, sway=0, x=0):
+        s = y + sway
+        self.rod(c, [(x + 10, y), (x + 7, y - 1), (x + 8, s - 3), (x + 5, s - 4), (x + 5, s - 7)])
+
+    def tail_sitting(self, c, tip): self.rod(c, [(12, 26), (8, 26), (7, 23 - tip), (4, 23 - tip), (4, 19 - tip)])
+    def tail_asleep(self, c): self.rod(c, [(7, 26), (10, 27), (14, 27)])
+    def tail_hanging(self, c, s): self.rod(c, [(13, 21), (10 - s, 22), (10 - s, 25), (7 - s, 26)])
+
+    def ears(self, c, x, y, droop):
+        for ex, side in ((x + 1, -1), (x + 12, 1)):  # long and square, hanging from a bolt
+            low = 1 if droop else 0
+            c.poly([(ex, y + 2), (ex + side, y - 1 + low), (ex + 3 * side, y - 1 + low), (ex + 4 * side, y + 2)], self.rust)
+            c.box(sorted_box(ex + 2 * side, y + low, ex + 4 * side, y + 9 + low), self.rust)
+            c.box(sorted_box(ex + 2 * side, y + 8 + low, ex + 4 * side, y + 9 + low), self.paw)
+            c.px(ex + 3 * side, y + 1 + low, self.light)
+        c.d.line([(x + 7, y - 3), (x + 7, y)], fill=self.shade)
+        c.box((x + 6, y - 5, x + 8, y - 3), self.bulb)
+
+    def face(self, c, x, y):
+        c.box((x + 8, y + 2, x + 12, y + 6), self.rust)  # a patch over one eye
+
+    def coat(self, c, shape):
+        rivets = {"stand": ((12, 16), (12, 20)), "sit": ((12, 22), (15, 24)), "land": ((11, 20), (15, 20)),
+                  "sleep": ((10, 23), (14, 21)), "stretch": ((12, 17), (15, 19)), "dangle": ()}[shape]
+        for x, y in rivets:
+            c.box((x, y, x + 1, y + 1), self.shade); c.px(x, y, self.light)
+
+
+ANIMALS = {"fox": Fox(), "panda": Panda(), "lion": Lion(), "stormy": Stormy(), "ember": Ember(), "rusty": Rusty()}
 A = ANIMALS["fox"]  # the one being drawn
 
 
@@ -238,6 +350,11 @@ def head(c, x, y, eye="open", mouth=False, droop=False):
             c.box((ex, y + 5, ex + 1, y + 6), A.lash)
         elif eye == "glad":
             c.px(ex - 1, y + 6, A.lash); c.px(ex, y + 5, A.lash); c.px(ex + 1, y + 6, A.lash)
+        elif eye == "dizzy":
+            for dx, dy in ((-1, 4), (1, 4), (0, 5), (-1, 6), (1, 6)):
+                c.px(ex + dx, y + dy, A.lash)
+        elif eye == "up":
+            c.box((ex, y + 3, ex + 1, y + 5), N); c.px(ex, y + 3, WHITE)
         else:  # wide
             c.box((ex - 1, y + 3, ex + 1, y + 6), WHITE); c.box((ex, y + 4, ex + 1, y + 5), N)
 
@@ -248,7 +365,7 @@ def leg(c, x, top, bottom, far=False, shift=0):
     c.box((x + shift, mid, x + 2 + shift, bottom), A.paw)
 
 
-def stand(bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0):
+def stand(bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0, mouth=False):
     c, b = Canvas(), bob
     A.tail(c, 18 + b, sway)
     for (x, far), (shift, lift) in zip(((13, 1), (23, 1), (10, 0), (20, 0)), legs):
@@ -256,7 +373,7 @@ def stand(bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0):
     c.oval((8, 14 + b, 25, 24 + b), A.fur)
     c.oval((12, 20 + b, 23, 24 + b), A.pale)
     A.coat(c, "stand")
-    head(c, 19, 8 + b + nod, eye)
+    head(c, 19, 8 + b + nod, eye, mouth)
     return c.outline()
 
 
@@ -275,14 +392,16 @@ def run(i):
     return stand((0, -2, -1, 0)[i], "glad", (2, 0, -1, 1)[i], (back, front, back, front))
 
 
-def sleep(breath, z):
+def sleep(breath, z=None, eye="shut", nod=0):
     c = Canvas()
     c.oval((5, 18 - breath, 28, 28), A.fur)
     c.d.arc((8, 19 - breath, 26, 28), 190, 330, fill=A.light)
     A.coat(c, "sleep")
-    head(c, 18, 18, "shut")
+    head(c, 18, 18 + nod, eye)
     A.tail_asleep(c)
     c.outline()
+    if z is None:
+        return c
     x, y = 26 + z, 9 - 2 * z
     for dx, dy in ((0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (1, 3), (2, 3), (3, 3)):
         c.px(x + dx, y + dy, Z)
@@ -370,7 +489,7 @@ def photo(flash):
     return c
 
 
-def stretch(i):
+def stretch(i, eye=None):
     """Front low, rump up: 0 eases in, 1 is the full stretch, 2 wags."""
     c, low = Canvas(), (2, 5, 5)[i]
     A.tail(c, 16, (0, -2, 0)[i])
@@ -379,7 +498,7 @@ def stretch(i):
     c.poly([(13, 23), (20, 23 + low // 3), (24, 26), (18, 25)], A.pale)
     A.coat(c, "stretch")
     c.box((22, 26, 30 + low // 2, 28), A.paw)
-    head(c, 19, 10 + low, "shut" if i else "half")
+    head(c, 19, 10 + low, eye or ("shut" if i else "half"))
     return c.outline()
 
 
@@ -405,10 +524,568 @@ def frames():
     ]
 
 
+# What the animals do for fun. ------------------------------------------------
+
+RED, YELLOW, ORANGE, BLUE = (226, 62, 72, 255), (255, 222, 90, 255), (255, 150, 50, 255), (92, 150, 240, 255)
+BROWN, EARTH, BONE = (128, 80, 48, 255), (150, 108, 72, 255), (250, 244, 226, 255)
+PINK, VIOLET, DUST = (250, 110, 170, 255), (150, 96, 210, 255), (214, 204, 190, 255)
+INK = {"n": N, "r": RED, "y": YELLOW, "o": ORANGE, "b": BLUE, "w": WHITE, "g": GREEN, "l": PALE, "e": EARTH,
+       "d": BROWN, "p": PINK, "v": VIOLET, "c": BONE, "s": SILVER, "z": Z, "t": DUST}
+
+# Each animal's food, eaten from the top.
+FOOD = {
+    "Fox": """
+...gg....
+..nggnn..
+.nrrnbbn.
+nrwrrbwbn
+nrrrrbbbn
+.nrrnrrn.
+..nrwrrn.
+...nrrn..
+....nn...
+""", "Panda": """
+.nnn..gg.
+.nlnggg..
+.nlgn....
+.nnnn....
+.nlgn.gg.
+.nlgggg..
+.nnnn....
+.nlgn....
+.nlgn....
+.nnnn....
+""", "Lion": """
+...nnnn..
+..nrrrrn.
+.nrprrrrn
+.nrrrrrrn
+.nrrrrrn.
+..nrrrn..
+...ncn...
+...ncn...
+..nccccn.
+..nnnnnn.
+""", "Stormy": """
+....n....
+..nnnnn..
+.nddeddn.
+nddeddedn
+nnnnnnnnn
+.neyeeen.
+.neyeeen.
+..neeen..
+...nnn...
+""", "Ember": """
+.....gg..
+....gg...
+..nngnn..
+.nryrrrn.
+.nryrrrn.
+..nrrrn..
+..nrrrn..
+...nrn...
+...nn....
+""", "Rusty": """
+...nnn...
+.nnsssnn.
+.nswsssn.
+nnssnssnn
+nssnynssn
+nnssnssnn
+.nsssssn.
+.nnsssnn.
+...nnn...
+"""}
+NOTE = """
+..nnn
+..n.n
+..n.n
+nnn.n
+nn.nn
+"""
+
+
+def snack(bite):
+    """Three frames: whole, half and nearly gone."""
+    c = sit(0, "half" if bite == 0 else "glad", mouth=bite == 1, nod=1)
+    rows = FOOD[A.name].split()
+    left = rows[bite * 3:]
+    c.art(25, 29 - len(left), "\n".join(left), INK)
+    c.box((24, 25, 26, 27), A.paw)
+    return c
+
+
+def sparks(c, points, colour):
+    for x, y in points:
+        c.px(x, y, colour)
+    return c
+
+
+def ball(turn):
+    """Curled up and rolling: a quarter turn per frame."""
+    c = Canvas()
+    c.oval((7, 7, 28, 28), A.fur)
+    c.oval((9, 15, 21, 27), A.pale)
+    c.box((8, 21, 11, 24), A.paw); c.box((14, 25, 17, 28), A.paw); c.box((21, 24, 24, 27), A.paw)
+    head(c, 12, 9, "shut")
+    c.head = None
+    box = (3, 3, 33, 33)
+    c.im.paste(c.im.crop(box).rotate(-90 * turn), box[:2])
+    rows = [y for y in range(H) if any(c.im.getpixel((x, y))[3] for x in range(W))]
+    return c.moved(0, H - 2 - rows[-1]).outline()
+
+
+def dizzy(i):
+    c = sit(i % 2, "dizzy", nod=1 + i % 2, droop=True)
+    for k in range(3):
+        a = 2 * math.pi * (k / 3 + i / 6)
+        x, y = round(24 + 9 * math.cos(a)), round(5 + 2 * math.sin(a))
+        sparks(c, ((x, y), (x + 1, y), (x - 1, y), (x, y - 1), (x, y + 1)), YELLOW)
+    return c
+
+
+def dance(i):
+    paws_up = lambda: arm(sit(1, "glad", tip=2).moved(-3), 31, 9)
+    c = (paws_up(), stand(-1, "glad", -2, nod=-1), paws_up().mirrored(),
+         stand(0, "glad", 2).mirrored())[i]
+    x = 0 if i < 2 else 30
+    return c.art(x, 2 + i % 2 * 2, NOTE, {"n": (VIOLET, PINK, BLUE, ORANGE)[i]})
+
+
+def play(i):
+    """Tossing a ball up and catching it."""
+    height = (18, 9, 2, 9)[i]
+    c = arm(sit(0, ("glad", "open", "up", "up")[i], nod=(1, 0, -1, 0)[i], tip=i % 2).moved(-3), 31, (22, 15, 17, 15)[i])
+    x, y = 30, height
+    c.oval((x, y, x + 5, y + 5), N); c.oval((x + 1, y + 1, x + 4, y + 4), RED); c.px(x + 1, y + 2, WHITE)
+    return c
+
+
+def butterfly(i):
+    x, y = ((3, 6), (9, 2), (16, 1), (27, 0))[i]
+    c = sit(1, "up", nod=1, tip=i % 2)
+    if i < 2:
+        c.mirrored()
+        x = (2, 9)[i]
+    wings = """
+pp.pp
+ppnpp
+.pnp.
+""" if i % 2 else """
+.p.p.
+..n..
+.pnp.
+"""
+    return c.art(x, y, wings, INK)
+
+
+def sneeze(i):
+    if i == 0:
+        return sit(1, "half", nod=-1, tip=1)
+    if i == 1:
+        return sit(2, "shut", nod=-2, tip=2, mouth=True)
+    return sparks(sit(0, "shut", nod=3, tip=-2, mouth=True), ((33, 17), (35, 15), (34, 19), (35, 21), (32, 21), (33, 23)), Z)
+
+
+def scratch(i):
+    """A hind paw at the ear."""
+    c = sit(0, "shut", nod=2, droop=True, tip=i)
+    y = 14 + 2 * i
+    c.box((11, y, 16, 24), N); c.box((12, y + 1, 15, 25), A.fur)
+    c.box((12, y - 2, 18, y + 2), N); c.box((13, y - 1, 17, y + 1), A.paw)
+    return c
+
+
+def shake(i):
+    """The whole coat, from side to side."""
+    c = stand(0, "shut", (3, -3)[i], nod=(1, 0)[i]).moved((-1, 1)[i])
+    return sparks(c, (((3, 5), (9, 8), (16, 5), (33, 4)), ((1, 8), (7, 4), (14, 8), (35, 7)))[i], Z)
+
+
+def arm(c, x, y):
+    """A front leg stretched out beside the face, with its paw at x, y."""
+    c.d.line([(25, 21), (x + 1, y + 2)], fill=N, width=5)
+    c.d.line([(25, 21), (x + 1, y + 2)], fill=A.fur, width=3)
+    c.box((x - 1, y - 1, x + 3, y + 3), N); c.box((x, y, x + 2, y + 2), A.paw)
+    return c
+
+
+def wave(i):
+    return arm(sit(1, "glad", tip=1 + i).moved(-3), (32, 30)[i], (9, 6)[i])
+
+
+def crouch(i):
+    """Low, with the rump up, ready to jump; it wiggles."""
+    return stretch(2 if i else 1, "open").moved((0, 1)[i])
+
+
+def leap(down):
+    """In the air: up nose first, or down nose first."""
+    c = stand(-2, "glad", 1, ((-3, 1), (3, 1), (-3, 1), (3, 1)))
+    angle = -28 if down else 24
+    c.im = c.im.rotate(angle, Image.NEAREST, center=(18, 17))
+    c.d, c.head = ImageDraw.Draw(c.im), None
+    return c
+
+
+# Tricks only one of them knows.
+
+def chase(i):
+    """After its own tail."""
+    c = run(i)
+    return c.mirrored() if i % 2 else c
+
+
+def dig(i):
+    c = stretch(1, "glad")
+    c.oval((24, 26, 35, 31), EARTH)
+    dirt = ((4, 20), (7, 14), (2, 12), (10, 10)), ((2, 24), (5, 17), (9, 12), (3, 8))
+    for x, y in dirt[i]:
+        c.box((x, y, x + 1, y + 1), BROWN)
+    return c
+
+
+def found(i):
+    c = sit(i, "glad", nod=1, tip=1 + i)
+    c.art(26, 20, FOOD[A.name], INK)
+    return c
+
+
+def snuggle(breath):
+    """Curled up under its own fluffy tail."""
+    c = sleep(breath, eye="shut")
+    c.poly([(4, 25), (6, 29), (24, 29), (29, 26), (26, 22), (18, 25), (9, 23)], N)
+    c.poly([(5, 25), (7, 28), (23, 28), (25, 24), (18, 26), (9, 24)], A.fur)
+    c.poly([(23, 28), (28, 26), (26, 23), (24, 24)], A.pale)
+    return c
+
+
+def flop(i):
+    """On its back, with its paws in the air."""
+    c = Canvas()
+    c.oval((5, 16, 24, 28), A.fur)
+    c.oval((8, 16, 21, 25), A.pale)
+    for x, k in ((7, 1 - i), (12, i), (18, 1 - i)):
+        c.box((x, 13 - k, x + 3, 18), A.paw)
+    head(c, 20, 17, ("glad", "shut")[i])
+    return c.outline()
+
+
+def startled(i):
+    c = fall(i)
+    for x in (30, 33):
+        c.box((x, 0, x + 1, 4), RED); c.box((x, 6, x + 1, 6), RED)
+    return c
+
+
+def roar(i):
+    if i == 0:
+        return stand(1, "shut", 2, nod=-2).moved(-4)
+    c = stand(-1, "shut", -2, nod=-1 + i % 2, mouth=True).moved(-4)
+    x = 30 + i % 2
+    c.d.arc((x - 8, 6, x, 24), -50, 50, fill=ORANGE)
+    c.d.arc((x - 6, 3, x + 4, 27), -50, 50, fill=YELLOW)
+    return c
+
+
+def stalk(i):
+    """Very low and very slow."""
+    lift = ((0, 1), (0, 0), (0, 0), (0, 1)) if i else ((0, 0), (0, 1), (0, 1), (0, 0))
+    return stand(3, "half", 1 + i, lift, nod=2)
+
+
+def king(i):
+    c = sleep(i, eye=("half", "shut")[i], nod=-3)
+    x, y = c.head
+    c.art(x + 3, y - 6, """
+n..n..nn
+yn.yn.yn
+yynyynyn
+yryyryyn
+nnnnnnnn
+""", INK)
+    return c
+
+
+BOLT = """
+..yy
+.yy.
+yyyy
+..yy
+.yy.
+.y..
+"""
+
+
+def spark(i):
+    """The tail lets go of its light."""
+    c = sit(1, ("shut", "wide", "glad", "wide")[i], tip=(0, 2, 2, 1)[i])
+    if i:
+        for x, y in (((1, 0), (13, 4)), ((9, 0), (0, 5)), ((13, 0), (4, 1)))[i - 1]:
+            c.art(x, y, BOLT, INK)
+        sparks(c, (((0, 9), (14, 12)), ((13, 11), (6, 6)), ((0, 11), (11, 7)))[i - 1], WHITE)
+    return c
+
+
+def bury(i):
+    c = stretch(1, "half" if i else "glad")
+    c.oval((25, 25 + i, 35, 31), EARTH)
+    if not i:
+        c.art(27, 18, FOOD[A.name], INK)
+    return c
+
+
+def forgot(i):
+    c = sit(0, "open", tip=i)
+    if i:
+        c.mirrored()
+    return c.art(1 if not i else 29, 3, """
+.vvv.
+v...v
+...v.
+..v..
+.....
+..v..
+""", INK)
+
+
+def zoom(i):
+    c = run(i)
+    return sparks(c, (((0, 14), (2, 24), (5, 27)), ((1, 26), (4, 12), (0, 20)), ((3, 27), (0, 23), (2, 11)), ((0, 27), (5, 25), (1, 17)))[i], YELLOW)
+
+
+def flame(i):
+    c = sit(1, ("shut", "glad", "glad", "half")[i], nod=(-1, 0, 0, 0)[i], mouth=i > 0, tip=i % 2).moved(-5)
+    if i in (1, 2):
+        n = 3 if i == 1 else 4
+        c.poly([(25, 16), (30 + n - 2, 12), (32 + n - 1, 16), (30 + n, 20)], RED)
+        c.poly([(25, 16), (29 + n - 2, 14), (30 + n - 1, 16), (29 + n - 1, 18)], ORANGE)
+        c.poly([(26, 16), (30, 15), (31, 16), (30, 17)], YELLOW)
+    if i == 3:
+        c.oval((28, 12, 31, 15), DUST); c.oval((31, 8, 33, 10), DUST)
+    return c
+
+
+def flutter(i):
+    A.wings_up = (3, -4)[i]
+    c = stand((-3, -2)[i], "glad", (1, -1)[i], ((-1, 2), (1, 2), (-1, 2), (1, 2)))
+    A.wings_up = 0
+    return c
+
+
+def smoke(i):
+    c = sit(i % 2, ("wide", "half", "up")[i], mouth=i == 0, tip=i)
+    if i:
+        r = 2 + i
+        c.d.ellipse((32 - r, 9 - 4 * i, 32 + r, 9 - 4 * i + 2 * r - 1), outline=DUST, width=1)
+    return c
+
+
+def treasure(i):
+    c = sleep(i, eye=("half", "shut")[i])
+    for x, y in ((0, 26), (4, 25), (9, 27), (14, 26), (20, 27), (30, 26), (26, 28)):
+        c.oval((x, y, x + 5, y + 3), N); c.box((x + 1, y + 1, x + 4, y + 2), YELLOW)
+    c.px((3, 27)[i], (27, 24)[i], WHITE); c.px((22, 11)[i], 26, WHITE)
+    return c
+
+
+def springs(i):
+    """Its legs are springs."""
+    up = (0, 4, 7, 4)[i]
+    c = stand(0, "glad", 0, nod=0).moved(0, -up)
+    c.box((0, 29 - up, W, H), CLEAR)
+    for x in (10, 13, 20, 23):
+        for y in range(29 - up, 29):
+            c.box((x + y % 2, y, x + 1 + y % 2, y), SILVER if y % 2 else A.shade)
+    if up:
+        for x in (10, 20):
+            c.box((x - 1, 28, x + 6, 28), N)
+    return c
+
+
+def scan(i):
+    """A beam from its eyes looks over the floor."""
+    c = stand(0, "half", nod=1).moved(-5)
+    beam = Image.new("RGBA", (W, H), CLEAR)
+    x = (24, 27, 30)[i]
+    ImageDraw.Draw(beam).polygon([(26, 14), (x, 28), (x + 5, 28)], fill=(140, 236, 120, 130))
+    c.im.alpha_composite(beam)
+    return c
+
+
+def bubbles(i):
+    c = sit(0, ("glad", "up", "up")[i], tip=i % 2)
+    for x, y, r in (((27, 1, 2),), ((29, 0, 3), (19, 0, 1)), ((31, 1, 3), (13, 2, 2), (8, 7, 1)))[i]:
+        c.d.ellipse((x - r, y, x + r, y + 2 * r), outline=Z)
+        c.px(x - 1, y + 1, WHITE)
+    return c
+
+
+def reboot(i):
+    """Off, then its eyes fill up like a loading bar."""
+    c = sit(0, "shut", nod=(3, 1, 0)[i], droop=i == 0)
+    x, y = c.head
+    if i == 0:
+        c.box((x + 6, y - 5, x + 8, y - 3), A.shade)
+        return c
+    c.box((x + 2, y + 3, x + 12, y + 6), N)
+    c.box((x + 3, y + 4, x + (6, 11)[i - 1], y + 5), A.bulb)
+    return c
+
+
+class Move:
+    """cells: what to draw. order: which of them, one after the other, each with its milliseconds.
+
+    motion: jump, leap, roll, dash or creep; otherwise it stays where it is. follow: the move after it.
+    called: what to say to see it. says: what it answers then.
+    """
+    def __init__(self, cells, order, called, says=None, motion=None, follow=None):
+        self.cells, self.order, self.called = cells, order, called
+        self.says, self.motion, self.follow = says, motion, follow
+
+    def toml(self, name, first):
+        text = lambda words: '"' + words + '"'
+        lines = [f"[animations.{name}]", f"frames = {[first + i for i, _ in self.order]}", f"ms = {[ms for _, ms in self.order]}"]
+        if self.called:
+            lines.append(f"called = [{', '.join(map(text, self.called))}]")
+        for key, value in (("says", self.says), ("motion", self.motion), ("follow", self.follow)):
+            if value:
+                lines.append(f"{key} = {text(value)}")
+        return "\n".join(lines) + "\n"
+
+
+def each(count, ms, times=1): return [(i, ms) for _ in range(times) for i in range(count)]
+
+
+def draw(pose, count): return [pose(i) for i in range(count)]
+
+
+def signature():
+    trick = ["do your trick", "show me a trick", "do a trick", "trick", "special move"]
+    return {
+        "Fox": lambda: Move(draw(crouch, 2), each(2, 130, 4), trick, motion="leap"),
+        "Panda": lambda: Move(draw(ball, 4), each(4, 90, 4), trick, motion="roll", follow="dizzy"),
+        "Lion": lambda: Move(draw(roar, 3), [(0, 450)] + [(1, 110), (2, 110)] * 6 + [(0, 250)], trick + ["roar", "roar for me", "lion roar"]),
+        "Stormy": lambda: Move(draw(spark, 4), [(0, 400)] + [(1, 90), (2, 90), (3, 90)] * 4, trick + ["spark", "lightning", "make a spark"]),
+        "Ember": lambda: Move(draw(flame, 4), [(0, 450)] + [(1, 110), (2, 110)] * 5 + [(3, 700)],
+                              trick + ["breathe fire", "fire", "flame", "spit fire"]),
+        "Rusty": lambda: Move(draw(springs, 4), each(4, 110, 5), trick + ["bounce", "springs", "spring up"]),
+    }[A.name]()
+
+
+def own_tricks():
+    return {
+        "Fox": lambda: [
+            Move(draw(chase, 4), each(4, 110, 4), ["chase your tail", "spin", "turn around"], "Almost got it!", follow="dizzy"),
+            Move(draw(dig, 2) + draw(found, 2), each(2, 140, 6) + [(2, 700), (3, 700), (2, 700)], ["dig", "dig a hole"], "Found a berry!"),
+            Move(draw(snuggle, 2), each(2, 1100, 4), ["curl up", "snuggle"]),
+        ],
+        "Panda": lambda: [
+            Move(draw(flop, 2), each(2, 600, 4), ["lie down", "fall over", "be lazy"], "Too lazy to stand"),
+            Move([sneeze(1), sneeze(2), *draw(startled, 2)], [(0, 500), (1, 300), (2, 160), (3, 160), (2, 160), (3, 160), (2, 160), (3, 400)],
+                 ["scare yourself", "get scared"], "What was that?!"),
+        ],
+        "Lion": lambda: [
+            Move(draw(stalk, 2), each(2, 330, 6), ["hunt", "stalk", "sneak"], motion="creep", follow="pounce"),
+            Move(draw(king, 2), each(2, 1200, 4), ["be a king", "who is the king", "king"], "I am the king!"),
+        ],
+        "Stormy": lambda: [
+            Move(draw(bury, 2) + draw(forgot, 2), [(0, 600), (1, 220), (0, 220), (1, 500), (2, 700), (3, 700), (2, 700), (3, 700)],
+                 ["hide your acorn", "hide the acorn", "where is your acorn"], "Now, where did I put it?"),
+            Move(draw(zoom, 4), each(4, 60, 8), ["zoom", "run fast", "zoomies"], "Wheee!", motion="dash"),
+        ],
+        "Ember": lambda: [
+            Move(draw(flutter, 2), each(2, 110, 10), ["fly", "flap your wings", "flutter"], "Look, I'm flying!"),
+            Move(draw(smoke, 3), [(0, 350), (1, 600), (2, 900)] * 2, ["hiccup", "make a smoke ring", "smoke ring"], "Hic!"),
+            Move(draw(treasure, 2), each(2, 1100, 4), ["guard your treasure", "show your treasure", "treasure"], "Mine, all mine!"),
+        ],
+        "Rusty": lambda: [
+            Move(draw(scan, 3), [(0, 260), (1, 260), (2, 260), (1, 260)] * 3, ["scan", "scan the floor", "look for something"], "Scanning... all clear!"),
+            Move(draw(bubbles, 3), [(0, 400), (1, 600), (2, 800)] * 2, ["bubbles", "blow bubbles", "make bubbles"]),
+            Move(draw(reboot, 3), [(0, 900), (1, 500), (2, 900)], ["restart yourself", "reboot"], "Good as new!"),
+        ],
+    }[A.name]()
+
+
+def moves():
+    """The names that character.toml uses, in the order they are drawn."""
+    return {
+        "signature": signature(),
+        "snack": Move(draw(snack, 3), [(0, 700), (1, 260), (0, 260), (1, 260), (1, 500), (2, 260), (1, 260), (2, 700)],
+                      ["eat", "eat something", "have a snack", "snack time", "are you hungry"], "Yum!"),
+        **{f"trick{i + 1}": move for i, move in enumerate(own_tricks())},
+        "pounce": Move(draw(crouch, 2), each(2, 130, 3), ["pounce", "attack"], motion="leap"),
+        "leap": Move([leap(False), leap(True)], [(0, 230), (1, 3000)], []),
+        "jump": Move([land(2)], [(0, 260)], ["jump", "hop", "jump up"], motion="jump"),
+        "roll": Move(draw(ball, 4), each(4, 90, 3), ["roll", "roll over", "do a roll"], motion="roll", follow="dizzy"),
+        "dizzy": Move(draw(dizzy, 6), each(6, 160, 2), []),
+        "dance": Move(draw(dance, 4), each(4, 260, 5), ["dance", "dance for me", "lets dance", "do a dance"], "La la la!"),
+        "ball": Move(draw(play, 4), each(4, 170, 5), ["play", "play with your ball", "play ball", "catch the ball"], "Catch!"),
+        "butterfly": Move(draw(butterfly, 4), each(4, 380, 3), ["catch the butterfly", "butterfly"]),
+        "sneeze": Move(draw(sneeze, 3), [(0, 500), (1, 500), (2, 600)], ["sneeze"], "Achoo!"),
+        "scratch": Move(draw(scratch, 2), each(2, 120, 8), ["scratch", "scratch your ear"]),
+        "shake": Move(draw(shake, 2), each(2, 70, 9), ["shake", "shake it", "shake yourself"]),
+        "wave": Move(draw(wave, 2), each(2, 200, 5), ["wave", "say hi", "say hello", "wave at me"], "Hi!"),
+    }
+
+
+# Clothes, one block of cells each, in the order of Outfit in the core.
+
+def nightcap(c, x, y):
+    c.poly([(x + 1, y + 1), (x + 12, y + 1), (x + 7, y - 6), (x + 2, y - 5)], BLUE)
+    c.poly([(x + 6, y - 6), (x - 3, y - 4), (x - 2, y - 1), (x + 3, y - 2)], BLUE)
+    c.outline()
+    c.box((x + 1, y, x + 12, y + 1), WHITE); c.oval((x - 5, y - 2, x - 2, y + 1), WHITE)
+    for dx, dy in ((5, -3), (9, -2), (1, -4)):
+        c.px(x + dx, y + dy, YELLOW)
+
+
+def santa_hat(c, x, y):
+    c.poly([(x + 1, y + 1), (x + 12, y + 1), (x + 8, y - 5), (x + 3, y - 5)], RED)
+    c.poly([(x + 7, y - 5), (x + 15, y - 4), (x + 14, y - 1), (x + 9, y - 2)], RED)
+    c.outline()
+    c.box((x, y, x + 13, y + 2), WHITE); c.oval((x + 13, y - 2, x + 16, y + 1), WHITE)
+
+
+def colours(c, x, y):
+    """Holi powder on the face, and in the air."""
+    for dx, dy, colour in ((1, 2, PINK), (10, 1, YELLOW), (4, 9, GREEN), (11, 8, VIOLET), (5, 0, BLUE)):
+        c.box((x + dx, y + dy, x + dx + 1, y + dy + 1), colour); c.px(x + dx + 2, y + dy, colour)
+    for px, py, colour in ((3, 5, PINK), (8, 2, YELLOW), (33, 3, GREEN), (1, 13, VIOLET), (34, 25, BLUE)):
+        c.box((px, py, px + 1, py + 1), colour)
+
+
+def diyas(c, _x, _y):
+    """Small oil lamps at its feet."""
+    for x in (1, 29):
+        c.art(x, 23, """
+..y...
+.yo...
+.yo...
+nnnnnn
+.nrrn.
+..nn..
+""", INK)
+
+
+OUTFITS = nightcap, santa_hat, colours, diyas
+
+
+def dressed(frame, wear):
+    c = Canvas()
+    if frame.head:
+        wear(c, *frame.head)
+    return c
+
+
 
 def lamp(frame, level):
     """A headlamp for this frame, in a glow that grows with the level."""
-    c, (x, y) = Canvas(), frame.head
+    c = Canvas()
+    if not frame.head:
+        return c
+    x, y = frame.head
     mx, my = x + 6, y + 1
     for r, alpha in ((4 + level, 70), (2 + level, 120)):
         halo = Image.new("RGBA", (W, H), CLEAR)
@@ -423,7 +1100,10 @@ def lamp(frame, level):
 
 def headset(frame):
     """Headphones with a microphone, worn while the pet listens."""
-    c, (x, y) = Canvas(), frame.head
+    c = Canvas()
+    if not frame.head:
+        return c
+    x, y = frame.head
     c.d.line([(x, y + 3), (x, y + 1), (x + 2, y - 1), (x + 11, y - 1), (x + 13, y + 1), (x + 13, y + 3)], fill=N)
     c.d.line([(x + 2, y - 1), (x + 11, y - 1)], fill=SILVER)
     for ex in (x - 2, x + 13):
@@ -544,6 +1224,49 @@ xx+++xx+++xx
 ............
 .xxxxxxxxxx.
 """, ((240, 160, 54, 255), (255, 216, 122, 255), (184, 104, 24, 255), (120, 58, 28, 255))),
+    "ember": ("""
+.x........x.
+.xx......xx.
+..xxxxxxxx..
+.xxxxxxxxxx.
+.xx+xxxx+xx.
+.xxxxxxxxxx.
+..x++++++x..
+..++x++x++..
+...++++++...
+""", """
+.....x......
+.....xx.....
+..x..xxx....
+..xx.xxxx.x.
+.xxxxx+xxxx.
+.xxxx+++xxx.
+.xxx+++++xx.
+..xx+++++x..
+...xxxxxx...
+""", ((250, 168, 96, 255), (255, 226, 160, 255), (196, 100, 48, 255), (34, 108, 98, 255))),
+    "rusty": ("""
+.....++.....
+.....xx.....
+..xxxxxxxx..
+xxxxxxxxxxxx
+xxx+xxxx+xxx
+xxxxxxxxxxxx
+xxx++++++xxx
+.xx++xx++xx.
+...++++++...
+""", """
+.....xx.....
+.xx.xxxx.xx.
+.xxxxxxxxxx.
+..xxx..xxx..
+xxxx....xxxx
+xxxx....xxxx
+..xxx..xxx..
+.xxxxxxxxxx.
+.xx.xxxx.xx.
+.....xx.....
+""", ((206, 214, 224, 255), (250, 252, 255, 255), (140, 150, 166, 255), (166, 88, 54, 255))),
     "stormy": ("""
 ..+......+..
 ..xx....xx..
@@ -570,13 +1293,17 @@ xx+++xx+++xx
 }
 
 root = Path(__file__).resolve().parent.parent
-manifest = (root / "characters/fox/character.toml").read_text()
+MARK = "# What it does for fun. Written by tools/make_animals.py; the lines above are not."
+manifest = (root / "characters/fox/character.toml").read_text().split(MARK)[0].rstrip()
 for folder, A in ANIMALS.items():
     out = root / "characters" / folder
     out.mkdir(exist_ok=True)
-    cells = frames()
+    cells, for_fun = frames(), []
+    for name, move in moves().items():
+        for_fun.append(move.toml(name, len(cells)))
+        cells += move.cells
     sheet = lay_out(cells)
-    sheet.quantize(64).save(out / "sheet.png", optimize=True)
+    sheet.quantize(128).save(out / "sheet.png", optimize=True)
     # The same cells again for each brightness, one block below the other.
     glow = Image.new("RGBA", (sheet.width, sheet.height * 3), CLEAR)
     for level in (1, 2, 3):
@@ -585,8 +1312,13 @@ for folder, A in ANIMALS.items():
     lay_out([headset(f) for f in cells]).save(out / "headset.png", optimize=True)
     heads, tails, metal = COINS[folder]
     coin(heads, tails, metal).save(out / "coin.png", optimize=True)
-    if folder != "fox":  # The poses are the same, so the timing is too.
-        (out / "character.toml").write_text(manifest.replace('name = "Fox"', f'name = "{A.name}"', 1))
+    clothes = Image.new("RGBA", (sheet.width, sheet.height * len(OUTFITS)), CLEAR)
+    for i, wear in enumerate(OUTFITS):
+        clothes.paste(lay_out([dressed(f, wear) for f in cells]), (0, i * sheet.height))
+    clothes.save(out / "clothes.png", optimize=True)
+    # The poses are the same for all, so their timing is too.
+    (out / "character.toml").write_text("\n".join(
+        [manifest.replace('name = "Fox"', f'name = "{A.name}"', 1), "", MARK, "", *for_fun]))
     print(f"{A.name}: {len(cells)} frames")
 
 A = ANIMALS["fox"]

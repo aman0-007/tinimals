@@ -6,7 +6,7 @@ import java.util.TimeZone
 
 /** Where to draw which sprite, and when to look again. Reused for every step. */
 class Picture {
-    internal val raw = FloatArray(9)
+    internal val raw = FloatArray(10)
     val left get() = raw[0]
     val top get() = raw[1]
     val sprite get() = raw[2].toInt()
@@ -21,7 +21,7 @@ class Picture {
 
     /** How far the coin is above the pet, in sprite pixels. */
     val coinHeight get() = raw[7]
-    val hasHeadset get() = raw[8] != 0f
+    val wears get() = Wears(lamp, raw[8] != 0f, raw[9].toInt())
 }
 
 /** What the bubble shows. A ticker is a running clock that touches pass through. */
@@ -29,7 +29,8 @@ data class Speech(val text: String, val isTicker: Boolean)
 
 data class Ring(val text: String, val isAlarm: Boolean)
 
-data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val save: Boolean)
+/** [signature] is true when the pet begins its own special move. */
+data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val save: Boolean)
 
 data class Status(
     val feeling: String,
@@ -147,6 +148,15 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     /** Shows that the pet listens to one sentence after the other. */
     fun setSession(on: Boolean) = run("session", "on" to on)
 
+    /** Its own special move. */
+    fun trick() = run("trick")
+
+    /** The user is back. */
+    fun greet() = run("greet")
+
+    /** Music makes the pet dance. */
+    fun setMusic(on: Boolean) = run("music", "on" to on)
+
     fun togglePomodoro() = run("toggle_pomodoro")
     fun toggleStopwatch() = run("toggle_stopwatch")
     fun dismiss() = run("dismiss")
@@ -227,6 +237,7 @@ private fun readNews(json: JSONObject) = News(
     speech = json.optJSONObject("speech")?.let { Speech(it.getString("text"), it.getString("kind") == "ticker") },
     ring = json.optJSONObject("ring")?.let { Ring(it.getString("text"), it.getBoolean("alarm")) },
     unseen = json.getJSONArray("unseen").strings(),
+    signature = json.getBoolean("signature"),
     save = json.getBoolean("save"),
 )
 

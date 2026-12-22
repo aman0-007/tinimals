@@ -37,7 +37,7 @@ pub enum Request {
 }
 
 /// Said before a request, as in "hey fox, flip a coin".
-const PETS: [&str; 5] = ["fox", "foxy", "panda", "lion", "stormy"];
+const PETS: [&str; 7] = ["fox", "foxy", "panda", "lion", "stormy", "ember", "rusty"];
 
 /// Only these exact words, because they can send a message.
 const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "confirm"];
@@ -270,7 +270,7 @@ fn named_app(words: &[String], verbs: &[&str], apps: &[String], least: f32) -> O
 }
 
 /// Lower-case words without politeness, and with numbers as digits.
-fn tidy(text: &str) -> Vec<String> {
+pub(crate) fn tidy(text: &str) -> Vec<String> {
     let clean: String = text.chars().map(|c| if c.is_alphanumeric() || c == ':' { c } else if c == '\'' { '\0' } else { ' ' }).collect();
     let clean = clean.replace('\0', "").to_lowercase();
     let mut words: Vec<String> = clean.split_whitespace().map(str::to_owned).collect();

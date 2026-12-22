@@ -43,6 +43,7 @@ class PetService : Service() {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_BATTERY_CHANGED) onBattery(intent) else updateVisibility()
+            if (intent.action == Intent.ACTION_USER_PRESENT && brain.isVisible) brain.greet()
         }
     }
 

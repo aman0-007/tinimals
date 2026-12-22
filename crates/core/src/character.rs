@@ -1,5 +1,6 @@
 //! A character is a sprite sheet plus a small TOML file naming its animations.
 
+use crate::{Motion, Move};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -20,6 +21,21 @@ pub struct Animation {
     pub frames: Vec<usize>,
     /// How long each frame shows, in milliseconds.
     pub ms: Vec<u32>,
+    /// The rest is for moves: how they carry the pet along,
+    #[serde(default)]
+    pub motion: Motion,
+    /// the move that comes after,
+    pub follow: Option<String>,
+    /// what to say to see it, and what the pet answers.
+    #[serde(default)]
+    pub called: Vec<String>,
+    pub says: Option<String>,
+}
+
+impl Animation {
+    pub fn secs(&self) -> f32 {
+        self.ms.iter().sum::<u32>() as f32 / 1000.0
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -46,7 +62,9 @@ impl Character {
     pub fn animation(&self, name: &str) -> &Animation {
         let fallback = match name {
             "run" => "walk",
+            "leap" => "fall",
             "happy" | "sit" | "groom" | "stretch" | "yawn" | "grumpy" | "eat" | "tired" | "peek" | "watch" | "aim" | "snap" => "idle",
+            other if Move::named(other).is_some() => "idle",
             other => other,
         };
         self.animations.get(name).unwrap_or_else(|| &self.animations[fallback])
@@ -69,6 +87,9 @@ impl Character {
             }
             if a.frames.iter().any(|&f| f >= frames.len()) {
                 return Err(format!("\"{name}\" uses a frame that is not in the sheet"));
+            }
+            if a.follow.as_ref().is_some_and(|f| Move::named(f).is_none()) {
+                return Err(format!("\"{name}\" is followed by a move that does not exist"));
             }
             if a.ms.iter().any(|&ms| ms < 16) {
                 return Err(format!("\"{name}\" has a frame shorter than 16 ms"));

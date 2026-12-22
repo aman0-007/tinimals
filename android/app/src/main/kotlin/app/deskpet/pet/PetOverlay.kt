@@ -111,7 +111,7 @@ class PetOverlay(
     private fun draw() {
         val pet = petArea()
         window.show(pet.left, pet.top, pet.width, pet.height)
-        view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.lamp, brain.picture.hasHeadset)
+        view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.wears)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
         if (ask.show(brain.question, pet, screen)) bubble.hide() else bubble.show(brain.speech, petAndCoin, screen)
         marks.show(brain.marks, screen.left + screen.right, screen.top + screen.bottom)

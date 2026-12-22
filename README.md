@@ -3,12 +3,15 @@
 Tiny pixel animals that live on your Android screen. They walk over your other apps, keep your reminders,
 answer to their name, take your photos and have moods of their own.
 
-Choose a **fox**, a **panda**, a **lion** or **Stormy**, a spark squirrel with a glowing tail. Each has every animation,
+Choose a **fox**, a **panda**, a **lion**, **Stormy** the spark squirrel, **Ember** the baby dragon or **Rusty** the robot puppy. Each has every animation,
 a coin, a voice and a name of its own. You can also [add an animal](#adding-an-animal).
 
-![The four animals, each flipping its own coin](docs/preview.png)
+![All six animals doing their tricks](docs/tricks.png)
 
 - **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
+- **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire and Rusty bounces
+  on springs. They also snack, play, jump, and dance when music plays.
+- **Dressed for the season:** a nightcap at night, a Santa hat at Christmas, colours for Holi and lamps for Diwali.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
 - **Uses your apps for you:** scrolls, taps and types in any app, and writes WhatsApp messages, all by voice.
@@ -40,11 +43,13 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Choose your pet** in the app. Your reminders and settings stay when you change it.
 - **Drag or throw** the pet. **Tap** it to pet it, or to stop an alarm. **Hold** it for the menu.
 - **Drop it at the side of the screen** and it peeks out from there. Tap it to call it back.
+- **Tricks:** choose *Do your trick* in the menu, or say "do your trick", "jump", "roll over", "dance", "eat something",
+  "play ball" or "wave". A quick swipe across the pet rolls it over. The sounds can be switched off.
 - **Reminders** are typed the way you say them: `tea 10m`, `call mom at 5pm`,
   `drink water every hour`, `vitamins every day at 9am`, `exam 31 dec`.
 - **Double-tap** the pet (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
-- Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion" or "hey stormy" instead of
+- Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion", "hey stormy", "hey ember" or "hey rusty" instead of
   double-tapping. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
   also wakes it.
   A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.
@@ -95,13 +100,15 @@ An animal is a folder in `characters` with:
 | `sheet.png` | All its poses in one picture, in cells of the same size. |
 | `lamp.png` | The same cells again with a headlamp, once for each of three brightnesses. |
 | `headset.png` | The same cells again with a headset. |
+| `clothes.png` | The same cells again with each outfit: nightcap, Santa hat, Holi colours, Diwali lamps. |
+| `signature.wav` | The sound of its special move, made by `tools/make_sounds.py`. |
 | `coin.png` | Its coin in seven cells, turning from heads over the edge to tails. |
 
 `idle`, `walk`, `sleep`, `drag`, `fall` and `land` are required. Any other animation falls back to one of those.
 The movement, moods, reminders and voice work the same for every animal.
 
 `tools/make_animals.py` draws all of this. The poses are shared, so a new animal is a small class with its colours, tail,
-ears and markings, plus a coin. Then run `tools/make_android_assets.py` for its notification icon, and add a line to
+ears and markings, plus a coin, its food and its own tricks. Then run `tools/make_android_assets.py` for its notification icon, and add a line to
 `Animal.kt`, which the app's picker is made from.
 
 ## Privacy

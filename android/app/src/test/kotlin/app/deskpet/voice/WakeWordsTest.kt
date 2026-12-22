@@ -1,6 +1,7 @@
 package app.deskpet.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
@@ -24,5 +25,11 @@ class WakeWordsTest {
     @Test
     fun `refuses what it cannot listen for`() {
         for (names in listOf("", " , ", "fox", "hey fox, yo", "hey लोमड़ी", "hey fox 2/#")) assertNull(names, words.encode(names))
+    }
+
+    @Test
+    fun `every animal's own name can be heard`() {
+        for (animal in app.deskpet.core.Animal.entries) assertNotNull(animal.names, words.encode(animal.names))
+        assertEquals("with what they are mistaken for", 3, words.encode("hey rusty")!!.split('/').size)
     }
 }

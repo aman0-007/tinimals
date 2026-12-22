@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import app.deskpet.R
 import app.deskpet.core.Character
+import app.deskpet.core.Wears
 import kotlin.math.hypot
 
 /** Draws the pet and turns touches into gestures, in screen coordinates. */
@@ -48,17 +49,15 @@ class PetView(context: Context, character: Character, private val gestures: Gest
     private var tracker: VelocityTracker? = null
     private var sprite = 0
     private var flipped = false
-    private var lamp = 0
-    private var headset = false
+    private var wears = Wears()
 
     init {
         contentDescription = context.getString(R.string.pet_description)
     }
 
-    fun show(sprite: Int, flipped: Boolean, lamp: Int, headset: Boolean) {
-        if (sprite == this.sprite && flipped == this.flipped && lamp == this.lamp && headset == this.headset) return
-        this.headset = headset
-        this.lamp = lamp
+    fun show(sprite: Int, flipped: Boolean, wears: Wears) {
+        if (sprite == this.sprite && flipped == this.flipped && wears == this.wears) return
+        this.wears = wears
         this.sprite = sprite
         this.flipped = flipped
         invalidate()
@@ -66,7 +65,7 @@ class PetView(context: Context, character: Character, private val gestures: Gest
 
     override fun onDraw(canvas: Canvas) {
         bounds.set(0, 0, width, height)
-        character.draw(canvas, sprite, flipped, bounds, lamp, headset)
+        character.draw(canvas, sprite, flipped, bounds, wears)
     }
 
     override fun performClick(): Boolean {

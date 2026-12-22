@@ -45,7 +45,10 @@ class MainActivity : Activity() {
             column {
                 addView(header())
                 addView(setup)
-                addView(card(R.string.your_pet) { addView(AnimalPicker(context, settings.animal, ::choose)) })
+                addView(card(R.string.your_pet) {
+                    addView(AnimalPicker(context, settings.animal, ::choose))
+                    addView(text(getString(R.string.tricks_help), 13f, R.color.muted))
+                })
                 addView(card(R.string.reminders) {
                     addView(ReminderForm(context, brain) {})
                     addView(reminders)
@@ -148,6 +151,7 @@ class MainActivity : Activity() {
         addView(toggle(R.string.stay_where_dropped, settings.stayWhereDropped) { settings.stayWhereDropped = it })
         addView(toggle(R.string.pause_walking, settings.paused) { settings.paused = it })
         addView(toggle(R.string.sound, settings.sound) { settings.sound = it })
+        addView(toggle(R.string.animal_sounds, settings.animalSounds) { settings.animalSounds = it })
         addView(toggle(R.string.hide_in_landscape, settings.hideInLandscape) { settings.hideInLandscape = it })
         addView(toggle(R.string.watermark, settings.watermark) { settings.watermark = it })
         addView(toggle(R.string.start_on_boot, settings.startOnBoot) { settings.startOnBoot = it })
