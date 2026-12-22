@@ -1,0 +1,178 @@
+use deskpet_core::{parse, Character, Clock, Companion, Memory, Rect, Speech, State, World, DAY};
+
+/// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
+const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
+
+fn later(secs: i64) -> Clock {
+    Clock { unix: NOW.unix + secs, ..NOW }
+}
+
+fn fox() -> Character {
+    Character::load(
+        include_str!("../../../characters/fox/character.toml"),
+        include_bytes!("../../../characters/fox/sheet.png"),
+    )
+    .unwrap()
+}
+
+/// A Galaxy A23 screen between its status and navigation bars.
+fn phone() -> World {
+    World::new(vec![Rect::new(0.0, 80.0, 1080.0, 2200.0)])
+}
+
+fn companion() -> Companion {
+    let mut c = Companion::new(fox(), Memory::default(), 7, &NOW);
+    c.set_screen(phone(), 5.0);
+    c.pet.set_edge_peek(true);
+    c
+}
+
+/// Runs in real time steps, from second `from` to second `to`.
+fn run(c: &mut Companion, from: i64, to: i64) {
+    for i in 0..(to - from) * 10 {
+        c.advance(0.1, &later(from + i / 10), true);
+    }
+}
+
+fn drop_at(c: &mut Companion, x: f32, y: f32) {
+    c.pet.grab(c.pet.x, c.pet.y);
+    c.pet.drag_to(x, y);
+    c.release(0.0, 0.0);
+}
+
+#[test]
+fn starts_on_the_ground_and_remembers_its_place() {
+    let mut c = companion();
+    assert_eq!((c.pet.x, c.pet.y), (864.0, 2280.0));
+    c.pet.set_paused(true);
+    drop_at(&mut c, 300.0, 900.0);
+    run(&mut c, 0, 5);
+    let json = serde_json::to_string(&c.memory(&later(5))).unwrap();
+    let mut back = Companion::new(fox(), serde_json::from_str(&json).unwrap(), 7, &later(6));
+    // Saving before the screen is known must not lose the place.
+    assert_eq!(back.memory(&later(6)).x, Some(300.0));
+    back.set_screen(phone(), 5.0);
+    assert_eq!((back.pet.x, back.pet.y), (300.0, 2280.0));
+}
+
+#[test]
+fn peeks_from_both_sides_until_poked() {
+    for (x, side, left) in [(20.0, 0.0, false), (1070.0, 1080.0, true)] {
+        let mut c = companion();
+        drop_at(&mut c, x, 900.0);
+        run(&mut c, 0, 300);
+        assert_eq!((c.pet.state(), c.pet.x, c.pet.y), (State::Peek, side, 900.0));
+        assert_eq!(c.pet.facing_left, left);
+        // Survives a restart and a size change.
+        let mut back = Companion::new(fox(), c.memory(&later(300)), 7, &later(300));
+        back.set_screen(phone(), 7.0);
+        assert_eq!((back.pet.state(), back.pet.x, back.pet.y), (State::Peek, side, 900.0));
+        back.pet.set_paused(true);
+        back.poke();
+        run(&mut back, 300, 310);
+        assert!(back.pet.x >= back.pet.w / 2.0 && back.pet.x <= 1080.0 - back.pet.w / 2.0);
+        assert_eq!(back.pet.y, 2280.0);
+    }
+}
+
+#[test]
+fn dropped_elsewhere_or_thrown_it_does_not_peek() {
+    let mut c = companion();
+    drop_at(&mut c, 200.0, 900.0);
+    assert_eq!(c.pet.state(), State::Fall);
+    c.pet.grab(c.pet.x, c.pet.y);
+    c.pet.drag_to(20.0, 900.0);
+    c.release(-3000.0, 0.0);
+    assert_eq!(c.pet.state(), State::Fall);
+}
+
+#[test]
+fn an_alarm_rings_until_tapped_and_can_snooze() {
+    let mut c = companion();
+    c.planner.add(parse("tea 1m", &NOW).unwrap(), &NOW).unwrap();
+    run(&mut c, 0, 2);
+    assert_eq!(c.speech(&later(2)), Some(Speech::Ticker("0:58".into())));
+    let news = c.advance(0.1, &later(60), true);
+    let ring = news.ring.unwrap();
+    assert!(ring.alarm && ring.text == "tea!" && news.save);
+    assert!(c.advance(0.1, &later(61), true).ring.is_none());
+    assert_eq!(c.speech(&later(61)), Some(Speech::Say("tea!".into())));
+    c.snooze(&later(61)).unwrap();
+    assert!(c.ringing().is_none());
+    assert_eq!(c.planner.entries()[0].describe(&later(61)), "tea in 5:00");
+    assert_eq!(c.advance(0.1, &later(361), true).ring.unwrap().text, "tea!");
+    c.poke();
+    assert!(c.ringing().is_none() && c.speech(&later(362)).is_none());
+}
+
+#[test]
+fn repeating_reminders_only_nudge_and_work_while_hidden() {
+    let mut c = companion();
+    for text in ["water every hour", "exam 31 dec"] {
+        c.planner.add(parse(text, &NOW).unwrap(), &NOW).unwrap();
+    }
+    assert_eq!(c.next_wake(&NOW, false).as_secs(), 3600);
+    let ring = c.advance(0.0, &later(3600), false).ring.unwrap();
+    assert!(!ring.alarm && ring.text == "water!");
+    c.dismiss();
+    let news = c.advance(0.0, &later(18 * 3600), false);
+    assert_eq!(news.unseen, ["exam: 8 days to go"]);
+}
+
+#[test]
+fn rings_that_overlap_are_shown_together() {
+    let mut c = companion();
+    for text in ["tea every 1m", "eggs 1m", "rice 2m"] {
+        c.planner.add(parse(text, &NOW).unwrap(), &NOW).unwrap();
+    }
+    let ring = c.advance(0.1, &later(60), true).ring.unwrap();
+    assert!(ring.alarm && ring.text.lines().count() == 2);
+    let ring = c.advance(0.1, &later(120), true).ring.unwrap();
+    assert_eq!(ring.text.lines().count(), 4);
+}
+
+#[test]
+fn reacts_to_the_battery() {
+    let mut c = companion();
+    c.pet.set_paused(true);
+    c.set_battery(60, false);
+    assert!(c.speech(&NOW).is_none());
+    c.set_battery(60, true);
+    assert_eq!((c.pet.state(), c.speech(&NOW)), (State::Eat, Some(Speech::Say("Yum, power!".into()))));
+    c.set_battery(100, true);
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("All full! You can unplug".into())));
+    assert_ne!(c.pet.state(), State::Eat);
+    c.set_battery(15, false);
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("Only 15% battery left...".into())));
+    let mut tired = 0;
+    for i in 0..6000 {
+        c.advance(0.1, &later(i / 10), true);
+        tired += usize::from(c.pet.state() == State::Tired);
+    }
+    assert!(tired > 500, "tired for {} s of 600", tired / 10);
+    c.set_battery(14, false);
+    assert!(c.speech(&NOW).is_none(), "says it once, not at every percent");
+}
+
+#[test]
+fn sleeps_while_the_screen_is_off() {
+    let mut c = companion();
+    c.pet.mood.energy = 0.1;
+    c.advance(0.1, &NOW, true);
+    let news = c.advance(4.0 * 3600.0, &later(4 * 3600), true);
+    assert!(news.save && c.pet.mood.energy > 0.9);
+    assert_eq!(c.diary().slot(33), Some(deskpet_core::Activity::Sleep));
+    // Years away, or a clock that went backwards, are no problem.
+    c.advance(0.1, &later(4000 * DAY), true);
+    c.advance(0.1, &NOW, true);
+}
+
+#[test]
+fn naps_through_focus_time() {
+    let mut c = companion();
+    c.toggle_pomodoro(&NOW);
+    run(&mut c, 0, 120);
+    assert_eq!(c.pet.state(), State::Sleep);
+    let ring = c.advance(0.1, &later(1500), true).ring.unwrap();
+    assert!(!ring.alarm && ring.text.starts_with("Break time!"));
+}

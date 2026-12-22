@@ -1,0 +1,210 @@
+//! The pet as the Kotlin app sees it: one fast call per animation step, and
+//! JSON commands for everything that happens rarely.
+
+use deskpet_core::{
+    parse, Character, Clock, Companion, Diary, Memory, News, Phase, Rect, Routine, Speech, State, World, SLOTS,
+};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// Where and what to draw, as floats so it fits one reusable Java array:
+/// left, top, sprite cell, flipped (0 or 1), milliseconds until the next step.
+pub type Picture = [f32; 5];
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Command {
+    /// The part of the screen the pet may use, and screen pixels per sprite pixel.
+    Screen { x: f32, y: f32, w: f32, h: f32, scale: f32 },
+    Options { paused: bool, stay: bool },
+    Battery { percent: u8, charging: bool },
+    /// Stand still, for example while a menu is open.
+    Hold { on: bool },
+    Poke,
+    Release { vx: f32, vy: f32 },
+    Peek,
+    ToggleSleep,
+    /// Explains what a typed reminder would do, without adding it.
+    Preview { text: String },
+    Add { text: String },
+    Timer { minutes: i64 },
+    Remove { index: usize },
+    TogglePomodoro,
+    ToggleStopwatch,
+    Dismiss,
+    Snooze,
+    Status,
+    Memory,
+}
+
+#[derive(Default, Serialize)]
+struct Reply {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<Status>,
+}
+
+/// Everything the app's screens and menus show.
+#[derive(Serialize)]
+struct Status {
+    feeling: &'static str,
+    routine: &'static str,
+    energy: f32,
+    joy: f32,
+    /// One letter per half hour: s(leep), r(est), a(ctive), p(lay) or '.'.
+    today: String,
+    usual: String,
+    slot: usize,
+    pets: u32,
+    naps: u32,
+    entries: Vec<String>,
+    sleeping: bool,
+    pomodoro: Option<&'static str>,
+    stopwatch: bool,
+    ringing: Option<String>,
+    /// UTC seconds of whatever comes next, and whether it is an alarm.
+    due: Option<i64>,
+    due_alarm: bool,
+}
+
+/// Sent along with a step only when something changed.
+#[derive(Serialize)]
+struct Update {
+    speech: Option<Speech>,
+    #[serde(flatten)]
+    news: News,
+}
+
+pub struct Session {
+    companion: Companion,
+    speech: Option<Speech>,
+}
+
+impl Session {
+    pub fn new(manifest: &str, sheet: &[u8], memory: &str, seed: u64, now: &Clock) -> Result<Self, String> {
+        let character = Character::load(manifest, sheet)?;
+        let memory: Memory = if memory.is_empty() {
+            Memory::default()
+        } else {
+            serde_json::from_str(memory).map_err(|e| format!("memory: {e}"))?
+        };
+        let mut companion = Companion::new(character, memory, seed, now);
+        companion.pet.set_edge_peek(true);
+        Ok(Self { companion, speech: None })
+    }
+
+    pub fn grab(&mut self, x: f32, y: f32) {
+        self.companion.pet.grab(x, y);
+    }
+
+    pub fn drag(&mut self, x: f32, y: f32) {
+        self.companion.pet.drag_to(x, y);
+    }
+
+    /// Advances the pet and says where to draw it. `millis` is UTC time and
+    /// `offset` the seconds to local time. Returns JSON if there is news.
+    pub fn step(&mut self, dt: f32, millis: i64, offset: i64, visible: bool, out: &mut Picture) -> Option<String> {
+        let now = Clock { unix: millis.div_euclid(1000), offset };
+        let news = self.companion.advance(dt, &now, visible);
+        let speech = self.companion.speech(&now);
+        let pet = &self.companion.pet;
+        let mut wait = self.companion.next_wake(&now, visible);
+        if visible && matches!(speech, Some(Speech::Ticker(_))) {
+            // Lands on whole seconds, so the clock never skips one.
+            wait = wait.min(Duration::from_millis(1000 - millis.rem_euclid(1000) as u64));
+        }
+        *out = [
+            pet.x - pet.w / 2.0,
+            pet.y - pet.h,
+            pet.sprite(self.companion.character()) as f32,
+            f32::from(u8::from(pet.facing_left)),
+            (wait.as_secs_f32() * 1000.0).ceil(),
+        ];
+        if speech == self.speech && news == News::default() {
+            return None;
+        }
+        self.speech = speech.clone();
+        Some(to_json(&Update { speech, news }))
+    }
+
+    pub fn command(&mut self, json: &str, millis: i64, offset: i64) -> String {
+        let now = Clock { unix: millis.div_euclid(1000), offset };
+        let result = serde_json::from_str(json).map_err(|e| format!("bad command: {e}"));
+        let reply = result.and_then(|command| self.run(command, &now));
+        to_json(&reply.unwrap_or_else(|error| Reply { error: Some(error), ..Reply::default() }))
+    }
+
+    fn run(&mut self, command: Command, now: &Clock) -> Result<Reply, String> {
+        let c = &mut self.companion;
+        let mut reply = Reply::default();
+        match command {
+            Command::Screen { x, y, w, h, scale } => {
+                c.set_screen(World::new(vec![Rect::new(x, y, w, h)]), scale);
+            }
+            Command::Options { paused, stay } => {
+                c.pet.set_paused(paused);
+                if c.pet.gravity() == stay {
+                    c.set_gravity(!stay);
+                }
+            }
+            Command::Battery { percent, charging } => c.set_battery(percent, charging),
+            Command::Hold { on } => c.pet.set_held(on),
+            Command::Poke => c.poke(),
+            Command::Release { vx, vy } => c.release(vx, vy),
+            Command::Peek => c.peek(),
+            Command::ToggleSleep => c.toggle_sleep(),
+            Command::Preview { text } => reply.text = Some(parse(&text, now)?.describe(now)),
+            Command::Add { text } => {
+                let entry = parse(&text, now)?;
+                let words = entry.describe(now);
+                c.planner.add(entry, now)?;
+                c.say(format!("OK! {words}"));
+                reply.text = Some(words);
+            }
+            Command::Timer { minutes } => c.planner.add_timer(minutes.clamp(1, 24 * 60) * 60, now)?,
+            Command::Remove { index } => {
+                c.planner.remove(index);
+            }
+            Command::TogglePomodoro => c.toggle_pomodoro(now),
+            Command::ToggleStopwatch => c.toggle_stopwatch(now),
+            Command::Dismiss => c.dismiss(),
+            Command::Snooze => c.snooze(now)?,
+            Command::Status => reply.status = Some(self.status(now)),
+            Command::Memory => reply.text = Some(to_json(&c.memory(now))),
+        }
+        Ok(reply)
+    }
+
+    fn status(&self, now: &Clock) -> Status {
+        let c = &self.companion;
+        let letters = |slot: &dyn Fn(usize) -> Option<deskpet_core::Activity>| {
+            (0..SLOTS).map(|i| slot(i).map_or('.', deskpet_core::Activity::letter)).collect()
+        };
+        let due = c.planner.next_due(now);
+        Status {
+            feeling: c.pet.mood.feeling().name(),
+            routine: Routine::at(now.hour()).name(),
+            energy: c.pet.mood.energy,
+            joy: c.pet.mood.joy,
+            today: letters(&|i| c.diary().slot(i)),
+            usual: letters(&|i| Some(Routine::at(i as u32 / 2).usual())),
+            slot: Diary::slot_at(now),
+            pets: c.diary().pets,
+            naps: c.diary().naps,
+            entries: c.planner.entries().iter().map(|e| e.describe(now)).collect(),
+            sleeping: c.pet.state() == State::Sleep,
+            pomodoro: c.planner.phase().map(|p| if p == Phase::Focus { "Focus" } else { "Break" }),
+            stopwatch: c.planner.stopwatch_running(),
+            ringing: c.ringing().map(|r| r.text.clone()),
+            due: due.map(|secs| now.unix + secs),
+            due_alarm: due.is_some_and(|secs| c.planner.alarm_within(secs, now)),
+        }
+    }
+}
+
+fn to_json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("plain values always serialize")
+}

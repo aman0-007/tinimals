@@ -1,0 +1,15 @@
+[package]
+name = "deskpet-core"
+description = "Desktop pet behaviour, physics and characters. No platform code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[dev-dependencies]
+serde_json = "1"

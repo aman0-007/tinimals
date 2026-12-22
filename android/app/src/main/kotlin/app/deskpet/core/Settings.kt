@@ -1,0 +1,51 @@
+package app.deskpet.core
+
+import android.content.Context
+import androidx.annotation.StringRes
+import app.deskpet.R
+import kotlin.math.roundToInt
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** [factor] is how many density-independent pixels one sprite pixel covers. */
+enum class PetSize(@param:StringRes val label: Int, private val factor: Float) {
+    SMALL(R.string.size_small, 1.2f),
+    MEDIUM(R.string.size_medium, 1.8f),
+    LARGE(R.string.size_large, 2.6f),
+    HUGE(R.string.size_huge, 3.6f);
+
+    /** Whole pixels only, so the pixel art stays sharp. */
+    fun scale(density: Float) = (factor * density).roundToInt().coerceAtLeast(1)
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
+
+/** The user's choices. [onChange] runs after each change. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var onChange: () -> Unit = {}
+
+    /** Whether the pet is out on the screen. */
+    var enabled by flag(false)
+    var paused by flag(false)
+    var stayWhereDropped by flag(false)
+    var sound by flag(true)
+    var hideInLandscape by flag(true)
+    var startOnBoot by flag(true)
+
+    var size: PetSize
+        get() = PetSize.entries.getOrElse(prefs.getInt("size", -1)) { PetSize.MEDIUM }
+        set(value) {
+            prefs.edit().putInt("size", value.ordinal).apply()
+            onChange()
+        }
+
+    private fun flag(default: Boolean) = object : ReadWriteProperty<Settings, Boolean> {
+        override fun getValue(thisRef: Settings, property: KProperty<*>) = prefs.getBoolean(property.name, default)
+
+        override fun setValue(thisRef: Settings, property: KProperty<*>, value: Boolean) {
+            prefs.edit().putBoolean(property.name, value).apply()
+            onChange()
+        }
+    }
+}
