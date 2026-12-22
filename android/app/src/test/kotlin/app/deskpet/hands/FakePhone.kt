@@ -1,6 +1,7 @@
 package app.deskpet.hands
 
 import app.deskpet.core.Area
+import app.deskpet.core.Touch
 
 /** A pretend phone with a pretend WhatsApp. */
 class FakePhone(private vararg val people: String) : Phone {
@@ -71,11 +72,11 @@ class FakePhone(private vararg val people: String) : Phone {
         )
     }
 
-    override fun press(key: Phone.Key) {
+    override fun press(key: Touch.Key) {
         pressed += key.name
         when {
-            key == Phone.Key.HOME -> page = Page.HOME
-            key == Phone.Key.BACK && (page == Page.CHAT || page == Page.SEARCH) -> page = Page.LIST
+            key == Touch.Key.HOME -> page = Page.HOME
+            key == Touch.Key.BACK && (page == Page.CHAT || page == Page.SEARCH) -> page = Page.LIST
         }
     }
 

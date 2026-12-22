@@ -70,10 +70,14 @@ sealed interface Touch {
     enum class Far { LITTLE, PAGE, END }
 
     data class Scroll(val toward: Toward, val far: Far) : Touch
-    data object Back : Touch
-    data object Home : Touch
-    data object Recents : Touch
-    data object Notifications : Touch
+
+    /** The phone's own buttons. */
+    enum class Key {
+        BACK, HOME, RECENTS, LAST_APP, NOTIFICATIONS, QUICK_SETTINGS, CLOSE_SHADE, LOCK, SCREENSHOT, VOLUME_UP, VOLUME_DOWN, MUTE,
+        UNMUTE,
+    }
+
+    data class Press(val key: Key) : Touch
     /** A label, or a number shown by [Numbers]. */
     data class Tap(val name: String) : Touch
     data object Numbers : Touch
@@ -241,10 +245,7 @@ private fun readTouch(json: JSONObject): Touch = when (val name = json.getString
     "scroll" -> Touch.Scroll(
         Touch.Toward.valueOf(json.getString("toward").uppercase()), Touch.Far.valueOf(json.getString("far").uppercase()),
     )
-    "back" -> Touch.Back
-    "home" -> Touch.Home
-    "recents" -> Touch.Recents
-    "notifications" -> Touch.Notifications
+    "press" -> Touch.Press(Touch.Key.valueOf(json.getString("key").uppercase()))
     "tap" -> Touch.Tap(json.getString("name"))
     "numbers" -> Touch.Numbers
     "type" -> Touch.Type(json.getString("text"))

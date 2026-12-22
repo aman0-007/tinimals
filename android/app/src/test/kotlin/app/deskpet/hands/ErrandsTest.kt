@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import app.deskpet.core.Engine
 import app.deskpet.core.Deed
+import app.deskpet.core.Touch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -174,6 +175,16 @@ class ErrandsTest : Errands.Report {
         say("tap 1")
         assertNotNull("not by number either", failure)
         assertEquals(listOf("cart"), phone.pressed)
+    }
+
+    @Test
+    fun `presses the phone's own buttons, even where it touches nothing`() {
+        phone.page = FakePhone.Page.BANK
+        say("go to the previous screen then take a screenshot then volume down")
+        say("switch to the last app")
+        assertEquals(listOf("BACK", "SCREENSHOT", "VOLUME_DOWN", "RECENTS", "RECENTS"), phone.pressed)
+        for (key in Touch.Key.entries) phone.press(key)
+        assertNull(failure)
     }
 
     @Test

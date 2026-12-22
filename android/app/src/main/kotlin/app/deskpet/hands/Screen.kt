@@ -1,6 +1,7 @@
 package app.deskpet.hands
 
 import app.deskpet.core.Area
+import app.deskpet.core.Touch
 
 /** One thing on the screen of whichever app is open. */
 interface Element {
@@ -57,13 +58,11 @@ class Screen(val app: String, val elements: List<Element>) {
 interface Phone {
     /** What is open now, or null while nothing can be read. */
     fun screen(): Screen?
-    fun press(key: Key)
+    fun press(key: Touch.Key)
     fun tap(x: Int, y: Int)
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int)
 
     /** The size of the display. */
     val width: Int
     val height: Int
-
-    enum class Key { BACK, HOME, RECENTS, NOTIFICATIONS }
 }

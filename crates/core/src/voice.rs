@@ -1,7 +1,7 @@
 //! Works out what a spoken sentence asks for. Speech recognition mishears, so
 //! everything is compared by similarity rather than letter by letter.
 
-use crate::touch::{self, Touch};
+use crate::touch::{self, Key, Touch};
 use crate::{parse, Clock, Entry};
 
 /// Similarity from 0 to 1 that counts as the same words.
@@ -42,9 +42,10 @@ const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "conf
 const NO: [&str; 8] = ["no", "nope", "no dont", "dont send", "dont send it", "do not send", "cancel", "cancel it"];
 
 /// A request may follow another one only if it starts with one of these.
-const VERBS: [&str; 28] = [
+const VERBS: [&str; 35] = [
     "open", "launch", "scroll", "swipe", "go", "tap", "click", "press", "type", "write", "send", "read", "message", "show",
     "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat", "change", "replace",
+    "lock", "close", "volume", "mute", "unmute", "increase", "reduce",
 ];
 
 const PHRASES: [(&str, Request); 36] = [
@@ -120,7 +121,7 @@ fn clauses<'a>(raw: &'a [&'a str], apps: &[String], now: &Clock) -> Vec<&'a [&'a
         let Some(request) = understand(&raw[i..end].join(" "), apps, now) else { continue };
         // Words to type may well contain "and take a photo".
         let dictating = raw[..i].iter().any(|w| ["type", "write", "message", "text", "saying"].contains(&norm(w).as_str()));
-        let ends_typing = matches!(&request, Request::Touch(t) if matches!(t[0], Touch::Send | Touch::Enter | Touch::Back | Touch::Home));
+        let ends_typing = matches!(&request, Request::Touch(t) if matches!(t[0], Touch::Send | Touch::Enter | Touch::Press { key: Key::Back | Key::Home }));
         if dictating && norm(before) != "then" && !ends_typing {
             continue;
         }
