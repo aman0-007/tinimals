@@ -27,7 +27,8 @@ Needs Android 12 or newer.
   The microphone is on only while the fox says "Listening...".
 - Switch on *Wake up to its name* in the app to say "hey fox" instead of double-tapping. The names can be changed there.
   A small model on the phone waits for them, only while the fox is on the screen. After a restart, double-tap once first.
-- "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Deskpet.
+- "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Deskpet,
+  with a small fox in the corner unless that is switched off.
 - The fox talks in chirps, as a tiny robot, or not at all.
 - While the flashlight is on, however it was switched on, the fox wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.

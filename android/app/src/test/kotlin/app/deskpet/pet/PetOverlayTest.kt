@@ -2,6 +2,7 @@ package app.deskpet.pet
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
@@ -19,6 +20,8 @@ import android.widget.TextView
 import app.deskpet.R
 import app.deskpet.brain
 import app.deskpet.camera.SnapActivity
+import app.deskpet.camera.watermark
+import app.deskpet.ui.FoxView
 import app.deskpet.core.Brain
 import app.deskpet.ui.MainActivity
 import app.deskpet.voice.ListenActivity
@@ -41,6 +44,7 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowWindowManagerImpl
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
 
@@ -166,6 +170,19 @@ class PetOverlayTest {
             level.filterIsInstance<ViewGroup>().flatMap { group -> List(group.childCount, group::getChildAt) }.ifEmpty { null }
         }
         return all.flatten().filterIsInstance<T>().toList()
+    }
+
+    @Test
+    fun `puts a small fox into the corner of a photo`() {
+        val photo = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(90, 140, 190)) }
+        val jpeg = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
+        val stamped = watermark(jpeg, brain.character.picture(FoxView.SITTING))
+        val result = BitmapFactory.decodeByteArray(stamped, 0, stamped.size)
+        save(result, "watermark")
+        assertEquals(1200 to 1600, result.width to result.height)
+        fun changed(x: Int, y: Int) = Color.blue(result.getPixel(x, y)) !in 180..200
+        val touched = (0 until 1600 step 4).flatMap { y -> (0 until 1200 step 4).map { it to y } }.filter { (x, y) -> changed(x, y) }
+        assertTrue(touched.isNotEmpty() && touched.all { (x, y) -> x > 1000 && y > 1400 })
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.deskpet.core
 
 import android.content.res.AssetManager
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 
@@ -19,6 +20,11 @@ class Character(assets: AssetManager, id: String) {
     fun draw(canvas: Canvas, sprite: Int, flipped: Boolean, to: Rect, brightness: Int = 0) {
         body.draw(canvas, sprite, flipped, to)
         if (brightness > 0) lamp.draw(canvas, sprite + (brightness - 1) * body.count, flipped, to)
+    }
+
+    /** One cell as a picture of its own. */
+    fun picture(sprite: Int): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+        draw(Canvas(it), sprite, false, Rect(0, 0, width, height))
     }
 
     private fun manifestNumber(key: String): Int {
