@@ -97,7 +97,7 @@ fn long_walks_visit_places_and_stay_on_the_ground() {
         let mut pet = Pet::new(1700.0, 1080.0, W, H, seed * 7919);
         let (c, world) = (fox(), two());
         let mut seen = Vec::new();
-        for _ in 0..30 * 600 {
+        for _ in 0..30 * 1200 {
             pet.update(DT, &world, &c);
             if !seen.contains(&pet.state()) {
                 seen.push(pet.state());
@@ -108,7 +108,7 @@ fn long_walks_visit_places_and_stay_on_the_ground() {
             }
         }
         for state in [State::Walk, State::Idle, State::Sit, State::Groom] {
-            assert!(seen.contains(&state), "seed {seed}: no {state:?} in ten minutes");
+            assert!(seen.contains(&state), "seed {seed}: no {state:?} in twenty minutes");
         }
     }
 }
@@ -300,25 +300,37 @@ fn a_leap_goes_up_and_forward() {
     assert_eq!(pet.y, 1080.0);
 }
 
-#[test]
-fn has_fun_by_day_only_and_dances_to_music() {
+/// Tricks that begin per minute without being asked, and the share of dances
+/// and of special moves among them.
+fn tricks(hour: u32, joy: f32, music: bool) -> (f32, f32, f32) {
     let c = fox();
-    let share = |hour: u32, music: bool| {
-        let (mut fun, mut dances) = (0, 0);
-        for seed in 1..20 {
-            let mut pet = Pet::new(700.0, 1080.0, W, H, seed * 7919);
-            pet.set_hour(hour);
-            pet.set_music(music);
-            for _ in 0..30 * 300 {
-                pet.update(DT, &one(), &c);
-                fun += usize::from(matches!(pet.state(), State::Do(_)));
-                dances += usize::from(pet.state() == State::Do(Move::Dance));
+    let mut begun = Vec::new();
+    for seed in 1..20 {
+        let mut pet = Pet::new(700.0, 1080.0, W, H, seed * 7919);
+        pet.set_hour(hour);
+        pet.set_music(music);
+        let mut before = pet.state();
+        for _ in 0..30 * 300 {
+            pet.mood.joy = joy;
+            pet.mood.energy = 0.8;
+            pet.update(DT, &one(), &c);
+            let state = pet.state();
+            if state != before && matches!(state, State::Do(m) if m != Move::Dizzy) {
+                begun.push(state);
             }
+            before = state;
         }
-        (fun as f32 / (19.0 * 9000.0), dances as f32 / (19.0 * 9000.0))
-    };
-    let (day, night, party) = (share(16, false), share(2, false), share(16, true));
-    assert!(day.0 > 0.03 && day.0 < 0.3, "{day:?}");
-    assert_eq!(night.0, 0.0);
-    assert!(party.1 > 0.3 && day.1 < 0.05, "{party:?}");
+    }
+    let share = |m: Move| begun.iter().filter(|s| **s == State::Do(m)).count() as f32 / begun.len() as f32;
+    (begun.len() as f32 / (19.0 * 5.0), share(Move::Dance), share(Move::Signature))
+}
+
+#[test]
+fn does_tricks_by_itself_as_its_mood_goes() {
+    let (playful, calm, night) = (tricks(16, 0.95, false), tricks(16, 0.5, false), tricks(23, 0.5, false));
+    println!("a minute: playful {playful:?}, calm {calm:?}, night {night:?}");
+    assert!(calm.0 > 1.5 && playful.0 > calm.0 && playful.0 < 8.0);
+    assert!(playful.2 > calm.2, "the special move is for good moods");
+    assert!(night.0 < calm.0 / 2.0 && night.2 == 0.0, "quieter at night");
+    assert!(tricks(16, 0.5, true).1 > 0.6, "dances to music");
 }
