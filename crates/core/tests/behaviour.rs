@@ -322,7 +322,7 @@ fn tricks(hour: u32, joy: f32, music: bool) -> (f32, f32, f32) {
         }
     }
     let share = |m: Move| begun.iter().filter(|s| **s == State::Do(m)).count() as f32 / begun.len() as f32;
-    (begun.len() as f32 / (19.0 * 5.0), share(Move::Dance), share(Move::Signature))
+    (begun.len() as f32 / (19.0 * 5.0), share(Move::Dance) + share(Move::Groove), share(Move::Signature))
 }
 
 #[test]

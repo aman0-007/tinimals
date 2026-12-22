@@ -6,12 +6,15 @@ import android.graphics.Typeface
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -82,6 +85,25 @@ fun Context.link(words: String, onClick: () -> Unit) = text(words, 15f, R.color.
     setPadding(dp(8), 0, dp(8), 0)
     background = pressable(null)
     actAsButton(onClick)
+}
+
+/** A line to type in; [onDone] runs for the keyboard's tick. */
+fun Context.field(words: String, description: String, onDone: () -> Unit) = EditText(this).apply {
+    setText(words)
+    contentDescription = description
+    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    imeOptions = EditorInfo.IME_ACTION_DONE
+    typeface = Typeface.MONOSPACE
+    textSize = 15f
+    setTextColor(getColor(R.color.ink))
+    setOnEditorActionListener { _, _, _ -> onDone(); false }
+}
+
+/** [field] with a button to save it. */
+fun Context.fieldRow(field: EditText, onSave: () -> Unit) = LinearLayout(this).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    addView(field, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    addView(link(getString(R.string.save), onSave))
 }
 
 @Suppress("UseSwitchCompatOrMaterialCode") // Not worth a library.

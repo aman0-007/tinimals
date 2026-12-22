@@ -2,7 +2,7 @@
 //! JSON commands for everything that happens rarely.
 
 use deskpet_core::{
-    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Routine, Speech, State, World, SLOTS,
+    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Routine, Speech, State, Weather, World, SLOTS,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -10,9 +10,10 @@ use std::time::Duration;
 /// Where and what to draw, as floats so it fits one reusable Java array:
 /// left, top, sprite cell, flipped (0 or 1), milliseconds until the next step,
 /// headlamp brightness (0 to 3), coin cell (-1 for none), the coin's height
-/// above the pet in sprite pixels, and whether it wears the headset (0 or 1),
-/// and its clothes (0 for none, or their block in clothes.png).
-pub type Picture = [f32; 10];
+/// above the pet in sprite pixels, whether it wears the headset (0 or 1),
+/// its clothes (0 for none, or their block in clothes.png), and the cell of
+/// sky.png above it (-1 for none).
+pub type Picture = [f32; 11];
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -41,6 +42,8 @@ pub enum Command {
     /// The user is back.
     Greet,
     Music { on: bool },
+    /// The weather outside now; null to forget it.
+    Weather { now: Option<Weather> },
     Flashlight { on: bool },
     /// Words heard so far; null when the microphone is off.
     Listen { words: Option<String> },
@@ -167,8 +170,9 @@ impl Session {
             f32::from(self.companion.lamp()),
             coin.map_or(-1.0, |c| f32::from(c.sprite)),
             coin.map_or(0.0, |c| c.height),
-            f32::from(u8::from(self.companion.in_session())),
+            f32::from(u8::from(self.companion.wears_headset())),
             self.companion.outfit(&now).map_or(0.0, |o| f32::from(o as u8)),
+            self.companion.sky(&now).map_or(-1.0, |cell| cell as f32),
         ];
         if speech == self.speech && news == News::default() {
             return None;
@@ -220,7 +224,8 @@ impl Session {
             Command::Snap => c.snap(),
             Command::Trick => c.perform(Move::Signature),
             Command::Greet => c.greet(),
-            Command::Music { on } => c.pet.set_music(on),
+            Command::Music { on } => c.set_music(on),
+            Command::Weather { now: weather } => c.set_weather(weather, now),
             Command::FlipCoin => c.flip_coin(),
             Command::Flashlight { on } => c.set_flashlight(on),
             Command::Listen { words } => c.listen(words),

@@ -1,12 +1,13 @@
 package app.deskpet.core
 
+import app.deskpet.device.Weather
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.TimeZone
 
 /** Where to draw which sprite, and when to look again. Reused for every step. */
 class Picture {
-    internal val raw = FloatArray(10)
+    internal val raw = FloatArray(11)
     val left get() = raw[0]
     val top get() = raw[1]
     val sprite get() = raw[2].toInt()
@@ -21,6 +22,8 @@ class Picture {
 
     /** How far the coin is above the pet, in sprite pixels. */
     val coinHeight get() = raw[7]
+    /** Cell of sky.png, or -1 for none. */
+    val sky get() = raw[10].toInt()
     val wears get() = Wears(lamp, raw[8] != 0f, raw[9].toInt())
 }
 
@@ -69,6 +72,25 @@ sealed interface Deed {
     data class Ask(val text: String) : Deed
     data object Stop : Deed
     data class Use(val touch: Touch) : Deed
+    data class Play(val music: Music) : Deed
+    data class Open(val launch: Launch) : Deed
+}
+
+/** What to do with the music that some app plays. */
+enum class Music { PLAY, PAUSE, NEXT, PREVIOUS }
+
+/** Something to open with words of the user's own, see launch.rs in the Rust core. */
+sealed interface Launch {
+    enum class Page { WIFI, BLUETOOTH, MOBILE_DATA, HOTSPOT, BATTERY, DISPLAY, SOUND, LOCATION, AIRPLANE }
+
+    /** Index of the app it should be done in, or null for any. */
+    val app: Int? get() = null
+
+    data class Search(val text: String, override val app: Int?) : Launch
+    data class Play(val text: String, override val app: Int?) : Launch
+    data class Directions(val text: String) : Launch
+    data class Call(val text: String) : Launch
+    data class Settings(val page: Page) : Launch
 }
 
 /** One thing to do in the app that is open, see touch.rs in the Rust core. */
@@ -81,12 +103,18 @@ sealed interface Touch {
     /** The phone's own buttons. */
     enum class Key {
         BACK, HOME, RECENTS, LAST_APP, NOTIFICATIONS, QUICK_SETTINGS, CLOSE_SHADE, CLOSE_ALL, LOCK, SCREENSHOT, VOLUME_UP,
-        VOLUME_DOWN, MUTE, UNMUTE,
+        VOLUME_DOWN, MUTE, UNMUTE, BRIGHTNESS_UP, BRIGHTNESS_DOWN, SPLIT_SCREEN, POWER_MENU, ALL_APPS,
     }
+
+    enum class Edit { SELECT_ALL, COPY, CUT, PASTE }
 
     data class Press(val key: Key) : Touch
     /** A label, or a number shown by [Numbers]. */
     data class Tap(val name: String) : Touch
+    data class DoubleTap(val name: String) : Touch
+    data class Hold(val name: String) : Touch
+    data class Zoom(val closer: Boolean) : Touch
+    data class Change(val how: Edit) : Touch
     data object Numbers : Touch
     data class Type(val text: String) : Touch
     data class Replace(val old: String, val new: String) : Touch
@@ -96,6 +124,7 @@ sealed interface Touch {
     data object Send : Touch
     data class OpenChat(val person: String) : Touch
     data object ReadLast : Touch
+    data object ReadScreen : Touch
 }
 
 /** Either the words describing a reminder, or why it was not understood. */
@@ -177,6 +206,11 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
 
     /** Music makes the pet dance. */
     fun setMusic(on: Boolean) = run("music", "on" to on)
+
+    /** The weather in the town called [place], or null to forget it. */
+    fun setWeather(now: Weather?, place: String) = run("weather", "now" to (now?.run {
+        JSONObject().put("code", code).put("is_day", isDay).put("celsius", celsius).put("wind", wind).put("place", place)
+    } ?: JSONObject.NULL))
 
     fun togglePomodoro() = run("toggle_pomodoro")
     fun toggleStopwatch() = run("toggle_stopwatch")
@@ -267,6 +301,8 @@ private fun readDeed(json: Any): Deed = when {
     json == "hide" -> Deed.Hide
     json == "stop" -> Deed.Stop
     json is JSONObject && json.has("touch") -> Deed.Use(readTouch(json.getJSONObject("touch")))
+    json is JSONObject && json.has("music") -> Deed.Play(Music.valueOf(json.getString("music").uppercase()))
+    json is JSONObject && json.has("launch") -> Deed.Open(readLaunch(json.getJSONObject("launch")))
     json is JSONObject && json.has("session") -> Deed.Session(json.getBoolean("session"))
     json is JSONObject && json.has("ask") -> Deed.Ask(json.getString("ask"))
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
@@ -277,12 +313,28 @@ private fun readDeed(json: Any): Deed = when {
     else -> error("unknown deed: $json")
 }
 
+private fun readLaunch(json: JSONObject): Launch {
+    fun app() = if (json.isNull("app")) null else json.getInt("app")
+    return when (val what = json.getString("what")) {
+        "search" -> Launch.Search(json.getString("text"), app())
+        "play" -> Launch.Play(json.getString("text"), app())
+        "directions" -> Launch.Directions(json.getString("text"))
+        "call" -> Launch.Call(json.getString("text"))
+        "settings" -> Launch.Settings(Launch.Page.valueOf(json.getString("page").uppercase()))
+        else -> error("unknown launch: $what")
+    }
+}
+
 private fun readTouch(json: JSONObject): Touch = when (val name = json.getString("do")) {
     "scroll" -> Touch.Scroll(
         Touch.Toward.valueOf(json.getString("toward").uppercase()), Touch.Far.valueOf(json.getString("far").uppercase()),
     )
     "press" -> Touch.Press(Touch.Key.valueOf(json.getString("key").uppercase()))
     "tap" -> Touch.Tap(json.getString("name"))
+    "double_tap" -> Touch.DoubleTap(json.getString("name"))
+    "hold" -> Touch.Hold(json.getString("name"))
+    "zoom" -> Touch.Zoom(json.getBoolean("closer"))
+    "edit" -> Touch.Change(Touch.Edit.valueOf(json.getString("how").uppercase()))
     "numbers" -> Touch.Numbers
     "type" -> Touch.Type(json.getString("text"))
     "replace" -> Touch.Replace(json.getString("old"), json.getString("new"))
@@ -291,6 +343,7 @@ private fun readTouch(json: JSONObject): Touch = when (val name = json.getString
     "send" -> Touch.Send
     "open_chat" -> Touch.OpenChat(json.getString("person"))
     "read_last" -> Touch.ReadLast
+    "read_screen" -> Touch.ReadScreen
     else -> error("unknown touch: $name")
 }
 

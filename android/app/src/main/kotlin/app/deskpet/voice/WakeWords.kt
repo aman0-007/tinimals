@@ -59,6 +59,7 @@ class WakeWords(table: String) {
             "hooty" to listOf("hootie"),
             "turtle" to listOf("tertle"),
             "hey pockets" to listOf("he pockets"),
+            "hey benny" to listOf("he benny"),
         )
 
         fun split(names: String): List<String> =

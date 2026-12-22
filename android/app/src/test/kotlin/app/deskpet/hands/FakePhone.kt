@@ -16,6 +16,9 @@ class FakePhone(private vararg val people: String) : Phone {
         override fun click() = isClickable.also { if (it) onClick() }
         override fun write(text: String) = isEditable.also { if (it) onWrite(text) }
         override fun enter() = false
+        override fun hold() = false
+        override fun edit(how: Touch.Edit) = isEditable.also { if (it) edits += how }
+        val edits = mutableListOf<Touch.Edit>()
         override fun scroll(forward: Boolean) = false
         override fun dismiss() = onDismiss != null && true.also { onDismiss() }
         override fun isStillThere() = true
@@ -102,6 +105,11 @@ class FakePhone(private vararg val people: String) : Phone {
     }
 
     override fun tap(x: Int, y: Int) { pressed += "tap $x $y" }
+    override fun hold(x: Int, y: Int) { pressed += "hold $x $y" }
+    override fun doubleTap(x: Int, y: Int) { pressed += "double tap $x $y" }
+    override fun zoom(closer: Boolean) { pressed += if (closer) "zoom in" else "zoom out" }
+    override fun brighten(isUp: Boolean) = mayBrighten.also { if (it) pressed += "brighter $isUp" }
+    var mayBrighten = false
     override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int) {
         pressed += "swipe ${toY - fromY}"
         if (page == Page.RECENTS && !isStubborn) recent -= "WhatsApp"

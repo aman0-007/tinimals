@@ -2,7 +2,9 @@
 //! An app calls `advance` whenever `next_wake` says so, shows the pet where
 //! `pet` is, and acts on the returned `News`.
 
+use crate::launch::{Launch, Music};
 use crate::since::Since;
+use crate::sky::{Sky, Weather};
 use crate::toss::Toss;
 use crate::touch::Touch;
 use crate::voice::{guess, tidy, understand_any, Request};
@@ -82,6 +84,8 @@ pub enum Deed {
     TakePhoto { selfie: bool },
     Hide,
     Touch(Touch),
+    Music(Music),
+    Launch(Launch),
     Session(bool),
     Answer(bool),
     /// Ask this, and pass on the yes or no.
@@ -120,6 +124,7 @@ pub struct Companion {
     /// Seconds since the flashlight went on.
     lamp: Option<Since>,
     battery: Option<(u8, bool)>,
+    sky: Sky,
     /// What the pet was doing after the last step.
     shown: State,
     seen_at: i64,
@@ -149,6 +154,7 @@ impl Companion {
             toss: None,
             lamp: None,
             battery: None,
+            sky: Sky::default(),
             shown: State::Idle,
             seen_at: if memory.saved > 0 { memory.saved } else { now.unix },
             arriving: Some(memory),
@@ -360,8 +366,36 @@ impl Companion {
         self.is_working = on;
     }
 
-    pub fn in_session(&self) -> bool {
-        self.in_session
+    /// To hear the user better, or the music.
+    pub fn wears_headset(&self) -> bool {
+        self.in_session || self.hears_music()
+    }
+
+    fn hears_music(&self) -> bool {
+        self.sky.has_music && !matches!(self.pet.state(), State::Sleep | State::Peek)
+    }
+
+    /// Something else on the device plays music, or stopped.
+    pub fn set_music(&mut self, on: bool) {
+        self.pet.set_music(on);
+        self.sky.has_music = on;
+        let is_free = matches!(self.pet.state(), State::Idle | State::Walk | State::Run | State::Sit | State::Groom);
+        if on && is_free && self.ringing.is_none() && !self.in_session {
+            self.pet.perform(Move::Groove, &self.character);
+        }
+    }
+
+    /// The weather now, or None if it should not be shown any more.
+    pub fn set_weather(&mut self, weather: Option<Weather>, now: &Clock) {
+        if let Some(warning) = self.sky.set(weather, now.unix) {
+            self.say(warning);
+        }
+    }
+
+    /// The cell of sky.png to show above the pet.
+    pub fn sky(&self, now: &Clock) -> Option<usize> {
+        let is_seen = self.pet.state() != State::Peek && (self.hears_music() || !self.sky.has_music);
+        self.sky.sprite(now.unix).filter(|_| is_seen)
     }
 
     /// Does what was said, and returns what is left for the app to do. `texts`
@@ -449,7 +483,12 @@ impl Companion {
     }
 
     pub fn outfit(&self, now: &Clock) -> Option<Outfit> {
-        outfit(now, self.pet.state() == State::Sleep)
+        let is_asleep = self.pet.state() == State::Sleep;
+        let weather = self.sky.weather(now.unix);
+        // While the weather is in the picture, it goes before a festival.
+        let is_topic = !is_asleep && !self.sky.has_music && self.sky(now).is_some();
+        let for_now = weather.filter(|_| is_topic).and_then(Weather::outfit);
+        for_now.or_else(|| outfit(now, is_asleep, weather))
     }
 
     fn carry_out(&mut self, request: Request, apps: &[String], now: &Clock) -> Vec<Deed> {
@@ -467,6 +506,19 @@ impl Companion {
             Request::Photo { selfie } => return vec![Deed::TakePhoto { selfie }],
             Request::Hide => return vec![Deed::Hide],
             Request::Touch(touches) => return touches.into_iter().map(Deed::Touch).collect(),
+            Request::Music(music) => {
+                self.say(match music {
+                    Music::Play => "\u{266a} Music!",
+                    Music::Pause => "Paused",
+                    Music::Next => "Next one!",
+                    Music::Previous => "The one before!",
+                });
+                return vec![Deed::Music(music)];
+            }
+            Request::Launch(launch) => {
+                self.say(launch.describe());
+                return vec![Deed::Launch(launch)];
+            }
             Request::Session(on) => return vec![Deed::Session(on)],
             Request::Answer(yes) => return vec![Deed::Answer(yes)],
             Request::Remember(entry) => {
@@ -489,6 +541,13 @@ impl Companion {
             Request::TellBattery => match self.battery {
                 Some((percent, _)) => self.say(format!("Battery is at {percent}%")),
                 None => self.say("I can't tell"),
+            },
+            Request::TellWeather => match self.sky.weather(now.unix).map(Weather::describe) {
+                Some(text) => {
+                    self.sky.show();
+                    self.say(text);
+                }
+                None => self.say("I don't know yet. Is your town set in my app?"),
             },
         }
         Vec::new()
@@ -563,6 +622,7 @@ impl Companion {
             if let Some(age) = &mut self.lamp {
                 age.advance(dt);
             }
+            self.sky.advance(dt);
             self.advance_toss(dt);
             if let Some((_, left)) = &mut self.said {
                 *left -= dt;
@@ -636,6 +696,9 @@ impl Companion {
         if let Some(toss) = &self.toss {
             let moving = Duration::from_secs_f32(1.0 / 30.0);
             wait = wait.min(if toss.is_moving() { moving } else { Duration::from_secs_f32(toss.left().max(0.001)) });
+        }
+        if let Some(next) = self.sky(now).and_then(|_| self.sky.next_wake(now.unix)) {
+            wait = wait.min(next);
         }
         if self.lamp.is_some() {
             wait = wait.min(Duration::from_secs_f32(GLOW));

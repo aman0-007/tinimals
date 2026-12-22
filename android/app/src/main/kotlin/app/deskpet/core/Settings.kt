@@ -3,6 +3,7 @@ package app.deskpet.core
 import android.content.Context
 import androidx.annotation.StringRes
 import app.deskpet.R
+import app.deskpet.device.Place
 import app.deskpet.voice.SpokenLanguage
 import app.deskpet.voice.VoiceStyle
 import kotlin.math.roundToInt
@@ -39,6 +40,14 @@ class Settings(context: Context) {
 
     /** Whether to wait for one of the [names] to be said. */
     var wakeByName by flag(false)
+
+    /** Where to look at the weather, or null to leave it. */
+    var place: Place?
+        get() = prefs.getString("place", null)?.let(Place::parse)
+        set(value) {
+            prefs.edit().putString("place", value?.toString()).apply()
+            onChange()
+        }
 
     var size: PetSize
         get() = PetSize.entries.getOrElse(prefs.getInt("size", -1)) { PetSize.MEDIUM }

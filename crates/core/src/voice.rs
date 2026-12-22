@@ -2,6 +2,7 @@
 //! everything is compared by similarity rather than letter by letter.
 
 use crate::hindi::{in_english, romanize};
+use crate::launch::{self, Launch, Music};
 use crate::touch::{self, Key, Touch};
 use crate::{parse, Clock, Entry};
 
@@ -31,6 +32,9 @@ pub enum Request {
     Stop,
     TellTime,
     TellBattery,
+    TellWeather,
+    Music(Music),
+    Launch(Launch),
     /// Things to do in the app that is open, in this order.
     Touch(Vec<Touch>),
     /// Start or stop listening to one request after the other.
@@ -40,18 +44,20 @@ pub enum Request {
 }
 
 /// Said before a request, as in "hey fox, flip a coin".
-const PETS: [&str; 13] =
-    ["fox", "foxy", "panda", "lion", "stormy", "ember", "rusty", "gizmo", "hooty", "owl", "tocky", "turtle", "pockets"];
+const PETS: [&str; 14] =
+    ["benny", "fox", "foxy", "panda", "lion", "stormy", "ember", "rusty", "gizmo", "hooty", "owl", "tocky", "turtle", "pockets"];
 
 /// Only these exact words, because they can send a message.
 const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "confirm"];
 const NO: [&str; 8] = ["no", "nope", "no dont", "dont send", "dont send it", "do not send", "cancel", "cancel it"];
 
 /// A request may follow another one only if it starts with one of these.
-const VERBS: [&str; 37] = [
+const VERBS: &[&str] = &[
     "open", "launch", "scroll", "swipe", "go", "tap", "click", "press", "type", "write", "send", "read", "message", "show",
     "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat", "change", "replace",
     "lock", "close", "quit", "exit", "volume", "mute", "unmute", "increase", "reduce",
+    "play", "pause", "resume", "skip", "next", "previous", "search", "google", "navigate", "call", "zoom", "copy", "cut", "paste", "select",
+    "long", "double",
 ];
 
 const OPEN: [&str; 4] = ["open", "launch", "start", "run"];
@@ -59,7 +65,7 @@ const CLOSE: [&str; 3] = ["close", "quit", "exit"];
 /// Said after those, exactly, for the app in front.
 const THIS: [&str; 7] = ["app", "the app", "this app", "current app", "the current app", "this", "it"];
 
-const PHRASES: [(&str, Request); 36] = [
+const PHRASES: &[(&str, Request)] = &[
     ("start listening", Request::Session(true)),
     ("keep listening", Request::Session(true)),
     ("listen to me", Request::Session(true)),
@@ -96,6 +102,42 @@ const PHRASES: [(&str, Request); 36] = [
     ("how much battery", Request::TellBattery),
     ("battery level", Request::TellBattery),
     ("battery", Request::TellBattery),
+    ("weather", Request::TellWeather),
+    ("what is the weather", Request::TellWeather),
+    ("whats the weather like", Request::TellWeather),
+    ("how is the weather", Request::TellWeather),
+    ("is it raining", Request::TellWeather),
+    ("how hot is it", Request::TellWeather),
+    ("how cold is it", Request::TellWeather),
+    ("what is the temperature", Request::TellWeather),
+    ("temperature", Request::TellWeather),
+    ("play music", Request::Music(Music::Play)),
+    ("play the music", Request::Music(Music::Play)),
+    ("play some music", Request::Music(Music::Play)),
+    ("play a song", Request::Music(Music::Play)),
+    ("play the song", Request::Music(Music::Play)),
+    ("play the video", Request::Music(Music::Play)),
+    ("resume", Request::Music(Music::Play)),
+    ("resume the music", Request::Music(Music::Play)),
+    ("continue the music", Request::Music(Music::Play)),
+    ("pause", Request::Music(Music::Pause)),
+    ("pause the music", Request::Music(Music::Pause)),
+    ("pause the song", Request::Music(Music::Pause)),
+    ("pause the video", Request::Music(Music::Pause)),
+    ("stop the music", Request::Music(Music::Pause)),
+    ("stop music", Request::Music(Music::Pause)),
+    ("stop the song", Request::Music(Music::Pause)),
+    ("next song", Request::Music(Music::Next)),
+    ("next track", Request::Music(Music::Next)),
+    ("play the next song", Request::Music(Music::Next)),
+    ("play next song", Request::Music(Music::Next)),
+    ("skip", Request::Music(Music::Next)),
+    ("skip this song", Request::Music(Music::Next)),
+    ("change the song", Request::Music(Music::Next)),
+    ("previous song", Request::Music(Music::Previous)),
+    ("previous track", Request::Music(Music::Previous)),
+    ("play the previous song", Request::Music(Music::Previous)),
+    ("play the last song", Request::Music(Music::Previous)),
 ];
 
 /// Everything asked for in one sentence, as in "open WhatsApp, then open
@@ -163,12 +205,15 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
         .or_else(|| touch::scroll(&words).map(|t| Request::Touch(vec![t])))
         .or_else(|| photo(&words))
         .or_else(|| flashlight(&words))
+        .or_else(|| launch::settings(&words).map(Request::Launch))
+        .or_else(|| launch::launch(raw, apps).map(Request::Launch))
         .or_else(|| open_app(&words, apps, SURE))
         .or_else(|| touch::chat(raw).map(Request::Touch))
         .or_else(|| open_app(&words, apps, 0.7))
         .or_else(|| close_app(&words, apps, 0.7))
         .or_else(|| touch::tap(raw, &words).map(|t| Request::Touch(vec![t])))
         .or_else(|| parse(&reminder(&words), now).ok().map(Request::Remember))
+        .or_else(|| launch::call(raw).map(Request::Launch))
         .or_else(|| phrase(&spoken, LIKELY))
         // Whatever came before it, a coin is for flipping.
         .or_else(|| spoken.ends_with("coin").then_some(Request::FlipCoin))
@@ -254,7 +299,7 @@ fn named_app(words: &[String], verbs: &[&str], apps: &[String]) -> Option<(f32, 
     closest_app(name, apps)
 }
 
-fn closest_app(name: &[String], apps: &[String]) -> Option<(f32, usize)> {
+pub(crate) fn closest_app(name: &[String], apps: &[String]) -> Option<(f32, usize)> {
     let wanted = name.concat();
     let score = |app: &String| {
         let app = romanize(app).to_lowercase();
@@ -317,7 +362,15 @@ pub fn is_clear(text: &str) -> bool {
     let spoken = words.concat();
     let is = |p: &str| p.replace(' ', "") == spoken;
     let harmless = |r: &Request| {
-        matches!(r, Request::FlipCoin | Request::Stop | Request::TellTime | Request::TellBattery | Request::Session(false))
+        matches!(
+            r,
+            Request::FlipCoin
+                | Request::Stop
+                | Request::TellTime
+                | Request::TellBattery
+                | Request::Session(false)
+                | Request::Music(Music::Pause | Music::Next | Music::Previous)
+        )
     };
     let (fit, _, touch) = touch::phrase(&spoken);
     PHRASES.iter().any(|(p, r)| is(p) && harmless(r))

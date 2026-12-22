@@ -2,7 +2,6 @@ package app.deskpet.core
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,6 +12,10 @@ import app.deskpet.alarm.Notifications
 import app.deskpet.alarm.Ringer
 import app.deskpet.device.Apps
 import app.deskpet.device.Flashlight
+import app.deskpet.device.Forecast
+import app.deskpet.device.Launcher
+import app.deskpet.device.MusicKeys
+import app.deskpet.device.Place
 import app.deskpet.camera.Darkroom
 import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
@@ -37,7 +40,7 @@ import java.util.concurrent.Executors
  * on screen; the overlay and the app's screens are views onto it.
  * Main thread only.
  */
-class Brain(private val context: Context) {
+class Brain(private val context: Context, private val forecast: Forecast = Forecast()) {
     val settings = Settings(context)
     private var animal = settings.animal
     var character = Character(context.assets, animal.id)
@@ -61,10 +64,17 @@ class Brain(private val context: Context) {
     private val scheduler = AlarmScheduler(context)
     private val notifications = Notifications(context, settings)
     private val ringer = Ringer(context, settings, notifications)
-    private val apps = Apps(context, Executors.newSingleThreadExecutor())
-    private val audio = context.getSystemService(AudioManager::class.java)
-    private var hasMusic = false
+    private val worker = Executors.newSingleThreadExecutor()
+    private val apps = Apps(context, worker)
+    private val launcher = Launcher(context)
+    private val music = MusicKeys(context)
+
+    /** Something else on the phone plays music or a video. */
+    var hasMusic = false
+        private set
     private var musicCheck = 0L
+    private var weatherCheck = 0L
+    private var place = settings.place
     private val darkroom = Darkroom(context)
     private val voice = PetVoice(context)
     private val main = Handler(Looper.getMainLooper())
@@ -124,6 +134,7 @@ class Brain(private val context: Context) {
         settings.onChange = {
             changeAnimal()
             applyOptions()
+            changePlace()
             changed()
         }
         scheduleNext()
@@ -141,6 +152,7 @@ class Brain(private val context: Context) {
     /** Moves the pet and its reminders on; the result is in [picture] and [speech]. */
     fun step(seconds: Float) {
         listenForMusic()
+        lookOutside()
         val news = engine.step(seconds, isVisible, picture) ?: return
         val before = speech
         speech = news.speech
@@ -149,7 +161,7 @@ class Brain(private val context: Context) {
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
             ?.let { voice.speak(it.text, settings.voice, animal.pitch) }
         // Not while the microphone is on, nor over music.
-        if (news.signature && settings.animalSounds && !isListening && !audio.isMusicActive) voice.play(character.signature)
+        if (news.signature && settings.animalSounds && !isListening && !music.isPlaying) voice.play(character.signature)
         if (news.save) save()
         if (news.ring != null) listeners.toList().forEach { it() }
     }
@@ -159,9 +171,56 @@ class Brain(private val context: Context) {
         val now = SystemClock.elapsedRealtime()
         if (!isVisible || now < musicCheck) return
         musicCheck = now + MUSIC_MILLIS
-        val isPlaying = audio.isMusicActive && !isListening
+        val isPlaying = music.isPlaying && !isListening
         if (isPlaying != hasMusic) engine.setMusic(isPlaying)
         hasMusic = isPlaying
+    }
+
+    /** Presses a button of the music app, and sees soon whether that helped. */
+    fun play(what: Music) {
+        music.press(what)
+        main.postDelayed({
+            musicCheck = 0
+            if (what == Music.PLAY && !music.isPlaying && !isListening) say(context.getString(R.string.no_music))
+            changed()
+        }, MUSIC_STARTS_MILLIS)
+    }
+
+    /** Asks for the weather now and then, only while the pet is there to show it. */
+    private fun lookOutside() {
+        val now = SystemClock.elapsedRealtime()
+        val place = place ?: return
+        if (!isVisible || now < weatherCheck) return
+        weatherCheck = now + WEATHER_MILLIS
+        worker.execute {
+            val weather = forecast.now(place)
+            main.post {
+                if (weather == null) weatherCheck = now + WEATHER_AGAIN_MILLIS
+                else if (place == this.place) act { engine.setWeather(weather, place.name) }
+            }
+        }
+    }
+
+    private fun changePlace() {
+        if (settings.place == place) return
+        place = settings.place
+        weatherCheck = 0
+        engine.setWeather(null, "")
+    }
+
+    /** Looks for the town called [name], or forgets it if that is empty. [onAnswer] gets null if there is none. */
+    fun setTown(name: String, onAnswer: (Result<Place?>) -> Unit) {
+        if (name.isBlank()) {
+            settings.place = null
+            return onAnswer(Result.success(null))
+        }
+        worker.execute {
+            val answer = forecast.find(name)
+            main.post {
+                answer.getOrNull()?.let { settings.place = it }
+                onAnswer(answer)
+            }
+        }
     }
 
     /** Checks the reminders after an alarm, a reboot or a clock change. */
@@ -287,6 +346,8 @@ class Brain(private val context: Context) {
         is Deed.Ask -> Step.Do { ask(deed.text) }
         Deed.Stop -> Step.Do(act = ::stopErrands)
         is Deed.Use -> Step.Use(deed.touch)
+        is Deed.Play -> Step.Do { play(deed.music) }
+        is Deed.Open -> Step.Do { launcher.open(deed.launch, deed.launch.app?.let { apps[it].open.component?.packageName })?.let { say(context.getString(it)) } }
     }
 
     /**
@@ -441,6 +502,9 @@ class Brain(private val context: Context) {
     private companion object {
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
         const val MUSIC_MILLIS = 5_000L
+        const val MUSIC_STARTS_MILLIS = 2_000L
+        const val WEATHER_MILLIS = 30 * 60_000L
+        const val WEATHER_AGAIN_MILLIS = 5 * 60_000L
         const val ANSWER_MILLIS = 60_000L
         const val MARKS_MILLIS = 30_000L
         const val LONGEST_SPEECH_MILLIS = 45_000L

@@ -154,6 +154,9 @@ val buildRustForTests = tasks.register<Exec>("buildRustForTests") {
 tasks.withType<Test>().configureEach {
     dependsOn(buildRustForTests)
     systemProperty("java.library.path", File(root, "target/release"))
+    // Otherwise a change in the Rust code would not run the tests again.
+    inputs.file(File(root, "target/release/libdeskpet.so"))
+    inputs.dir(File(root, "characters"))
     // A process can load the Rust library only once.
     forkEvery = 1
     systemProperty("deskpet.characters", File(root, "characters"))

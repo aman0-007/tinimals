@@ -14,10 +14,12 @@ import app.deskpet.R
 import app.deskpet.camera.SnapActivity
 import app.deskpet.core.Area
 import app.deskpet.core.Brain
+import app.deskpet.core.Music
 import app.deskpet.ui.CardDrawable
 import app.deskpet.ui.MainActivity
 import app.deskpet.ui.QuickAddActivity
 import app.deskpet.ui.dp
+import app.deskpet.ui.link
 import app.deskpet.ui.menuRow
 import app.deskpet.voice.ListenActivity
 
@@ -74,6 +76,7 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         for (minutes in TIMERS) item(context.getString(R.string.timer_minutes, minutes)) { brain.startTimer(minutes) }
         item(if (status.pomodoro == null) R.string.start_pomodoro else R.string.stop_pomodoro, brain::togglePomodoro)
         item(if (status.stopwatch) R.string.stop_stopwatch else R.string.start_stopwatch, brain::toggleStopwatch)
+        addView(musicButtons(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         item(R.string.take_photo) { SnapActivity.open(context, selfie = false) }
         item(R.string.take_selfie) { SnapActivity.open(context, selfie = true) }
         item(R.string.do_trick, brain::doTrick)
@@ -83,6 +86,17 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         item(R.string.peek, brain::peek)
         item(R.string.open_app) { launch(MainActivity::class.java) }
         item(R.string.hide) { brain.settings.enabled = false }
+    }
+
+    /** Stays open, because one may want to skip several songs. */
+    private fun musicButtons() = LinearLayout(context).apply {
+        fun button(sign: String, @StringRes label: Int, music: () -> Music) = addView(
+            context.link(sign) { brain.play(music()) }.apply { contentDescription = context.getString(label) },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
+        button("\u23EE\uFE0E", R.string.previous_song) { Music.PREVIOUS }
+        button("\u23EF\uFE0E", R.string.play_or_pause) { if (brain.hasMusic) Music.PAUSE else Music.PLAY }
+        button("\u23ED\uFE0E", R.string.next_song) { Music.NEXT }
     }
 
     private fun launch(target: Class<*>) =

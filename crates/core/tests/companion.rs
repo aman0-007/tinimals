@@ -1,4 +1,4 @@
-use deskpet_core::{Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
+use deskpet_core::{Music, Scene, Weather, Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
 
 /// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
 const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
@@ -287,8 +287,8 @@ fn all_animals_have_every_animation() {
     };
     let (fox, toml) = load("fox");
     let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
-    assert_eq!(names.len(), 36);
-    for id in ["panda", "lion", "stormy", "ember", "rusty", "gizmo", "tocky", "pockets"] {
+    assert_eq!(names.len(), 37);
+    for id in ["panda", "lion", "stormy", "ember", "rusty", "gizmo", "tocky", "pockets", "benny"] {
         let (animal, toml) = load(id);
         assert_eq!((animal.width, animal.height), (fox.width, fox.height));
         for name in names.iter().filter(|n| **n != "trick3") {
@@ -372,11 +372,11 @@ fn dresses_for_the_season() {
     let at = |days: i64, hour: i64| Clock { unix: days * 86_400 + hour * 3600 - 19_800, offset: 19_800 };
     // 22 December 2026 is day 20809.
     let xmas = 20_809;
-    assert_eq!(outfit(&at(xmas, 12), false), Some(Outfit::SantaHat));
-    assert_eq!(outfit(&at(xmas, 23), true), Some(Outfit::Nightcap));
-    assert_eq!(outfit(&at(xmas + 10, 12), false), None);
-    assert_eq!(outfit(&at(xmas - 44, 12), false), Some(Outfit::Lamps), "8 November, Diwali");
-    assert_eq!(outfit(&at(xmas + 90, 12), false), Some(Outfit::Colours), "22 March, Holi");
+    assert_eq!(outfit(&at(xmas, 12), false, None), Some(Outfit::SantaHat));
+    assert_eq!(outfit(&at(xmas, 23), true, None), Some(Outfit::Nightcap));
+    assert_eq!(outfit(&at(xmas + 10, 12), false, None), None);
+    assert_eq!(outfit(&at(xmas - 44, 12), false, None), Some(Outfit::Lamps), "8 November, Diwali");
+    assert_eq!(outfit(&at(xmas + 90, 12), false, None), Some(Outfit::Colours), "22 March, Holi");
 }
 
 #[test]
@@ -434,4 +434,61 @@ fn the_turtle_vanishes_and_comes_back_elsewhere() {
     }
     places.dedup();
     assert!(appeared && places.len() > 5, "{places:?}");
+}
+
+fn weather(code: u32, is_day: bool, celsius: f32) -> Option<Weather> {
+    Some(Weather { code, is_day, celsius, wind: 9.0, place: "Delhi".into() })
+}
+
+#[test]
+fn shows_the_weather_and_dresses_for_it() {
+    // In June, away from every festival.
+    let now = Clock { unix: NOW.unix - 180 * DAY, ..NOW };
+    let mut c = companion();
+    assert_eq!((c.sky(&now), c.outfit(&now)), (None, None));
+    for (code, is_day, celsius, scene, wears) in [
+        (0, true, 31.0, Scene::Sun, Some(Outfit::SunHat)),
+        (1, false, 25.0, Scene::Moon, None),
+        (3, true, 24.0, Scene::Cloud, None),
+        (63, true, 26.0, Scene::Rain, Some(Outfit::RainHat)),
+        (75, true, -2.0, Scene::Snow, Some(Outfit::Scarf)),
+        (95, false, 24.0, Scene::Storm, Some(Outfit::RainHat)),
+        (45, true, 9.0, Scene::Fog, Some(Outfit::Scarf)),
+    ] {
+        c.set_weather(weather(code, is_day, celsius), &now);
+        assert_eq!((c.sky(&now), c.outfit(&now)), (Some(scene as usize * 4), wears), "{code}");
+    }
+    c.set_weather(weather(0, true, 31.4), &now);
+    c.obey(&["what's the weather".to_string()], &[], &now);
+    assert_eq!(c.speech(&now), Some(Speech::Say("It's 31\u{b0}C and sunny in Delhi".into())));
+    for _ in 0..200 {
+        c.advance(0.1, &now, true);
+    }
+    assert_eq!(c.sky(&now), None, "only for a while");
+    c.set_weather(weather(61, true, 25.0), &now);
+    assert_eq!(c.speech(&now), Some(Speech::Say("It's raining! Take an umbrella".into())));
+    let christmas = &mut companion();
+    christmas.set_weather(weather(61, true, 25.0), &NOW);
+    assert_eq!(christmas.outfit(&NOW), Some(Outfit::RainHat));
+    run(christmas, 0, 20);
+    assert_eq!(christmas.outfit(&later(20)), Some(Outfit::SantaHat));
+    let later = Clock { unix: now.unix + 4 * 3600, ..now };
+    assert_eq!((c.sky(&later), c.outfit(&later)), (None, None), "that was hours ago");
+}
+
+#[test]
+fn listens_to_music_with_a_headset() {
+    let mut c = companion();
+    assert!(!c.wears_headset());
+    c.set_music(true);
+    assert_eq!(c.pet.state(), State::Do(Move::Groove));
+    assert!(c.wears_headset());
+    assert!(c.sky(&NOW).is_some_and(|cell| cell / 4 == Scene::Notes as usize));
+    c.toggle_sleep();
+    assert_eq!(c.pet.state(), State::Sleep);
+    assert!(!c.wears_headset() && c.sky(&NOW).is_none(), "takes it off to sleep");
+    c.toggle_sleep();
+    c.set_music(false);
+    assert!(!c.wears_headset());
+    assert_eq!(c.obey(&["next song".to_string()], &[], &NOW), vec![Deed::Music(Music::Next)]);
 }

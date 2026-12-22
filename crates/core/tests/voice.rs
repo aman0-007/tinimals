@@ -208,3 +208,56 @@ fn closes_apps() {
         assert_eq!(one(text), None, "{text}");
     }
 }
+
+#[test]
+fn plays_searches_and_finds_the_way() {
+    use deskpet_core::{Edit, Launch, Music, Page, Touch};
+    let apps: Vec<String> = ["Spotify", "YouTube", "Play Store", "Chrome", "Settings", "Phone"].map(String::from).to_vec();
+    let now = Clock { unix: 1_797_931_800, offset: 19_800 };
+    let one = |text: &str| understand_all(text, &apps, &now).unwrap_or_else(|| panic!("{text}"));
+    let launch = |text: &str| match &one(text)[..] {
+        [Request::Launch(launch)] => launch.clone(),
+        other => panic!("{text}: {other:?}"),
+    };
+    for (text, music) in [
+        ("play music", Music::Play),
+        ("pause", Music::Pause),
+        ("stop the music", Music::Pause),
+        ("next song", Music::Next),
+        ("play the previous song", Music::Previous),
+    ] {
+        assert_eq!(one(text), vec![Request::Music(music)], "{text}");
+    }
+    assert_eq!(launch("play Morning Raga on Spotify"), Launch::Play { text: "Morning Raga".into(), app: Some(0) });
+    assert_eq!(launch("play Morning Raga"), Launch::Play { text: "Morning Raga".into(), app: None });
+    assert_eq!(launch("search for pasta recipes on YouTube"), Launch::Search { text: "pasta recipes".into(), app: Some(1) });
+    assert_eq!(launch("google how tall is a giraffe"), Launch::Search { text: "how tall is a giraffe".into(), app: None });
+    assert_eq!(launch("navigate to India Gate"), Launch::Directions { text: "India Gate".into() });
+    assert_eq!(launch("call Mom"), Launch::Call { text: "Mom".into() });
+    assert_eq!(launch("turn off bluetooth"), Launch::Settings { page: Page::Bluetooth });
+    assert_eq!(launch("open wifi settings"), Launch::Settings { page: Page::Wifi });
+    // What these meant before.
+    assert!(matches!(one("remind me to call mom at 5 pm")[..], [Request::Remember(_)]));
+    assert!(matches!(one("call mom at 5 pm")[..], [Request::Remember(_)]));
+    assert_eq!(one("open play store"), vec![Request::OpenApp(2)]);
+    assert_eq!(one("open settings"), vec![Request::OpenApp(4)]);
+    assert_eq!(one("battery"), vec![Request::TellBattery]);
+    assert_eq!(one("turn on the flashlight"), vec![Request::Flashlight(Some(true))]);
+    assert_eq!(one("stop"), vec![Request::Stop]);
+    assert_eq!(one("is it raining"), vec![Request::TellWeather]);
+    for (text, touch) in [
+        ("long press photos", Touch::Hold { name: "photos".into() }),
+        ("press and hold number 3", Touch::Hold { name: "3".into() }),
+        ("double tap the picture", Touch::DoubleTap { name: "picture".into() }),
+        ("tap photos", Touch::Tap { name: "photos".into() }),
+        ("press number 3", Touch::Tap { name: "3".into() }),
+        ("zoom in", Touch::Zoom { closer: true }),
+        ("select all", Touch::Edit { how: Edit::SelectAll }),
+        ("paste it here", Touch::Edit { how: Edit::Paste }),
+        ("read the screen", Touch::ReadScreen),
+    ] {
+        assert_eq!(one(text), vec![Request::Touch(vec![touch])], "{text}");
+    }
+    assert_eq!(one("select all, copy that and go back").len(), 3);
+    assert_eq!(one("message Mom call me later and play the song").len(), 1, "her words are not requests");
+}

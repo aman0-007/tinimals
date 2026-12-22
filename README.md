@@ -4,16 +4,21 @@ Tiny pixel animals that live on your Android screen. They walk over your other a
 answer to their name, take your photos and have moods of their own.
 
 Choose a **fox**, a **panda**, a **lion**, **Stormy** the spark squirrel, **Ember** the baby dragon, **Rusty** the robot puppy, **Gizmo** the
-inventor owl, **Tocky** the time-travelling turtle or **Pockets** the magician raccoon. Each has every animation,
+inventor owl, **Tocky** the time-travelling turtle, **Pockets** the magician raccoon
+or **Benny**, a child who explores the world. Each has every animation,
 a coin, a voice and a name of its own. You can also [add an animal](#adding-an-animal).
 
-![All nine animals doing their tricks](docs/tricks.png)
+![All ten pets doing their tricks](docs/tricks.png)
 
 - **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
 - **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire, Rusty bounces
-  on springs, Gizmo tries out gadgets, Tocky vanishes and turns up elsewhere, and Pockets does magic. They also snack, play, jump, and dance when music plays,
+  on springs, Gizmo tries out gadgets, Tocky vanishes and turns up elsewhere, Pockets does magic, and Benny rides a skateboard, plays the guitar and drinks chai. They also snack, play, jump, and dance when music plays,
   all by themselves, more often in a good mood and seldom at night.
 - **Dressed for the season:** a nightcap at night, a Santa hat at Christmas, colours for Holi and lamps for Diwali.
+- **Knows the weather:** a small sun, moon, cloud, rain, snow, storm, fog or wind above its head now and then, with a rain hat,
+  a scarf or sunglasses to match. Type your town in the app. Only the town is sent, and only to
+  [Open-Meteo](https://open-meteo.com), which needs no account.
+- **Loves music:** it puts on a headset, nods and dances with notes above its head, and plays, pauses and skips songs for you.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
 - **Uses your apps for you:** scrolls, taps and types in any app, and writes WhatsApp messages, all by voice.
@@ -52,10 +57,13 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Double-tap** the pet (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
 - Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion", "hey stormy", "hey ember", "hey rusty", "hey hooty" (Gizmo),
-  "hello turtle" (Tocky) or "hey pockets" instead of
+  "hello turtle" (Tocky), "hey pockets" or "hey benny" instead of
   double-tapping. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
   also wakes it.
   A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.
+- **Music:** "play music", "pause", "next song", "play Morning Raga on Spotify", or the buttons in the menu.
+- **Looking things up:** "what's the weather", "search for pasta recipes", "navigate to India Gate", "open wifi settings". "Call Mom"
+  finds the number, and you press call.
 - **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
   request after the other until you say "stop listening", tap it, or stay quiet for a minute. You can also join requests:
   "open WhatsApp, then open Rahul's chat, then type I'm on my way".
@@ -185,7 +193,7 @@ Android would treat anything else as a different app.
 | `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`, and Hindi is put into English in `hindi.rs`. |
 | `camera` | Taking a photo without the camera app. |
 | `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
-| `device` | The flashlight and the installed apps. |
+| `device` | The flashlight, the installed apps, music keys, the weather, and opening things in other apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
 | `ui` | The app's own screens, made from the small building blocks in `Widgets.kt`. |
 
@@ -195,6 +203,8 @@ Android would treat anything else as a different app.
 in `android/app/build/pictures`.
 
 ## License
+
+Weather data by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).
 
 [MIT](LICENSE). The build also downloads [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its wake-word model
 (Apache 2.0), which contains [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).

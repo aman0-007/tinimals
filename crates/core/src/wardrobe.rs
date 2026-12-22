@@ -1,7 +1,8 @@
-//! What the pet wears: a nightcap in bed, and something for the festivals.
+//! What the pet wears: a nightcap in bed, something for the festivals, and
+//! otherwise what suits the weather.
 
 use crate::clock::{date_from_days, days_from_date};
-use crate::Clock;
+use crate::{Clock, Weather};
 
 /// In the order of the blocks in clothes.png.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -12,6 +13,11 @@ pub enum Outfit {
     Colours,
     /// Diwali.
     Lamps,
+    RainHat,
+    /// With a warm cap.
+    Scarf,
+    /// With sunglasses.
+    SunHat,
 }
 
 /// Holi and Diwali follow the moon: (year, month and day of each).
@@ -28,7 +34,7 @@ const FESTIVALS: [(i64, (i64, i64), (i64, i64)); 10] = [
     (2035, (3, 24), (10, 30)),
 ];
 
-pub fn outfit(now: &Clock, is_asleep: bool) -> Option<Outfit> {
+pub fn outfit(now: &Clock, is_asleep: bool, weather: Option<&Weather>) -> Option<Outfit> {
     let today = now.day();
     let (year, month, day) = date_from_days(today);
     if is_asleep && !(7..21).contains(&now.hour()) {
@@ -37,6 +43,10 @@ pub fn outfit(now: &Clock, is_asleep: bool) -> Option<Outfit> {
     if month == 12 && (20..=26).contains(&day) {
         return Some(Outfit::SantaHat);
     }
+    festival(year, today).or_else(|| weather.filter(|_| !is_asleep)?.outfit())
+}
+
+fn festival(year: i64, today: i64) -> Option<Outfit> {
     let (_, holi, diwali) = FESTIVALS.iter().find(|f| f.0 == year)?;
     // The day before and after too, as calendars differ by a day.
     let is_near = |(m, d): (i64, i64)| days_from_date(year, m, d).is_some_and(|at| (at - today).abs() <= 1);

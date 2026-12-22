@@ -38,6 +38,10 @@ import app.deskpet.hands.Mark
 import app.deskpet.core.Brain
 import app.deskpet.ui.MainActivity
 import app.deskpet.ui.VoiceTestActivity
+import app.deskpet.device.Forecast
+import app.deskpet.device.Place
+import android.media.AudioManager
+import android.view.KeyEvent
 import app.deskpet.voice.ListenActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -381,11 +385,86 @@ class PetOverlayTest {
         pass(100)
         picture("menu")
         val menu = window<LinearLayout>()!!
-        val labels = (0 until menu.childCount).map { (menu.getChildAt(it) as TextView).text.toString() }
+        val labels = (0 until menu.childCount).map { (menu.getChildAt(it) as? TextView)?.text?.toString() }
         menu.getChildAt(labels.indexOf(context.getString(R.string.flip_coin))).performClick()
         pass(200)
         assertNull(window<LinearLayout>())
         assertNotNull(window<CoinView>())
+    }
+
+    @Test
+    fun `wears a headset and controls the music`() {
+        brain.settings.animal = Animal.BENNY
+        val audio = context.getSystemService(AudioManager::class.java)
+        shadowOf(audio).setIsMusicActive(true)
+        pass(6000)
+        assertTrue(brain.hasMusic)
+        assertTrue(brain.picture.wears.headset)
+        assertTrue("notes float above it", brain.picture.sky >= 32)
+        picture("music")
+        brain.obey("next song")
+        val keys = shadowOf(audio).dispatchedMediaKeyEvents.map { it.keyCode }
+        assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_NEXT), keys)
+        shadowOf(audio).setIsMusicActive(false)
+        pass(6000)
+        assertFalse(brain.picture.wears.headset)
+        assertNull(window<SkyView>())
+    }
+
+    @Test
+    fun `dresses for the weather in the chosen town`() {
+        overlay.hide()
+        val asked = mutableListOf<String>()
+        var code = 63
+        val forecast = Forecast { url ->
+            asked += url
+            if ("geocoding" in url) """{"results":[{"name":"Pune","latitude":18.51957,"longitude":73.85535}]}"""
+            else """{"current":{"temperature_2m":24.3,"weather_code":$code,"is_day":1,"wind_speed_10m":8.1}}"""
+        }
+        val pet = Brain(context, forecast)
+        val shown = PetOverlay(context, pet) { SystemClock.uptimeMillis() * 1_000_000 }
+        shown.show()
+        fun wait(until: () -> Boolean) = repeat(100) { if (!until()) { Thread.sleep(10); pass(40) } }
+        var answer: String? = null
+        pet.setTown("pune") { answer = it.getOrThrow()?.name }
+        wait { pet.picture.sky >= 0 }
+        assertEquals("Pune", answer)
+        assertEquals("only roughly where", "latitude=18.52&longitude=73.86", asked.last().substringAfter('?').substringBefore("&current"))
+        assertEquals("rain", 3, pet.picture.sky / 4)
+        assertEquals("a rain hat, even at Christmas", 5, pet.picture.wears.outfit)
+        picture("rain")
+        pet.obey("what's the weather")
+        pass(100)
+        assertTrue(window<TextView>()!!.text.startsWith("It's 24°C and raining in Pune"))
+        code = 0
+        pet.setTown("") {}
+        pass(100)
+        assertEquals(-1, pet.picture.sky)
+        shown.hide()
+    }
+
+    @Test
+    fun `without internet the pet just goes on`() {
+        val broken = Forecast { throw java.io.IOException("offline") }
+        assertNull(broken.now(Place("Pune", 18.5, 73.8)))
+        assertTrue(broken.find("Pune").isFailure)
+        assertNull(Forecast { """{"error":true}""" }.now(Place("Pune", 18.5, 73.8)))
+        assertNull(Forecast { """{}""" }.find("Nowhere").getOrThrow())
+        assertEquals(Place("Paris, Texas", 33.66, -95.55), Place.parse(Place("Paris, Texas", 33.66, -95.55).toString()))
+    }
+
+    @Test
+    fun `opens searches, songs, settings and the dialer`() {
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        app.clearNextStartedActivities()
+        fun opened(words: String) = brain.obey(words).let { pass(100); app.nextStartedActivity }
+        assertEquals("https://www.google.com/search?q=pasta%20recipes", opened("search for pasta recipes").dataString)
+        assertEquals("Morning Raga", opened("play Morning Raga").getStringExtra("query"))
+        assertEquals("geo:0,0?q=India%20Gate", opened("navigate to India Gate").dataString)
+        assertEquals(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, opened("turn on bluetooth").action)
+        val call = opened("call 98765 43210")
+        assertEquals(android.content.Intent.ACTION_DIAL to "tel:9876543210", call.action to call.dataString)
+        assertNull("nobody is called without the contacts", opened("call Mom"))
     }
 
     private fun pass(millis: Long) = repeat((millis / 20).toInt()) {

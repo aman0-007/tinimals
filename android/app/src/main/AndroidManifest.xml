@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Showing the pet -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -14,6 +15,14 @@
 
     <!-- Finding the WhatsApp chat of a person, if the user allows it -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <!-- The weather in the town the user chose -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Making the screen brighter or darker, if the user allows it -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Photos -->
     <uses-permission android:name="android.permission.CAMERA" />
