@@ -37,9 +37,6 @@ class PetService : Service() {
     private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this) } }
     private val update = { updateVisibility() }
 
-    /** Android allows the microphone only after one of the app's pages was open. */
-    private var mayHear = false
-
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_BATTERY_CHANGED) onBattery(intent) else updateVisibility()
@@ -69,7 +66,7 @@ class PetService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(FROM_PAGE, false) == true) {
             allowHearing()
-        } else if (!mayHear && brain.settings.wakeByName) {
+        } else if (!brain.mayHear && brain.settings.wakeByName) {
             brain.say(getString(R.string.deaf))
         }
         updateVisibility()
@@ -83,6 +80,7 @@ class PetService : Service() {
 
     override fun onDestroy() {
         brain.removeListener(update)
+        brain.mayHear = false
         unregisterReceiver(receiver)
         wakeListener.stop()
         hidePet()
@@ -110,16 +108,16 @@ class PetService : Service() {
 
     /** Nobody should be listened to by a pet they cannot see. */
     private fun hidePet() {
-        brain.stopSession()
+        brain.stopListening()
         overlay.hide()
     }
 
     private fun allowHearing() {
-        if (mayHear || !hasMicrophone()) return
+        if (brain.mayHear || !hasMicrophone()) return
         val types = FOREGROUND_SERVICE_TYPE_SPECIAL_USE or FOREGROUND_SERVICE_TYPE_MICROPHONE
         try {
             startForeground(Notifications.PET_ID, notifications.pet(), types)
-            mayHear = true
+            brain.mayHear = true
         } catch (e: SecurityException) {
             Log.w("Deskpet", "The page was closed too soon", e)
         } catch (e: IllegalStateException) {
@@ -130,7 +128,7 @@ class PetService : Service() {
     /** Waits for the pet's name only while the pet can be seen. */
     @SuppressLint("MissingPermission") // Checked before mayHear is set, and Android restarts the app if it is taken away.
     private fun updateHearing() {
-        val name = if (mayHear && brain.isVisible) brain.wakeWord else null
+        val name = if (brain.mayHear && brain.isVisible) brain.wakeWord else null
         if (name != null) wakeListener.start(name) else wakeListener.stop()
     }
 

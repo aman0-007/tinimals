@@ -63,6 +63,10 @@
         </activity>
 
         <activity
+            android:name=".ui.VoiceTestActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.QuickAddActivity"
             android:excludeFromRecents="true"
             android:exported="false"

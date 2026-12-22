@@ -1,6 +1,7 @@
 //! Sentences that are about whatever is on the screen: scrolling, tapping,
 //! typing and chats. What to type is kept exactly as it was heard.
 
+use crate::hindi::romanize;
 use crate::voice::{norm, similarity, SURE};
 use serde::Serialize;
 
@@ -122,11 +123,11 @@ const TAP: [&str; 7] = ["tap", "tab", "press", "click", "touch", "select", "choo
 const SAYING: [&str; 3] = ["saying", "that", "says"];
 const SMALL: [&str; 6] = ["the", "my", "me", "a", "out", "on"];
 
-/// How well the words fit one of the fixed phrases, and which.
-pub(crate) fn phrase(spoken: &str) -> (f32, Touch) {
+/// How well the words fit one of the fixed phrases, which, and what it asks for.
+pub(crate) fn phrase(spoken: &str) -> (f32, &'static str, Touch) {
     let fit = |p: &str| similarity(spoken, &p.replace(' ', ""));
-    let touches = PHRASES.iter().map(|(p, t)| (fit(p), t.clone()));
-    let keys = KEYS.iter().flat_map(|(key, phrases)| phrases.iter().map(move |p| (fit(p), Touch::Press { key: *key })));
+    let touches = PHRASES.iter().map(|(p, t)| (fit(p), *p, t.clone()));
+    let keys = KEYS.iter().flat_map(|(key, phrases)| phrases.iter().map(move |p| (fit(p), *p, Touch::Press { key: *key })));
     touches.chain(keys).max_by(|a, b| a.0.total_cmp(&b.0)).expect("there are phrases")
 }
 
@@ -276,7 +277,7 @@ fn name(raw: &[&str]) -> String {
 /// Which of `names` was meant by `wanted`: none, one, or several that fit
 /// equally well, so the user has to choose.
 pub fn choose(wanted: &str, names: &[&str]) -> Vec<usize> {
-    let words = |s: &str| s.split_whitespace().map(norm).filter(|w| !w.is_empty()).collect::<Vec<_>>();
+    let words = |s: &str| romanize(s).split_whitespace().map(norm).filter(|w| !w.is_empty()).collect::<Vec<_>>();
     let wanted = words(wanted);
     let whole = wanted.concat();
     if whole.is_empty() {

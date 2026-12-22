@@ -148,7 +148,7 @@ class PetOverlay(
 
     override fun onTap() {
         menu.close()
-        if (brain.inSession) brain.stopSession() else brain.poke()
+        if (brain.isListening) brain.stopListening() else brain.poke()
     }
 
     override fun onDoubleTap() = ListenActivity.open(context)

@@ -5,8 +5,9 @@
 use crate::since::Since;
 use crate::toss::Toss;
 use crate::touch::Touch;
-use crate::voice::{tidy, understand_any, Request};
-use crate::{outfit, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Pet, Phase, Planner, Power, State, World};
+use crate::voice::{guess, tidy, understand_any, Request};
+use crate::hindi::{in_english, romanize};
+use crate::{outfit, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -16,6 +17,8 @@ const MAX_AWAY: i64 = 2 * crate::DAY;
 const SLOT: i64 = 1800;
 const SNOOZE: i64 = 5 * 60;
 const LOW_BATTERY: u8 = 15;
+/// How long a "did you mean ...?" may be answered, in seconds.
+const ANSWER: i64 = 60;
 const LISTENING: f32 = 20.0;
 const AIMING: f32 = 8.0;
 const PRINTING: f32 = 7.0;
@@ -36,6 +39,7 @@ pub struct Memory {
     pub mood: Mood,
     pub diary: Diary,
     pub planner: Planner,
+    pub lessons: Lessons,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -80,8 +84,17 @@ pub enum Deed {
     Touch(Touch),
     Session(bool),
     Answer(bool),
+    /// Ask this, and pass on the yes or no.
+    Ask(String),
     /// Give up whatever is still being done.
     Stop,
+}
+
+/// Something that was not understood, and what it may have meant.
+struct Guess {
+    heard: String,
+    meant: String,
+    asked: i64,
 }
 
 pub struct Companion {
@@ -96,6 +109,13 @@ pub struct Companion {
     hearing: Option<String>,
     /// Listens to one request after the other, wearing a headset.
     in_session: bool,
+    /// Still doing what was asked, while it listens on.
+    is_working: bool,
+    /// The user stopped talking, and the words are being worked out.
+    is_thinking: bool,
+    /// What it asked "did you mean ...?" about, and when.
+    guess: Option<Guess>,
+    lessons: Lessons,
     toss: Option<Toss>,
     /// Seconds since the flashlight went on.
     lamp: Option<Since>,
@@ -116,6 +136,10 @@ impl Companion {
             pet,
             planner: memory.planner.clone(),
             diary: memory.diary.clone(),
+            lessons: memory.lessons.clone(),
+            is_working: false,
+            is_thinking: false,
+            guess: None,
             character,
             world: World::new(Vec::new()),
             said: None,
@@ -140,6 +164,7 @@ impl Companion {
             mood: self.pet.mood,
             diary: self.diary.clone(),
             planner: self.planner.clone(),
+            lessons: self.lessons.clone(),
         };
         // Not on screen yet, so the old place still counts.
         if let Some(old) = &self.arriving {
@@ -159,6 +184,9 @@ impl Companion {
 
     pub fn character(&self) -> &Character {
         &self.character
+    }
+    pub fn lessons(&mut self) -> &mut Lessons {
+        &mut self.lessons
     }
     pub fn diary(&self) -> &Diary {
         &self.diary
@@ -312,13 +340,24 @@ impl Companion {
             self.said = None;
             self.pet.pose(State::Watch, LISTENING);
         }
+        self.is_thinking = false;
         self.hearing = words;
+    }
+
+    pub fn think(&mut self) {
+        self.is_thinking = true;
     }
 
     pub fn set_session(&mut self, on: bool) {
         self.in_session = on;
         self.hearing = None;
+        self.is_thinking = false;
         self.pet.pose(if on { State::Watch } else { State::Happy }, if on { LISTENING } else { 1.0 });
+    }
+
+    /// The app is busy with what was asked.
+    pub fn set_working(&mut self, on: bool) {
+        self.is_working = on;
     }
 
     pub fn in_session(&self) -> bool {
@@ -330,23 +369,67 @@ impl Companion {
     pub fn obey(&mut self, texts: &[String], apps: &[String], now: &Clock) -> Vec<Deed> {
         let text = texts.first().map_or("", String::as_str);
         self.hearing = None;
+        self.is_thinking = false;
         self.pet.pose(State::Happy, 1.0);
         if text.trim().is_empty() {
             self.say("I didn't hear anything");
             return Vec::new();
         }
-        let called = texts.iter().find_map(|t| Move::called(&self.character, &tidy(t).join(" ")));
-        if let Some(m) = called {
+        let clear = self.make_clear(texts);
+        let guessed = self.guess.take().filter(|g| now.unix - g.asked <= ANSWER);
+        let clear = match (guessed, understand_any(&clear, apps, now).as_deref()) {
+            (Some(guess), Some([Request::Answer(true)])) => {
+                self.lessons.teach(&guess.heard, &guess.meant);
+                vec![guess.meant]
+            }
+            (Some(_), Some([Request::Answer(false)])) => {
+                self.say("OK. Say it once more?");
+                return Vec::new();
+            }
+            _ => clear,
+        };
+        if let Some(m) = self.called(&clear) {
             self.perform(m);
             return Vec::new();
         }
-        let Some(requests) = understand_any(texts, apps, now) else {
+        let Some(requests) = understand_any(&clear, apps, now) else {
             self.pet.pose(State::Watch, 2.5);
+            if let Some(meant) = guess(&clear, apps) {
+                let question = format!("Did you mean \"{meant}\"?");
+                self.guess = Some(Guess { heard: text.trim().to_owned(), meant, asked: now.unix });
+                return vec![Deed::Ask(question)];
+            }
             let hint = if self.in_session { "" } else { ". Try \"open camera\"" };
             self.say(format!("I heard \"{}\"{hint}", text.trim()));
             return Vec::new();
         };
-        requests.into_iter().flat_map(|request| self.carry_out(request, apps, now)).collect()
+        self.said = None;
+        let deeds: Vec<Deed> = requests.into_iter().flat_map(|request| self.carry_out(request, apps, now)).collect();
+        // Shows at once what it is going to do.
+        if self.said.is_none() && deeds.iter().any(|d| matches!(d, Deed::Touch(_) | Deed::CloseApp(_))) {
+            self.say(format!("\u{2713} {}", clear[0].trim()));
+        }
+        deeds
+    }
+
+    /// The sentences with what the user has taught it, and in English.
+    fn make_clear(&self, texts: &[String]) -> Vec<String> {
+        let taught = texts.iter().map(|text| self.lessons.apply(text));
+        taught.map(|text| in_english(&text).unwrap_or(text)).collect()
+    }
+
+    fn called(&self, texts: &[String]) -> Option<Move> {
+        texts.iter().find_map(|t| Move::called(&self.character, &tidy(&romanize(t)).join(" ")))
+    }
+
+    /// Whether `texts`, versions of one sentence, would do the same as `wanted`.
+    pub fn means(&self, wanted: &str, texts: &[String], apps: &[String], now: &Clock) -> bool {
+        let act = |texts: &[String]| {
+            let clear = self.make_clear(texts);
+            (self.called(&clear), understand_any(&clear, apps, now))
+        };
+        let wanted = act(&[wanted.to_owned()]);
+        wanted != (None, None) && wanted == act(texts)
     }
 
     /// Does one of its moves because the user asked for it.
@@ -436,13 +519,17 @@ impl Companion {
             return Some(Speech::Say(ring.text.clone()));
         }
         if let Some(words) = self.hearing.as_ref().filter(|w| !w.is_empty()) {
-            return Some(Speech::Say(format!("{words}...")));
+            return Some(Speech::Say(if self.is_thinking { format!("{words}\nThinking...") } else { format!("{words}...") }));
+        }
+        if self.is_thinking && self.said.is_none() {
+            return Some(Speech::Say("Thinking...".into()));
         }
         if let Some((text, _)) = &self.said {
             return Some(Speech::Say(text.clone()));
         }
         if self.hearing.is_some() || self.in_session {
-            return Some(Speech::Say("Listening...".into()));
+            let busy = self.is_working && self.hearing.is_none();
+            return Some(Speech::Say(if busy { "On it! Keep talking..." } else { "Listening..." }.into()));
         }
         self.planner.ticker(now).map(Speech::Ticker)
     }

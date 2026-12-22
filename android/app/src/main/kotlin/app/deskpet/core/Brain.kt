@@ -42,13 +42,16 @@ class Brain(private val context: Context) {
     private var animal = settings.animal
     var character = Character(context.assets, animal.id)
         private set
-    val listener = Listener(context)
+    val listener = Listener(context) { settings.language }
     val picture = Picture()
     var speech: Speech? = null
         private set
 
     /** Set while the pet is out on the screen. */
     var isVisible = false
+
+    /** Set while the service may use the microphone without a page in front. */
+    var mayHear = false
 
     /** Shows a new photo. */
     var onPrint: (Photo) -> Unit = {}
@@ -58,7 +61,7 @@ class Brain(private val context: Context) {
     private val scheduler = AlarmScheduler(context)
     private val notifications = Notifications(context, settings)
     private val ringer = Ringer(context, settings, notifications)
-    private val apps = Apps(context)
+    private val apps = Apps(context, Executors.newSingleThreadExecutor())
     private val audio = context.getSystemService(AudioManager::class.java)
     private var hasMusic = false
     private var musicCheck = 0L
@@ -68,18 +71,23 @@ class Brain(private val context: Context) {
     private val silencer = Silencer(PhoneSound(context))
     private val session = Session(listener, silencer, object : Session.Events {
         override fun onWords(soFar: String) = listen(soFar)
+        override fun onVoiceEnd() = think()
         override fun onSentence(texts: List<String>) = obey(texts)
-        override fun onEnd(reason: Int) {
-            endSession()
-            say(context.getString(reason))
+        override fun isClear(words: String) = engine.isClear(words)
+        override fun onEnd(reason: String) {
+            endListening()
+            say(reason)
         }
-    })
+    }) { reason, code -> context.getString(reason, code) }
     private var hands: Hands? = null
     private val errands: Errands = Errands(::hands, Executors.newSingleThreadExecutor(), main::post, object : Errands.Report {
         override fun onQuestion(text: String?) {
-            question = text
-            main.removeCallbacks(forget)
-            if (text != null) main.postDelayed(forget, ANSWER_MILLIS)
+            isGuess = false
+            ask(text)
+        }
+
+        override fun onWorking(on: Boolean) {
+            engine.setWorking(on)
             changed()
         }
 
@@ -87,12 +95,18 @@ class Brain(private val context: Context) {
         override fun onNotAllowed() = say(context.getString(R.string.hands_off))
         override fun onSent() = say(context.getString(R.string.sent))
     })
-    private val forget: Runnable = Runnable { stopErrands() }
+    private val forget: Runnable = Runnable {
+        errands.forget()
+        ask(null)
+    }
     private val unmark: Runnable = Runnable { showMarks(emptyList()) }
 
     /** Something the user has to agree to first. */
     var question: String? = null
         private set
+
+    /** Whether the [question] is "did you mean ...?". */
+    private var isGuess = false
 
     /** Numbers over the screen, to tap by voice. */
     var marks = emptyList<Mark>()
@@ -191,10 +205,10 @@ class Brain(private val context: Context) {
     private var isHearing = false
 
     /** Listening to one sentence after the other. */
-    val inSession get() = session.isOn
+    val inSession get() = session.isOn && !session.isSingle
 
     /** True while the microphone belongs to a conversation. */
-    private val isListening get() = isHearing || inSession
+    val isListening get() = isHearing || session.isOn
 
     /** The names to wake up to in the model's spelling, or null to not listen. */
     val wakeWord get() = if (settings.wakeByName && !isListening) wakeWords.encode(settings.names) else null
@@ -223,6 +237,12 @@ class Brain(private val context: Context) {
         }
     }
 
+    /** The voice stopped, but its words are not known yet. */
+    private fun think() {
+        engine.think()
+        changed()
+    }
+
     fun listen(words: String?) {
         if (words != null && !isListening) voice.stop()
         isHearing = words != null
@@ -235,11 +255,18 @@ class Brain(private val context: Context) {
     /** Does what was said. [texts] are versions of the same sentence, the likeliest first. */
     fun obey(texts: List<String>) {
         isHearing = false
+        if (isGuess) ask(null)
         val apps = apps.list()
         val deeds = act { engine.obey(texts, apps.map { it.name }) }
         if (deeds.any { it is Deed.Use && it.touch in VOLUME }) silencer.pause()
         when (val only = deeds.singleOrNull()) {
             is Deed.Answer -> answer(only.yes)
+            is Deed.Ask -> {
+                // Two questions at once would be one too many.
+                errands.forget()
+                isGuess = true
+                ask(only.text)
+            }
             Deed.Stop -> stopErrands()
             // "Send it" also answers the question whether to send it.
             Deed.Use(Touch.Send) -> if (!errands.answer(true)) errands.start(listOf(Step.Use(Touch.Send)))
@@ -255,38 +282,71 @@ class Brain(private val context: Context) {
         is Deed.Flashlight -> Step.Do { if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight)) }
         is Deed.TakePhoto -> Step.Do { SnapActivity.open(context, deed.selfie) }
         Deed.Hide -> Step.Do { settings.enabled = false }
-        is Deed.Session -> Step.Do { if (deed.on) startSession() else stopSession() }
+        is Deed.Session -> Step.Do { if (deed.on) startListening() else stopListening() }
         is Deed.Answer -> Step.Do { answer(deed.yes) }
+        is Deed.Ask -> Step.Do { ask(deed.text) }
         Deed.Stop -> Step.Do(act = ::stopErrands)
         is Deed.Use -> Step.Use(deed.touch)
     }
 
-    /** Needs the microphone, and the pet on the screen to show that it is on. */
-    fun startSession() {
+    /**
+     * Listens to a [single] sentence, or to one after the other. Whatever the
+     * pet is still doing goes on. Needs the microphone, and the pet on the
+     * screen to show that it is on.
+     */
+    fun startListening(single: Boolean = false) {
         if (inSession || !isVisible) return
-        isHearing = false
+        session.stop()
         voice.stop()
-        engine.setSession(true)
+        apps.refresh()
+        isHearing = true
+        if (single) engine.listen("") else engine.setSession(true)
         // Everyone else lets go of the microphone first.
-        session.start()
+        changed()
+        isHearing = false
+        session.start(single)
         changed()
     }
 
-    fun stopSession() {
-        if (!inSession) return
+    fun stopListening() {
+        if (!session.isOn) return
+        val wasSession = inSession
         session.stop()
-        endSession()
-        say(context.getString(R.string.session_over))
+        endListening()
+        if (wasSession) {
+            stopErrands()
+            showMarks(emptyList())
+            say(context.getString(R.string.session_over))
+        }
     }
 
-    private fun endSession() {
+    private fun endListening() {
+        engine.listen(null)
         engine.setSession(false)
-        stopErrands()
-        showMarks(emptyList())
+        changed()
     }
+
+    /** Shows [text] until it is answered, or for a while. */
+    private fun ask(text: String?) {
+        question = text
+        if (text == null) isGuess = false
+        main.removeCallbacks(forget)
+        if (text != null) main.postDelayed(forget, ANSWER_MILLIS)
+        changed()
+    }
+
+    /** The names of the apps on this phone. */
+    private fun appNames() = apps.list().map { it.name }
+
+    /** Whether [heard], versions of one sentence, would do what [wanted] does. */
+    fun understands(wanted: String, heard: List<String>) = engine.means(wanted, heard, appNames())
+
+    fun teach(heard: String, meant: String) = act { engine.teach(heard, meant) }
+    fun unteach(index: Int) = act { engine.unteach(index) }
 
     /** Answers the [question]. */
     fun answer(yes: Boolean) {
+        if (isGuess) return obey(if (yes) "yes" else "no")
         if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
     }
 

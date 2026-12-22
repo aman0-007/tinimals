@@ -2,6 +2,7 @@ package app.deskpet.ui
 
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Bundle
 import android.view.Gravity
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
     private val wake by lazy { toggle(R.string.wake_by_name, settings.wakeByName, ::setWake) }
     private val portrait by lazy { PetPortrait(this, brain.character, PetPortrait.SITTING) }
     private val names by lazy { NamesForm(this, brain) }
+    private val lessons by lazy { LessonsForm(this, brain) }
     private val hands by lazy { HandsCard(this) }
     private val setup by lazy { card(R.string.setup) {} }
     private val mood by lazy { text("") }
@@ -120,7 +122,17 @@ class MainActivity : Activity() {
             style.setText(settings.voice.label)
             brain.say(getString(R.string.voice_sample))
         }
+        val language = link(getString(settings.language.label)) {}
+        language.setOnClickListener {
+            settings.language = settings.language.next()
+            language.setText(settings.language.label)
+        }
         addView(row(getString(R.string.voice), style))
+        addView(row(getString(R.string.i_speak), language))
+        addView(row(getString(R.string.voice_test_row), link(getString(R.string.open)) {
+            startActivity(Intent(context, VoiceTestActivity::class.java))
+        }))
+        addView(lessons)
         addView(wake)
         addView(names)
     }
@@ -175,6 +187,7 @@ class MainActivity : Activity() {
         today.show(status.today, status.slot)
         usual.show(status.usual, status.slot)
         counts.text = getString(R.string.counts, status.pets, status.naps)
+        lessons.show(status.lessons)
         reminders.removeAllViews()
         status.entries.forEachIndexed { index, words ->
             val remove = link("✕") { brain.remove(index) }

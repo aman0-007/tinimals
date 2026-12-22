@@ -30,6 +30,8 @@ class Errands(
         fun onFailure(text: String)
         fun onNotAllowed()
         fun onSent()
+        /** Whether something is still being done. */
+        fun onWorking(on: Boolean)
     }
 
     private class Stopped : RuntimeException()
@@ -41,9 +43,13 @@ class Errands(
     @Volatile
     private var round = 0
 
+    /** Main thread only. */
+    private var running = 0
+
+    /** Begins at once, or as soon as everything asked before is done. */
     fun start(steps: List<Step>) {
         forget()
-        val first = steps.takeWhile { it is Step.Do }.map { it as Step.Do }
+        val first = steps.takeWhile { it is Step.Do && (running == 0 || it.opens == null) }.map { it as Step.Do }
         first.forEach { it.act() }
         val rest = steps.drop(first.size)
         if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens)
@@ -62,7 +68,8 @@ class Errands(
         forget()
     }
 
-    private fun forget() {
+    /** Drops the question, but goes on with everything else. */
+    fun forget() {
         if (pending == null) return
         pending = null
         report.onQuestion(null)
@@ -70,6 +77,7 @@ class Errands(
 
     private fun run(steps: List<Step>, opened: String?, agreed: Question? = null) {
         val started = round
+        if (running++ == 0) report.onWorking(true)
         worker.execute {
             try {
                 work(steps, opened, agreed, started)
@@ -77,6 +85,8 @@ class Errands(
                 tell(started) { report.onFailure(e.message.orEmpty()) }
             } catch (_: Stopped) {
                 // The user knows.
+            } finally {
+                main.execute { if (--running == 0) report.onWorking(false) }
             }
         }
     }

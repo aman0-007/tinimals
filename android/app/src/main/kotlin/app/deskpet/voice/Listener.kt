@@ -16,9 +16,11 @@ import app.deskpet.R
  * Listens to one sentence at a time with the phone's own speech recognition,
  * which may send the sound to its maker. Everything runs on the main thread.
  */
-class Listener(private val context: Context) {
+class Listener(private val context: Context, private val language: () -> SpokenLanguage) {
     interface Callback {
         fun onWords(soFar: String)
+        /** The voice stopped; the words are being worked out. */
+        fun onVoiceEnd() {}
         /** Versions of what was said, the likeliest first. */
         fun onSentence(texts: List<String>)
         /** No words were understood. [heardSound] tells whether there was a voice at all. */
@@ -27,10 +29,13 @@ class Listener(private val context: Context) {
     }
 
     private var recognizer: SpeechRecognizer? = null
+    /** Whom to tell; anything else comes from a sentence that is over. */
+    private var events: Events? = null
 
+    /** Quick to listen again after a sentence, because nothing has to be set up anew. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun start(callback: Callback) {
-        cancel()
+        if (events != null) cancel()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             callback.onFailure(R.string.no_speech_service)
             return
@@ -38,15 +43,16 @@ class Listener(private val context: Context) {
         // Nothing more than this: with further wishes, some phones hear nothing at all.
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language().tag)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
-            setRecognitionListener(Events(callback))
-            startListening(request)
-        }
+        val events = Events(callback).also { events = it }
+        val recognizer = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        recognizer.setRecognitionListener(events)
+        recognizer.startListening(request)
     }
 
     fun cancel() {
+        events = null
         recognizer?.destroy()
         recognizer = null
     }
@@ -57,12 +63,16 @@ class Listener(private val context: Context) {
         private var heardSound = false
 
         override fun onPartialResults(results: Bundle) {
-            if (recognizer == null) return
+            if (events !== this) return
             soFar = all(results).firstOrNull() ?: return
             callback.onWords(soFar)
         }
 
-        override fun onResults(results: Bundle) = end { finish(all(results), code = 0) }
+        override fun onResults(results: Bundle) {
+            if (events !== this) return
+            events = null
+            finish(all(results), code = 0)
+        }
 
         private fun finish(texts: List<String>, code: Int) = when {
             texts.isNotEmpty() -> callback.onSentence(texts)
@@ -76,13 +86,14 @@ class Listener(private val context: Context) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> finish(emptyList(), error)
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     callback.onFailure(R.string.need_internet)
+                ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE -> callback.onFailure(R.string.no_language)
                 else -> callback.onFailure(R.string.cannot_listen)
             }
         }
 
         /** Some phones report more than one end, or one after a cancel. */
         private fun end(report: () -> Unit) {
-            if (recognizer == null) return
+            if (events !== this) return
             cancel()
             report()
         }
@@ -97,11 +108,15 @@ class Listener(private val context: Context) {
 
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
+        override fun onEndOfSpeech() {
+            if (events === this) callback.onVoiceEnd()
+        }
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
     private companion object {
-        const val LANGUAGE = "en-IN"
+        // The same numbers as in SpeechRecognizer.
+        const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
+        const val ERROR_LANGUAGE_UNAVAILABLE = 13
     }
 }

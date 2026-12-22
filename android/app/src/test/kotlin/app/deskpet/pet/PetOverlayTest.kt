@@ -1,5 +1,11 @@
 package app.deskpet.pet
 
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionService
+import android.os.Bundle
+import android.content.IntentFilter
+import android.content.ComponentName
+import android.Manifest
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -31,6 +37,7 @@ import app.deskpet.core.Area
 import app.deskpet.hands.Mark
 import app.deskpet.core.Brain
 import app.deskpet.ui.MainActivity
+import app.deskpet.ui.VoiceTestActivity
 import app.deskpet.voice.ListenActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,8 +53,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSpeechRecognizer
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowWindowManagerImpl
@@ -161,15 +169,45 @@ class PetOverlayTest {
     @Test
     fun `the app page shows the voice settings`() {
         val page = Robolectric.buildActivity(MainActivity::class.java).setup().get().window.decorView
+        savePage(page, "app")
+        val names = page.findViewsOfType<EditText>().map { it.text.toString() }
+        assertTrue("$names", "hey fox, hey foxyy" in names)
+    }
+
+    @Test
+    fun `the voice test tells right from wrong, and carries nothing out`() {
+        shadowOf(context.packageManager).run {
+            val service = ComponentName("com.example.speech", "Speech")
+            addServiceIfNotPresent(service)
+            addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        }
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val activity = Robolectric.buildActivity(VoiceTestActivity::class.java).setup().get()
+        val page = activity.window.decorView
+        fun press(label: String) = page.findViewsOfType<TextView>().first { it.text.toString() == label }.performClick()
+        press("Start")
+        for (words in listOf("open what's that", "go bag", "scroll down", "scroll up")) {
+            pass(1000)
+            val recognizer = Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+            recognizer.triggerOnResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(words)) })
+        }
+        press("Teach")
+        press("Pause")
+        savePage(page, "voice-test")
+        val texts = page.findViewsOfType<TextView>().map { it.text.toString() }
+        assertTrue("$texts", "1 of 4 understood" in texts && "Say it now…" !in texts)
+        assertEquals(listOf("scroll up → scroll up a little"), brain.status().lessons)
+        assertFalse(brain.isListening)
+    }
+
+    private fun savePage(page: View, name: String) {
         val scroll = page.findViewsOfType<ScrollView>().first()
         val content = scroll.getChildAt(0)
         content.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         content.layout(0, 0, content.measuredWidth, content.measuredHeight)
         val bitmap = Bitmap.createBitmap(content.width, content.height, Bitmap.Config.ARGB_8888)
         content.draw(Canvas(bitmap).apply { drawColor(Color.WHITE) })
-        save(bitmap, "app")
-        val names = page.findViewsOfType<EditText>().map { it.text.toString() }
-        assertTrue("$names", "hey fox, hey foxyy" in names)
+        save(bitmap, name)
     }
 
     private inline fun <reified T : View> View.findViewsOfType(): List<T> {

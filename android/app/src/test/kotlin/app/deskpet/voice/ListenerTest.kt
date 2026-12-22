@@ -10,8 +10,11 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import app.deskpet.brain
+import app.deskpet.ui.HelperActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,7 +51,7 @@ class ListenerTest : Listener.Callback {
     }
 
     private fun start() {
-        Listener(context).start(this)
+        Listener(context) { SpokenLanguage.ENGLISH }.start(this)
         shadowOf(context.mainLooper).idle()
     }
 
@@ -86,17 +89,68 @@ class ListenerTest : Listener.Callback {
         assertEquals(listOf("go...", "go back...", "go back", "go home...", "go home", "nothing 6"), heard)
     }
 
+    private val brain get() = context.brain
+    private val said get() = brain.speech?.text.orEmpty()
+
+    private fun pass(millis: Long = 0) = shadowOf(context.mainLooper).idleFor(java.time.Duration.ofMillis(millis))
+
+    private fun listen(single: Boolean) {
+        brain.isVisible = true
+        brain.startListening(single)
+        pass()
+    }
+
     @Test
-    fun `the page listens twice before it gives up`() {
-        val brain = context.brain
+    fun `the page only fetches the microphone, and listens twice before it gives up`() {
         brain.isVisible = true
         val page = Robolectric.buildActivity(ListenActivity::class.java, Intent()).setup().get()
-        shadowOf(context.mainLooper).idle()
+        assertTrue(HelperActivity.isInFront)
+        pass(400)
+        assertTrue("out of the way at once", page.isFinishing)
+        assertTrue(brain.isListening && !brain.inSession)
         recognizer.triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
-        shadowOf(context.mainLooper).idle()
-        assertFalse(page.isFinishing)
+        pass()
+        assertTrue(brain.isListening)
         recognizer.triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
-        assertTrue(page.isFinishing)
-        assertTrue(brain.speech!!.text, brain.speech!!.text.contains("(code 7)"))
+        assertFalse(brain.isListening)
+        assertTrue(said, said.contains("(code 7)"))
+    }
+
+    @Test
+    fun `listens on before it does what was said`() {
+        listen(single = false)
+        val first = recognizer
+        recognizer.triggerOnResults(words("what time is it"))
+        // With nothing set up anew.
+        pass()
+        recognizer.triggerOnPartialResults(words("what about"))
+        assertSame(first, recognizer)
+        assertEquals("what about...", said)
+        recognizer.triggerOnEndOfSpeech()
+        assertEquals("what about\nThinking...", said)
+        brain.stopListening()
+    }
+
+    @Test
+    fun `hurries with a clear request, but not with the beginning of another`() {
+        listen(single = false)
+        recognizer.triggerOnPartialResults(words("stop"))
+        pass(300)
+        recognizer.triggerOnPartialResults(words("stop listening to"))
+        pass(2000)
+        assertTrue(brain.inSession)
+        recognizer.triggerOnPartialResults(words("stop listening"))
+        pass(700)
+        assertFalse(brain.inSession)
+    }
+
+    @Test
+    fun `asks what was meant`() {
+        listen(single = true)
+        recognizer.triggerOnResults(words("show number plate"))
+        assertEquals("Did you mean \"show numbers\"?", brain.question)
+        brain.answer(true)
+        assertNull(brain.question)
+        assertEquals(listOf("show number plate → show numbers"), brain.status().lessons)
     }
 }

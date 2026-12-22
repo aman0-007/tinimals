@@ -28,6 +28,76 @@
     <string name="names_bad">Please use English letters, at least five in each name, such as: hey fox</string>
     <string name="save">Save</string>
 
+    <!-- Understanding the user -->
+    <string name="i_speak">I speak</string>
+    <string name="english">English</string>
+    <string name="hindi">Hindi</string>
+    <string name="no_language">This phone\'s speech recognition doesn\'t know that language. Choose English in my app</string>
+    <string name="open">Open</string>
+    <string name="voice_test">Voice test</string>
+    <string name="voice_test_row">Test how well I hear you</string>
+    <string name="test_help">Read 20 sentences aloud, one after the other. Nothing is carried out.</string>
+    <string name="test_start">Start</string>
+    <string name="test_pause">Pause</string>
+    <string name="test_again">Again</string>
+    <string name="test_speak">Say it now…</string>
+    <string name="test_done">All done!</string>
+    <string name="test_results">Results</string>
+    <string name="test_score">%1$d of %2$d understood</string>
+    <string name="test_nothing">(nothing heard)</string>
+    <string name="test_copy">Copy results</string>
+    <string name="teach">Teach</string>
+    <string name="taught">Got it!</string>
+    <string name="cannot_teach">I can\'t learn that</string>
+    <string name="lessons">Words I mishear</string>
+    <string name="lessons_help">Teach me a word or name I get wrong. For example: raul, Rahul</string>
+    <string name="lesson_heard">You hear</string>
+    <string name="lesson_meant">I mean</string>
+    <string-array name="test_english">
+        <item>open WhatsApp</item>
+        <item>go back</item>
+        <item>scroll down</item>
+        <item>scroll up a little</item>
+        <item>go home</item>
+        <item>open YouTube</item>
+        <item>close YouTube</item>
+        <item>previous app</item>
+        <item>turn on the flashlight</item>
+        <item>turn off the flashlight</item>
+        <item>volume up</item>
+        <item>volume down</item>
+        <item>show notifications</item>
+        <item>show numbers</item>
+        <item>tap 5</item>
+        <item>take a selfie</item>
+        <item>what time is it</item>
+        <item>set a timer for ten minutes</item>
+        <item>read the last message</item>
+        <item>stop listening</item>
+    </string-array>
+    <string-array name="test_hindi">
+        <item>WhatsApp kholo</item>
+        <item>peeche jao</item>
+        <item>neeche karo</item>
+        <item>thoda upar karo</item>
+        <item>home par jao</item>
+        <item>YouTube kholo</item>
+        <item>YouTube band karo</item>
+        <item>torch jalao</item>
+        <item>torch band karo</item>
+        <item>awaaz badhao</item>
+        <item>awaaz kam karo</item>
+        <item>notifications dikhao</item>
+        <item>number dikhao</item>
+        <item>paanch dabao</item>
+        <item>selfie lo</item>
+        <item>kitne baje hain</item>
+        <item>battery kitni hai</item>
+        <item>10 minute ka timer lagao</item>
+        <item>message padho</item>
+        <item>sunna band karo</item>
+    </string-array>
+
     <!-- Listening session -->
     <string name="start_listening">Start listening</string>
     <string name="session_over">OK, I stopped listening</string>

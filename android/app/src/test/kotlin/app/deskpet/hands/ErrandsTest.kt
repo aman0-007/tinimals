@@ -46,6 +46,8 @@ class ErrandsTest : Errands.Report {
     override fun onFailure(text: String) { failure = text }
     override fun onNotAllowed() { failure = "not allowed" }
     override fun onSent() { sentCount++ }
+    override fun onWorking(on: Boolean) { working += on }
+    private val working = mutableListOf<Boolean>()
 
     private val apps = mapOf("Maps" to "com.maps", "WhatsApp" to "com.whatsapp")
 
@@ -270,5 +272,37 @@ class ErrandsTest : Errands.Report {
         assertEquals(100, screen.target(screen.elements[2]).area.top)
         assertTrue(screen.target(screen.elements[2]).isClickable)
         assertEquals("entry" to "", screen.field!!.id to screen.field!!.typed)
+    }
+
+    @Test
+    fun `calling the pet in the middle of a task does not spoil it`() {
+        // Its page covers WhatsApp for much longer than the pet looks for things.
+        var naps = 0
+        onSleep = {
+            naps++
+            phone.isCovered = naps in 2..60
+        }
+        say("message Mom hello")
+        assertNull(failure)
+        assertEquals("Send to Mom?\n“hello”", question)
+        assertTrue(naps > 60)
+        assertEquals(listOf(true, false), working)
+    }
+
+    @Test
+    fun `what is asked during a task waits for its turn`() {
+        val waiting = ArrayDeque<Runnable>()
+        val done = mutableListOf<String>()
+        val errands = Errands(
+            { pause -> Hands(context, phone, pause, {}, {}) }, { waiting += it }, now, this, {},
+        )
+        errands.start(listOf(Step.Use(Touch.Press(Touch.Key.BACK))))
+        errands.start(listOf(Step.Do(opens = "com.whatsapp") { done += "opened" }, Step.Use(Touch.Numbers)))
+        errands.start(listOf(Step.Do { done += "light" }))
+        assertEquals("only what is in nobody's way", listOf("light"), done)
+        assertEquals(listOf(true), working)
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        assertEquals(listOf("light", "opened"), done)
+        assertEquals(listOf(true, false), working)
     }
 }
