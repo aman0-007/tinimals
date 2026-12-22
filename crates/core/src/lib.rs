@@ -1,0 +1,23 @@
+//! Everything about the pet that does not depend on an operating system.
+//! A platform app feeds in time, pointer input and screen areas, and draws
+//! the frame this crate picks at the position it computes.
+
+mod character;
+mod clock;
+mod companion;
+mod diary;
+mod mood;
+mod parse;
+mod pet;
+mod planner;
+mod world;
+
+pub use character::{Animation, Character, Frame};
+pub use clock::{format_date, format_span, format_time, Clock, DAY};
+pub use companion::{Companion, Memory, News, Ring, Speech};
+pub use diary::{Activity, Diary, SLOTS};
+pub use mood::{Feeling, Mood, Routine};
+pub use parse::parse;
+pub use pet::{Pet, Power, State};
+pub use planner::{Entry, Event, Kind, Phase, Planner};
+pub use world::{Rect, World};

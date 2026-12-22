@@ -1,0 +1,62 @@
+package app.deskpet.pet
+
+import android.content.Context
+import android.graphics.Typeface
+import android.hardware.input.InputManager
+import android.util.TypedValue
+import android.view.View.MeasureSpec
+import android.widget.TextView
+import app.deskpet.R
+import app.deskpet.core.Area
+import app.deskpet.core.Speech
+import app.deskpet.ui.CardDrawable
+import app.deskpet.ui.dp
+
+/** The speech bubble and the running clock above the pet. */
+class Bubble(context: Context, onTap: () -> Unit) {
+    private val text = TextView(context).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        setTextColor(context.getColor(R.color.ink))
+        maxWidth = dp(MAX_WIDTH)
+        setOnClickListener { onTap() }
+    }
+    private val window = OverlayWindow(context, text)
+    private val seeThrough = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
+    private var shown: Speech? = null
+
+    /** Shows [speech] above [pet], or below it at the top of the [screen]. */
+    fun show(speech: Speech?, pet: Area, screen: Area) {
+        if (speech == null) return hide()
+        if (speech != shown) {
+            shown = speech
+            setContent(speech)
+        }
+        val width = text.measuredWidth
+        val height = text.measuredHeight
+        val x = (pet.left + pet.width / 2 - width / 2).coerceIn(screen.left, maxOf(screen.left, screen.right - width))
+        val above = pet.top - height
+        val y = if (above >= screen.top) above else minOf(pet.bottom, screen.bottom - height)
+        window.show(x, y, width, height)
+    }
+
+    fun hide() {
+        shown = null
+        window.hide()
+    }
+
+    private fun setContent(speech: Speech) {
+        val tail = if (speech.isTicker) 0 else text.dp(TAIL)
+        val (side, edge) = if (speech.isTicker) text.dp(8) to text.dp(5) else text.dp(12) to text.dp(9)
+        text.background = CardDrawable(text.context, tail)
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (speech.isTicker) 13f else 14f)
+        text.setPadding(side, edge, side, edge + tail)
+        text.text = speech.text
+        text.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        window.setTouchable(!speech.isTicker, seeThrough)
+    }
+
+    private companion object {
+        const val MAX_WIDTH = 230
+        const val TAIL = 8
+    }
+}

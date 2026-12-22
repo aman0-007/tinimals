@@ -1,0 +1,125 @@
+package app.deskpet.core
+
+import android.content.Context
+import android.util.Log
+import app.deskpet.alarm.AlarmScheduler
+import app.deskpet.alarm.Notifications
+import app.deskpet.alarm.Ringer
+import java.io.File
+
+/**
+ * The one pet of this app. It keeps reminders going whether or not the pet is
+ * on screen; the overlay and the app's screens are views onto it.
+ * Main thread only.
+ */
+class Brain(context: Context) {
+    val settings = Settings(context)
+    val character = Character(context.assets, "fox")
+    val picture = Picture()
+    var speech: Speech? = null
+        private set
+
+    /** Set while the pet is out on the screen. */
+    var isVisible = false
+
+    private val file = MemoryFile(File(context.filesDir, "memory.json"))
+    private val engine = openEngine()
+    private val scheduler = AlarmScheduler(context)
+    private val notifications = Notifications(context)
+    private val ringer = Ringer(context, settings, notifications)
+    private val listeners = LinkedHashSet<() -> Unit>()
+
+    init {
+        applyOptions()
+        settings.onChange = {
+            applyOptions()
+            changed()
+        }
+        scheduleNext()
+    }
+
+    /** [listener] runs after everything the user or a reminder changed. */
+    fun addListener(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    fun removeListener(listener: () -> Unit) {
+        listeners -= listener
+    }
+
+    /** Moves the pet and its reminders on; the result is in [picture] and [speech]. */
+    fun step(seconds: Float) {
+        val news = engine.step(seconds, isVisible, picture) ?: return
+        speech = news.speech
+        news.unseen.forEach(notifications::showNote)
+        news.ring?.let(ringer::start)
+        if (news.save) save()
+        if (news.ring != null) listeners.toList().forEach { it() }
+    }
+
+    /** Checks the reminders after an alarm, a reboot or a clock change. */
+    fun wake() {
+        step(0f)
+        scheduleNext()
+    }
+
+    fun status() = engine.status()
+
+    fun save() {
+        file.write(engine.memory())
+        scheduleNext()
+    }
+
+    // Moving the pet.
+    fun setScreen(area: Area, scale: Int) = engine.setScreen(area, scale)
+    fun setBattery(percent: Int, charging: Boolean) = engine.setBattery(percent, charging)
+    fun hold(on: Boolean) = engine.hold(on)
+    fun grab(x: Float, y: Float) = engine.grab(x, y)
+    fun drag(x: Float, y: Float) = engine.drag(x, y)
+    fun release(vx: Float, vy: Float) = engine.release(vx, vy)
+    fun peek() = act { engine.peek() }
+    fun toggleSleep() = act { engine.toggleSleep() }
+
+    /** A tap on the pet: silences it if it rings, pets it otherwise. */
+    fun poke() = if (ringer.isRinging) dismiss() else act { engine.poke() }
+
+    // Reminders.
+    fun preview(text: String) = engine.preview(text)
+    fun add(text: String) = act { engine.add(text) }
+    fun startTimer(minutes: Int) = act { engine.startTimer(minutes) }
+    fun remove(index: Int) = act { engine.remove(index) }
+    fun togglePomodoro() = act { engine.togglePomodoro() }
+    fun toggleStopwatch() = act { engine.toggleStopwatch() }
+
+    fun dismiss() = act {
+        ringer.stop()
+        engine.dismiss()
+    }
+
+    fun snooze() = act {
+        ringer.stop()
+        engine.snooze()
+    }
+
+    private fun <T> act(action: () -> T): T = action().also {
+        save()
+        changed()
+    }
+
+    private fun changed() {
+        step(0f)
+        listeners.toList().forEach { it() }
+    }
+
+    private fun applyOptions() = engine.setOptions(settings.paused, settings.stayWhereDropped)
+
+    private fun scheduleNext() = engine.status().let { scheduler.schedule(it.dueMillis, it.dueIsAlarm) }
+
+    private fun openEngine() = try {
+        Engine(character.manifest, character.sheet, file.read())
+    } catch (e: IllegalArgumentException) {
+        Log.e("Deskpet", "Starting fresh, the old memory is kept aside", e)
+        file.setAside()
+        Engine(character.manifest, character.sheet, "")
+    }
+}

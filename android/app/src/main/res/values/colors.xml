@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PC version's palette, plus a page colour and readable small text. -->
+<resources>
+    <color name="ink">#1E141C</color>
+    <color name="paper">#FFF6E8</color>
+    <color name="accent">#FA9E54</color>
+    <color name="faded">#968074</color>
+    <color name="muted">#6B574D</color>
+    <color name="link">#A3440F</color>
+    <color name="page">#F3DFC6</color>
+    <color name="ripple">#33A3440F</color>
+    <color name="day_sleep">#7896D6</color>
+    <color name="day_rest">#F0C878</color>
+    <color name="day_active">#E26E28</color>
+    <color name="day_play">#CE547C</color>
+    <color name="day_empty">#E4D6C6</color>
+</resources>

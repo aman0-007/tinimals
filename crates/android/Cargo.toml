@@ -1,0 +1,17 @@
+[package]
+name = "deskpet-android"
+description = "Lets the Kotlin app drive the shared pet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "deskpet"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+deskpet-core = { path = "../core" }
+jni = { version = "0.21", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
