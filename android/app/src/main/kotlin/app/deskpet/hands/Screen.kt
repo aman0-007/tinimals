@@ -65,6 +65,9 @@ interface Phone {
     fun tap(x: Int, y: Int)
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int)
 
+    /** True for the moment that a page of the pet's own is in the way. */
+    val isCovered: Boolean
+
     /** The size of the display. */
     val width: Int
     val height: Int

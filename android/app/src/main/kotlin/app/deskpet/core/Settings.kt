@@ -3,6 +3,7 @@ package app.deskpet.core
 import android.content.Context
 import androidx.annotation.StringRes
 import app.deskpet.R
+import app.deskpet.voice.SpokenLanguage
 import app.deskpet.voice.VoiceStyle
 import kotlin.math.roundToInt
 import kotlin.properties.ReadWriteProperty
@@ -68,6 +69,13 @@ class Settings(context: Context) {
         get() = VoiceStyle.entries.getOrElse(prefs.getInt("voice", 0)) { VoiceStyle.CHIRPS }
         set(value) {
             prefs.edit().putInt("voice", value.ordinal).apply()
+            onChange()
+        }
+
+    var language: SpokenLanguage
+        get() = SpokenLanguage.entries.getOrElse(prefs.getInt("language", 0)) { SpokenLanguage.ENGLISH }
+        set(value) {
+            prefs.edit().putInt("language", value.ordinal).apply()
             onChange()
         }
 

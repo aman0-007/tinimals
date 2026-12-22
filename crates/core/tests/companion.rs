@@ -378,3 +378,36 @@ fn dresses_for_the_season() {
     assert_eq!(outfit(&at(xmas - 44, 12), false), Some(Outfit::Lamps), "8 November, Diwali");
     assert_eq!(outfit(&at(xmas + 90, 12), false), Some(Outfit::Colours), "22 March, Holi");
 }
+
+#[test]
+fn asks_what_was_meant_and_remembers_it() {
+    let mut c = companion();
+    let apps = ["WhatsApp".to_owned(), "Maps".to_owned()];
+    let say = |c: &mut Companion, text: &str, now: &Clock| c.obey(&[text.to_owned()], &apps, now);
+    let ask = vec![Deed::Ask("Did you mean \"close WhatsApp\"?".into())];
+    assert_eq!(say(&mut c, "clothes whatsapp", &NOW), ask);
+    assert_eq!(say(&mut c, "no", &NOW), vec![]);
+    assert_eq!(say(&mut c, "clothes whatsapp", &NOW), ask);
+    // Too late: this yes is about something else.
+    let later = Clock { unix: NOW.unix + 61, ..NOW };
+    assert_eq!(say(&mut c, "yes", &later), vec![Deed::Answer(true)]);
+    assert_eq!(say(&mut c, "clothes whatsapp", &NOW), ask);
+    assert_eq!(say(&mut c, "haan", &NOW), vec![Deed::CloseApp(Some(0))]);
+    assert_eq!(say(&mut c, "clothes whatsapp", &NOW), vec![Deed::CloseApp(Some(0))], "learnt");
+    let memory = serde_json::to_string(&c.memory(&NOW)).unwrap();
+    assert!(memory.contains("clothes whatsapp"));
+}
+
+#[test]
+fn listens_on_while_it_works() {
+    let mut c = companion();
+    c.set_session(true);
+    c.set_working(true);
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("On it! Keep talking...".into())));
+    c.listen(Some("scroll".into()));
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("scroll...".into())), "words come first");
+    let maps = ["Maps".to_owned()];
+    assert!(c.means("scroll down", &["neeche karo".into()], &maps, &NOW));
+    assert!(!c.means("scroll down", &["scroll up".into()], &maps, &NOW));
+    assert!(!c.means("blah", &["blah".into()], &maps, &NOW));
+}

@@ -59,6 +59,11 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   "open WhatsApp, then open Rahul's chat, then type I'm on my way".
 - "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Tinimals,
   with your pet in the left corner unless that is switched off.
+- **Keep talking while it works:** it listens on during a task and does what you ask in order. "Stop" ends everything.
+- **Hindi and Hinglish:** "WhatsApp kholo", "neeche karo", "torch band karo", "Rahul ko bolo ki main aa raha hoon". Choose
+  Hindi under *I speak* if you mostly speak it.
+- **When it is unsure** it asks "Did you mean ...?", and remembers your yes. You can also teach it words it mishears, and
+  *Test how well I hear you* has you read 20 sentences and shows how each was understood.
 - The pet talks in chirps, as a tiny robot, or not at all.
 - While the flashlight is on, however it was switched on, the pet wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
@@ -175,7 +180,7 @@ Android would treat anything else as a different app.
 |---|---|
 | `core` | `Engine` wraps the Rust pet. `Brain` is the one shared pet that everything else uses. |
 | `pet` | The floating window, bubble and menu. `PetService` decides when they show. |
-| `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`. |
+| `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`, and Hindi is put into English in `hindi.rs`. |
 | `camera` | Taking a photo without the camera app. |
 | `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
 | `device` | The flashlight and the installed apps. |

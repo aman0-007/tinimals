@@ -27,6 +27,11 @@ abstract class HelperActivity(private val permission: String, @param:StringRes p
         setContentView(page)
     }
 
+    override fun onPause() {
+        isInFront = false
+        super.onPause()
+    }
+
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         state.putBoolean(ASKED, asked)
@@ -34,6 +39,7 @@ abstract class HelperActivity(private val permission: String, @param:StringRes p
 
     override fun onResume() {
         super.onResume()
+        isInFront = true
         when {
             checkSelfPermission(permission) == PERMISSION_GRANTED -> {
                 PetService.sync(this)
@@ -52,7 +58,12 @@ abstract class HelperActivity(private val permission: String, @param:StringRes p
         finish()
     }
 
-    private companion object {
-        const val ASKED = "asked"
+    companion object {
+        private const val ASKED = "asked"
+
+        /** Whether such a page now covers the app that the user sees. */
+        @Volatile
+        var isInFront = false
+            private set
     }
 }

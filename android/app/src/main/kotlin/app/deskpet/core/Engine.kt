@@ -44,6 +44,8 @@ data class Status(
     val pets: Int,
     val naps: Int,
     val entries: List<String>,
+    /** What it was taught, as "heard → meant". */
+    val lessons: List<String>,
     val sleeping: Boolean,
     val pomodoro: String?,
     val stopwatch: Boolean,
@@ -63,6 +65,8 @@ sealed interface Deed {
     /** Start or stop listening to one sentence after the other. */
     data class Session(val on: Boolean) : Deed
     data class Answer(val yes: Boolean) : Deed
+    /** Show this question, and pass on the yes or no. */
+    data class Ask(val text: String) : Deed
     data object Stop : Deed
     data class Use(val touch: Touch) : Deed
 }
@@ -140,6 +144,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     /** Shows [words] as heard so far; null when the microphone is off. */
     fun listen(words: String?) = run("listen", "words" to (words ?: JSONObject.NULL))
 
+    /** Shows that it works out what was said. */
+    fun think() = run("think")
+
     /** Does what was said, and returns what is left for the app to do. [texts] are versions of it, the likeliest first. */
     fun obey(texts: List<String>, apps: List<String>): List<Deed> =
         ask("obey", "texts" to JSONArray(texts), "apps" to JSONArray(apps)).optJSONArray("deeds")
@@ -147,6 +154,20 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
 
     /** Shows that the pet listens to one sentence after the other. */
     fun setSession(on: Boolean) = run("session", "on" to on)
+
+    /** Shows that it is still doing what was asked. */
+    fun setWorking(on: Boolean) = run("working", "on" to on)
+
+    /** Whether [text] is a whole, harmless request that need not wait for more words. */
+    fun isClear(text: String) = ask("is_clear", "text" to text).getBoolean("yes")
+
+    /** Whether [texts], versions of one sentence, are understood like [wanted]. */
+    fun means(wanted: String, texts: List<String>, apps: List<String>) =
+        ask("means", "wanted" to wanted, "texts" to JSONArray(texts), "apps" to JSONArray(apps)).getBoolean("yes")
+
+    /** Takes [heard] as [meant] from now on. Returns false if that makes no sense. */
+    fun teach(heard: String, meant: String) = ask("teach", "heard" to heard, "meant" to meant).getBoolean("yes")
+    fun unteach(index: Int) = run("unteach", "index" to index)
 
     /** Its own special move. */
     fun trick() = run("trick")
@@ -247,6 +268,7 @@ private fun readDeed(json: Any): Deed = when {
     json == "stop" -> Deed.Stop
     json is JSONObject && json.has("touch") -> Deed.Use(readTouch(json.getJSONObject("touch")))
     json is JSONObject && json.has("session") -> Deed.Session(json.getBoolean("session"))
+    json is JSONObject && json.has("ask") -> Deed.Ask(json.getString("ask"))
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
     json is JSONObject && json.has("close_app") -> Deed.CloseApp(if (json.isNull("close_app")) null else json.getInt("close_app"))
@@ -283,6 +305,7 @@ private fun readStatus(json: JSONObject) = Status(
     pets = json.getInt("pets"),
     naps = json.getInt("naps"),
     entries = json.getJSONArray("entries").strings(),
+    lessons = json.getJSONArray("lessons").strings(),
     sleeping = json.getBoolean("sleeping"),
     pomodoro = json.text("pomodoro"),
     stopwatch = json.getBoolean("stopwatch"),

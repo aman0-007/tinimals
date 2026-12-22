@@ -2,7 +2,7 @@
 //! JSON commands for everything that happens rarely.
 
 use deskpet_core::{
-    parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Routine, Speech, State, World, SLOTS,
+    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Routine, Speech, State, World, SLOTS,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -44,10 +44,21 @@ pub enum Command {
     Flashlight { on: bool },
     /// Words heard so far; null when the microphone is off.
     Listen { words: Option<String> },
+    /// The voice stopped; its words are being worked out.
+    Think,
     /// Listening to one sentence after the other.
     Session { on: bool },
     /// Versions of a finished sentence, and the names of the apps it may ask for.
     Obey { texts: Vec<String>, apps: Vec<String> },
+    /// Still doing what was asked.
+    Working { on: bool },
+    /// Whether `text` is a whole request that need not wait for more words.
+    IsClear { text: String },
+    /// Whether versions of a sentence were understood as `wanted`.
+    Means { wanted: String, texts: Vec<String>, apps: Vec<String> },
+    /// Take `heard` as `meant` from now on.
+    Teach { heard: String, meant: String },
+    Unteach { index: usize },
     TogglePomodoro,
     ToggleStopwatch,
     Dismiss,
@@ -66,6 +77,8 @@ struct Reply {
     status: Option<Status>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     deeds: Vec<Deed>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    yes: Option<bool>,
 }
 
 /// Everything the app's screens and menus show.
@@ -82,6 +95,7 @@ struct Status {
     pets: u32,
     naps: u32,
     entries: Vec<String>,
+    lessons: Vec<String>,
     sleeping: bool,
     pomodoro: Option<&'static str>,
     stopwatch: bool,
@@ -210,8 +224,14 @@ impl Session {
             Command::FlipCoin => c.flip_coin(),
             Command::Flashlight { on } => c.set_flashlight(on),
             Command::Listen { words } => c.listen(words),
+            Command::Think => c.think(),
             Command::Session { on } => c.set_session(on),
             Command::Obey { texts, apps } => reply.deeds = c.obey(&texts, &apps, now),
+            Command::Working { on } => c.set_working(on),
+            Command::IsClear { text } => reply.yes = Some(is_clear(&text)),
+            Command::Means { wanted, texts, apps } => reply.yes = Some(c.means(&wanted, &texts, &apps, now)),
+            Command::Teach { heard, meant } => reply.yes = Some(c.lessons().teach(&heard, &meant)),
+            Command::Unteach { index } => c.lessons().forget(index),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
             Command::ToggleStopwatch => c.toggle_stopwatch(now),
             Command::Dismiss => c.dismiss(),
@@ -222,7 +242,8 @@ impl Session {
         Ok(reply)
     }
 
-    fn status(&self, now: &Clock) -> Status {
+    fn status(&mut self, now: &Clock) -> Status {
+        let lessons = self.companion.lessons().describe();
         let c = &self.companion;
         let letters = |slot: &dyn Fn(usize) -> Option<deskpet_core::Activity>| {
             (0..SLOTS).map(|i| slot(i).map_or('.', deskpet_core::Activity::letter)).collect()
@@ -239,6 +260,7 @@ impl Session {
             pets: c.diary().pets,
             naps: c.diary().naps,
             entries: c.planner.entries().iter().map(|e| e.describe(now)).collect(),
+            lessons,
             sleeping: c.pet.state() == State::Sleep,
             pomodoro: c.planner.phase().map(|p| if p == Phase::Focus { "Focus" } else { "Break" }),
             stopwatch: c.planner.stopwatch_running(),

@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import app.deskpet.core.Area
 import app.deskpet.core.Touch
+import app.deskpet.ui.HelperActivity
 
 /**
  * Android's permission to see and touch other apps. It asks for no events, so
@@ -40,7 +41,10 @@ class HandsService : AccessibilityService(), Phone {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {}
     override fun onInterrupt() {}
 
+    override val isCovered get() = HelperActivity.isInFront
+
     override fun screen(): Screen? {
+        if (isCovered) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
         return rootInActiveWindow?.let(::screenOf)
     }

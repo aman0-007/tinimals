@@ -39,7 +39,12 @@ class FakePhone(private vararg val people: String) : Phone {
     override val width = 1080
     override val height = 2400
 
-    override fun screen(): Screen = when (page) {
+    /** The pet's own page is in front, so nothing else can be seen or pressed. */
+    override var isCovered = false
+
+    override fun screen(): Screen? = if (isCovered) null else open()
+
+    private fun open(): Screen = when (page) {
         Page.HOME -> Screen("com.sec.android.app.launcher", listOf(button("Phone", 100) {}))
         Page.LIST -> Screen("com.whatsapp", listOf(button("Search", 100) { page = Page.SEARCH }) + rows(people.toList()))
         Page.SEARCH -> Screen(

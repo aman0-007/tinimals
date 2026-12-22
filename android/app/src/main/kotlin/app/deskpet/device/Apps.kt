@@ -2,12 +2,22 @@ package app.deskpet.device
 
 import android.content.Context
 import android.content.Intent
+import java.util.concurrent.Executor
 
 /** The apps with an icon on the home screen. */
-class Apps(private val context: Context) {
+class Apps(private val context: Context, private val worker: Executor) {
     class App(val name: String, val open: Intent)
 
-    fun list(): List<App> {
+    @Volatile
+    private var known: List<App>? = null
+
+    /** Quick after a [refresh]: reading the names of all apps takes a while. */
+    fun list(): List<App> = known ?: load().also { known = it }
+
+    /** Looks for new apps in the background. */
+    fun refresh() = worker.execute { known = load() }
+
+    private fun load(): List<App> {
         val packages = context.packageManager
         val launchers = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packages.queryIntentActivities(launchers, 0).map { found ->

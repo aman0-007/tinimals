@@ -1,12 +1,15 @@
 //! Works out what a spoken sentence asks for. Speech recognition mishears, so
 //! everything is compared by similarity rather than letter by letter.
 
+use crate::hindi::{in_english, romanize};
 use crate::touch::{self, Key, Touch};
 use crate::{parse, Clock, Entry};
 
 /// Similarity from 0 to 1 that counts as the same words.
 pub(crate) const SURE: f32 = 0.8;
 const LIKELY: f32 = 0.66;
+/// Close enough to ask "did you mean ...?".
+const WORTH_ASKING: f32 = 0.6;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -173,7 +176,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
 fn phrase(spoken: &str, least: f32) -> Option<Request> {
     let scored = PHRASES.iter().map(|(p, r)| (similarity(spoken, &p.replace(' ', "")), r));
     let (score, request) = scored.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    let (closer, touch) = touch::phrase(spoken);
+    let (closer, _, touch) = touch::phrase(spoken);
     if closer > score && closer >= SURE {
         return Some(Request::Touch(vec![touch]));
     }
@@ -225,7 +228,7 @@ fn flashlight(words: &[String]) -> Option<Request> {
 }
 
 fn open_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
-    named_app(words, &OPEN, apps, least).map(Request::OpenApp)
+    named_app(words, &OPEN, apps).filter(|(fit, _)| *fit >= least).map(|(_, app)| Request::OpenApp(app))
 }
 
 fn close_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
@@ -235,20 +238,25 @@ fn close_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
     }
     // "app" may belong to the name, as in "whats app", or not.
     let shorter = words.strip_suffix(&["app".to_owned()]).filter(|w| w.len() > 1);
-    let named = |words| named_app(words, &CLOSE, apps, least);
+    let named = |words| named_app(words, &CLOSE, apps).filter(|(fit, _)| *fit >= least).map(|(_, app)| app);
     named(words).or_else(|| shorter.and_then(named)).map(|app| Request::CloseApp(Some(app)))
 }
 
-/// The app in "open WhatsApp", if it starts with one of the `verbs`.
-fn named_app(words: &[String], verbs: &[&str], apps: &[String], least: f32) -> Option<usize> {
+/// The app closest to the one in "open WhatsApp", if that starts with one of
+/// the `verbs`, and how well it fits.
+fn named_app(words: &[String], verbs: &[&str], apps: &[String]) -> Option<(f32, usize)> {
     let (verb, name) = words.split_first()?;
     let name = if name.first().is_some_and(|w| w == "the" || w == "my") { &name[1..] } else { name };
     if name.is_empty() || !verbs.iter().any(|v| similarity(verb, v) >= 0.75) {
         return None;
     }
+    closest_app(name, apps)
+}
+
+fn closest_app(name: &[String], apps: &[String]) -> Option<(f32, usize)> {
     let wanted = name.concat();
     let score = |app: &String| {
-        let app = app.to_lowercase();
+        let app = romanize(app).to_lowercase();
         let whole: String = app.chars().filter(|c| c.is_alphanumeric()).collect();
         let mut best = similarity(&wanted, &whole);
         // "maps", "google maps" and "Maps" are all the same app.
@@ -265,8 +273,54 @@ fn named_app(words: &[String], verbs: &[&str], apps: &[String], least: f32) -> O
         best
     };
     let scored = apps.iter().enumerate().map(|(i, app)| (score(app), i));
-    let (best, index) = scored.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))?;
-    (best >= least).then_some(index)
+    scored.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+}
+
+/// The request that something unclear may have meant, in words to ask about.
+/// Never one that sends or pays.
+pub fn guess(texts: &[String], apps: &[String]) -> Option<String> {
+    let ideas = texts.iter().map(|text| tidy(text)).filter(|words| !words.is_empty() && words.len() <= 6).flat_map(|words| {
+        let spoken = words.concat();
+        let fixed = PHRASES.iter().map(|(p, _)| (similarity(&spoken, &p.replace(' ', "")), (*p).to_owned()));
+        let (fit, named, touch) = touch::phrase(&spoken);
+        let touch = (!matches!(touch, Touch::Send | Touch::Enter)).then(|| (fit, named.to_owned()));
+        let is_closing = CLOSE.iter().chain(&["clothes", "clause", "clues"]).any(|v| similarity(&words[0], v) >= 0.7);
+        let verb = if is_closing { "close" } else { "open" };
+        // The verb may be what was misheard, or missing.
+        let whole = closest_app(&words, apps);
+        let rest = closest_app(&words[1..], apps).filter(|_| words.len() > 1);
+        let app = whole.into_iter().chain(rest).max_by(|a, b| a.0.total_cmp(&b.0));
+        let app = app.map(|(fit, app)| (fit, format!("{verb} {}", apps[app])));
+        fixed.chain(touch).chain(app).collect::<Vec<_>>()
+    });
+    let (fit, best) = ideas.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (fit >= WORTH_ASKING).then_some(best)
+}
+
+/// Whether `text` is already a whole request that does no harm, so that there
+/// is no need to wait for more words.
+pub fn is_clear(text: &str) -> bool {
+    const SCROLLING: [&str; 13] =
+        ["scroll", "swipe", "up", "down", "left", "right", "a", "little", "bit", "to", "the", "top", "bottom"];
+    const LIGHT: [&str; 9] = ["turn", "switch", "the", "on", "off", "flashlight", "torch", "light", "flash"];
+    let english = in_english(text);
+    let words = tidy(english.as_deref().unwrap_or(text));
+    let all = |of: &[&str]| words.len() > 1 && words.iter().all(|w| of.contains(&w.as_str()));
+    let ends = |of: &[&str]| words.last().is_some_and(|w| of.contains(&w.as_str()));
+    if all(&SCROLLING) {
+        return ["scroll", "swipe"].contains(&words[0].as_str()) && ends(&["up", "down", "left", "right", "little", "bit", "top", "bottom"]);
+    }
+    if all(&LIGHT) {
+        return matches!(flashlight(&words), Some(Request::Flashlight(Some(_))));
+    }
+    let spoken = words.concat();
+    let is = |p: &str| p.replace(' ', "") == spoken;
+    let harmless = |r: &Request| {
+        matches!(r, Request::FlipCoin | Request::Stop | Request::TellTime | Request::TellBattery | Request::Session(false))
+    };
+    let (fit, _, touch) = touch::phrase(&spoken);
+    PHRASES.iter().any(|(p, r)| is(p) && harmless(r))
+        || fit == 1.0 && (touch == Touch::Numbers || matches!(touch, Touch::Press { key } if !matches!(key, Key::Lock | Key::CloseAll)))
 }
 
 /// Lower-case words without politeness, and with numbers as digits.
@@ -300,7 +354,7 @@ fn prefix(words: &[String]) -> usize {
 }
 
 /// The words as they were heard, without those that only call the pet.
-fn spoken_words(text: &str) -> Vec<&str> {
+pub(crate) fn spoken_words(text: &str) -> Vec<&str> {
     let mut raw: Vec<&str> = text.split_whitespace().filter(|w| !norm(w).is_empty()).collect();
     raw.drain(..prefix(&raw.iter().map(|w| norm(w)).collect::<Vec<_>>()));
     raw

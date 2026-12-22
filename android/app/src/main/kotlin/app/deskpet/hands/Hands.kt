@@ -39,6 +39,7 @@ class Hands(
 
     /** Returns a question if the user has to agree first. */
     fun perform(touch: Touch): Question? {
+        uncover()
         val before = marked
         if (before.isNotEmpty()) showMarks(emptyList())
         when (touch) {
@@ -72,19 +73,26 @@ class Hands(
         return screen
     }
 
+    /** Waits until the user's app is in front again, which back and home would miss. */
+    private fun uncover() {
+        while (phone.isCovered) pause(LOOK_AGAIN)
+    }
+
     /** The first screen that is [right], or null if none comes in time. */
     fun until(millis: Long, right: (Screen) -> Boolean): Screen? {
         var left = millis
         while (true) {
             phone.screen()?.takeIf(right)?.let { return it }
             if (left <= 0) return null
+            // Nothing is lost while the pet is in its own way.
+            if (!phone.isCovered) left -= LOOK_AGAIN
             pause(LOOK_AGAIN)
-            left -= LOOK_AGAIN
         }
     }
 
     /** Closes [app], a package that the user calls [name], or whatever is in front. */
     fun close(app: String?, name: String?) {
+        uncover()
         val front = phone.screen()?.app
         val closing = app ?: front?.takeIf { context.packageManager.getLaunchIntentForPackage(it) != null } ?: cannot(R.string.no_app_open)
         val called = name ?: nameOf(closing)
@@ -128,6 +136,7 @@ class Hands(
     }
 
     fun back() {
+        uncover()
         phone.press(Touch.Key.BACK)
         pause(SETTLE)
     }

@@ -67,8 +67,8 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         )
         fun item(@StringRes label: Int, action: () -> Unit) = item(context.getString(label), action)
 
-        item(R.string.talk) { launch(ListenActivity::class.java) }
-        if (brain.inSession) item(R.string.stop_listening, brain::stopSession)
+        item(R.string.talk) { ListenActivity.open(context) }
+        if (brain.inSession) item(R.string.stop_listening, brain::stopListening)
         else item(R.string.start_listening) { ListenActivity.open(context, session = true) }
         item(R.string.new_reminder) { launch(QuickAddActivity::class.java) }
         for (minutes in TIMERS) item(context.getString(R.string.timer_minutes, minutes)) { brain.startTimer(minutes) }
