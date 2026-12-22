@@ -3,7 +3,6 @@ package app.deskpet.voice
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -20,8 +19,10 @@ import app.deskpet.R
 class Listener(private val context: Context) {
     interface Callback {
         fun onWords(soFar: String)
-        /** Versions of what was said, the likeliest first; empty if nothing was. */
+        /** Versions of what was said, the likeliest first. */
         fun onSentence(texts: List<String>)
+        /** No words were understood. [heardSound] tells whether there was a voice at all. */
+        fun onNothing(heardSound: Boolean, code: Int)
         fun onFailure(@StringRes reason: Int)
     }
 
@@ -34,17 +35,11 @@ class Listener(private val context: Context) {
             callback.onFailure(R.string.no_speech_service)
             return
         }
+        // Nothing more than this: with further wishes, some phones hear nothing at all.
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MOST_VERSIONS)
-            // Leaves time to think in the middle of a sentence. Not every phone listens to this.
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MILLIS)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MILLIS)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(COMMANDS))
-        }
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(Events(callback))
             startListening(request)
@@ -57,16 +52,28 @@ class Listener(private val context: Context) {
     }
 
     private inner class Events(private val callback: Callback) : RecognitionListener {
+        /** Kept because some phones come up empty at the end, after they had already understood. */
+        private var soFar = ""
+        private var heardSound = false
+
         override fun onPartialResults(results: Bundle) {
-            if (recognizer != null) best(results).takeIf { it.isNotEmpty() }?.let(callback::onWords)
+            if (recognizer == null) return
+            soFar = all(results).firstOrNull() ?: return
+            callback.onWords(soFar)
         }
 
-        override fun onResults(results: Bundle) = end { callback.onSentence(all(results)) }
+        override fun onResults(results: Bundle) = end { finish(all(results), code = 0) }
+
+        private fun finish(texts: List<String>, code: Int) = when {
+            texts.isNotEmpty() -> callback.onSentence(texts)
+            soFar.isNotEmpty() -> callback.onSentence(listOf(soFar))
+            else -> callback.onNothing(heardSound, code)
+        }
 
         override fun onError(error: Int) = end {
             Log.i("Deskpet", "Speech recognition ended with $error")
             when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> callback.onSentence(emptyList())
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> finish(emptyList(), error)
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     callback.onFailure(R.string.need_internet)
                 else -> callback.onFailure(R.string.cannot_listen)
@@ -80,13 +87,14 @@ class Listener(private val context: Context) {
             report()
         }
 
-        private fun best(results: Bundle) = all(results).firstOrNull().orEmpty()
-
         private fun all(results: Bundle) =
             results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
 
         override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
+        override fun onBeginningOfSpeech() {
+            heardSound = true
+        }
+
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
@@ -95,13 +103,5 @@ class Listener(private val context: Context) {
 
     private companion object {
         const val LANGUAGE = "en-IN"
-        const val MOST_VERSIONS = 5
-        const val PAUSE_MILLIS = 1_500
-
-        /** Words to expect, so that they are not taken for others that sound alike. */
-        val COMMANDS = listOf(
-            "type", "send", "scroll up", "scroll down", "go back", "go home", "open WhatsApp", "open chat", "read the last message",
-            "delete that", "press enter", "show numbers", "tap", "start listening", "stop listening",
-        )
     }
 }

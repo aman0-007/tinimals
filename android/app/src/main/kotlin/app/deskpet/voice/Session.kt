@@ -53,10 +53,14 @@ class Session(private val listener: Listener, private val events: Events) : List
 
     override fun onSentence(texts: List<String>) {
         failures = 0
-        if (texts.isNotEmpty()) {
-            heardAt = now()
-            events.onSentence(texts)
-        }
+        heardAt = now()
+        events.onSentence(texts)
+        next()
+    }
+
+    /** Usual between two sentences. */
+    override fun onNothing(heardSound: Boolean, code: Int) {
+        failures = 0
         next()
     }
 

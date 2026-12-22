@@ -7,6 +7,8 @@
     <string name="stop_listening">Stop listening</string>
     <string name="need_microphone">I need the microphone to hear you. Allow it in my app info</string>
     <string name="cannot_listen">I can\'t hear right now. Is another app using the microphone?</string>
+    <string name="not_understood">I heard you, but couldn\'t make out the words (code %1$d)</string>
+    <string name="no_sound">No sound reached me. Is another app using the microphone? (code %1$d)</string>
     <string name="need_internet">I need the internet to understand you</string>
     <string name="no_speech_service">This phone has no speech recognition. The Google app adds it</string>
     <string name="cannot_open">I can\'t open that</string>
