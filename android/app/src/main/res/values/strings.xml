@@ -94,9 +94,13 @@
     <string name="panda">Panda</string>
     <string name="lion">Lion</string>
     <string name="stormy">Stormy</string>
+    <string name="ember">Ember</string>
+    <string name="rusty">Rusty</string>
+    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave. A quick swipe across your pet rolls it over.</string>
 
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>
+    <string name="do_trick">Do your trick</string>
     <string name="flip_coin">Flip a coin</string>
     <string name="flashlight_on">Flashlight on</string>
     <string name="flashlight_off">Flashlight off</string>
@@ -147,6 +151,7 @@
     <string name="size_medium">Medium</string>
     <string name="size_large">Large</string>
     <string name="size_huge">Huge</string>
+    <string name="animal_sounds">Sounds of the special moves</string>
     <string name="stay_where_dropped">Stay where dropped</string>
     <string name="pause_walking">Pause walking</string>
     <string name="sound">Sound</string>

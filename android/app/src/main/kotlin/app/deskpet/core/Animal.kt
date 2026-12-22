@@ -22,4 +22,6 @@ enum class Animal(
     PANDA("panda", R.string.panda, R.drawable.ic_panda, "hey panda", 0.8f),
     LION("lion", R.string.lion, R.drawable.ic_lion, "hey lion", 0.6f),
     STORMY("stormy", R.string.stormy, R.drawable.ic_stormy, "hey stormy", 1.35f),
+    EMBER("ember", R.string.ember, R.drawable.ic_ember, "hey ember", 1.15f),
+    RUSTY("rusty", R.string.rusty, R.drawable.ic_rusty, "hey rusty", 1.25f),
 }

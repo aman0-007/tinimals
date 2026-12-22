@@ -31,6 +31,7 @@ class Settings(context: Context) {
     var paused by flag(false)
     var stayWhereDropped by flag(false)
     var sound by flag(true)
+    var animalSounds by flag(true)
     var hideInLandscape by flag(true)
     var startOnBoot by flag(true)
     var watermark by flag(true)

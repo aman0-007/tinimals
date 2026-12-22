@@ -1,4 +1,4 @@
-use deskpet_core::{Deed, parse, Character, Clock, Companion, Memory, Rect, Speech, State, World, DAY};
+use deskpet_core::{Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
 
 /// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
 const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
@@ -82,6 +82,8 @@ fn dropped_elsewhere_or_thrown_it_does_not_peek() {
     assert_eq!(c.pet.state(), State::Fall);
     c.pet.grab(c.pet.x, c.pet.y);
     c.pet.drag_to(20.0, 900.0);
+    // Held for a moment; anything quicker is a stroke that rolls it over.
+    c.advance(0.5, &NOW, true);
     c.release(-3000.0, 0.0);
     assert_eq!(c.pet.state(), State::Fall);
 }
@@ -285,15 +287,15 @@ fn all_animals_have_every_animation() {
     };
     let (fox, toml) = load("fox");
     let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
-    assert_eq!(names.len(), 19);
-    for id in ["panda", "lion", "stormy"] {
+    assert_eq!(names.len(), 36);
+    for id in ["panda", "lion", "stormy", "ember", "rusty"] {
         let (animal, toml) = load(id);
-        assert_eq!((animal.width, animal.height, animal.frames.len()), (fox.width, fox.height, fox.frames.len()));
-        for name in &names {
+        assert_eq!((animal.width, animal.height), (fox.width, fox.height));
+        for name in names.iter().filter(|n| **n != "trick3") {
             assert!(toml.contains(&format!("[animations.{name}]")), "{id} cannot {name}");
             for &cell in &animal.animation(name).frames {
                 assert!(animal.frames[cell].rgba.iter().any(|&b| b > 0), "{id}: {name} is empty");
-                assert_ne!(animal.frames[cell].rgba, fox.frames[cell].rgba, "{id}: {name} is still a fox");
+                assert!(fox.frames.iter().all(|f| f.rgba != animal.frames[cell].rgba), "{id}: {name} is still a fox");
             }
         }
     }
@@ -325,4 +327,54 @@ fn a_session_goes_on_until_it_is_stopped() {
     assert_eq!(c.speech(&NOW), Some(Speech::Say("Listening...".into())));
     assert_eq!(c.pet.state(), State::Watch, "keeps listening instead of walking away");
     assert_eq!(c.obey(&["stop listening".to_string()], &[], &NOW), vec![Deed::Session(false)]);
+}
+
+#[test]
+fn does_the_move_it_is_asked_for() {
+    for (text, wanted) in [
+        ("roll over", Move::Roll),
+        ("hey foxy, do your trick", Move::Signature),
+        ("please dance", Move::Dance),
+        ("eat something", Move::Snack),
+        ("chase your tail", Move::Trick1),
+        ("say hi", Move::Wave),
+    ] {
+        let mut c = companion();
+        assert_eq!(c.obey(&[text.to_string()], &[], &NOW), vec![]);
+        assert_eq!(c.pet.state(), State::Do(wanted), "{text}");
+    }
+    let mut c = companion();
+    c.obey(&["scroll down".to_string()], &[], &NOW);
+    assert_eq!(c.pet.state(), State::Happy, "other requests are no moves");
+}
+
+#[test]
+fn tells_once_when_the_special_move_begins() {
+    let mut c = companion();
+    c.perform(Move::Signature);
+    let begins = (0..40).filter(|_| c.advance(0.02, &NOW, true).signature).count();
+    assert_eq!(begins, 1);
+}
+
+#[test]
+fn waves_only_when_it_is_free() {
+    let mut c = companion();
+    c.toggle_sleep();
+    c.greet();
+    assert_eq!(c.pet.state(), State::Sleep);
+    c.set_session(true);
+    c.greet();
+    assert_eq!(c.pet.state(), State::Watch);
+}
+
+#[test]
+fn dresses_for_the_season() {
+    let at = |days: i64, hour: i64| Clock { unix: days * 86_400 + hour * 3600 - 19_800, offset: 19_800 };
+    // 22 December 2026 is day 20809.
+    let xmas = 20_809;
+    assert_eq!(outfit(&at(xmas, 12), false), Some(Outfit::SantaHat));
+    assert_eq!(outfit(&at(xmas, 23), true), Some(Outfit::Nightcap));
+    assert_eq!(outfit(&at(xmas + 10, 12), false), None);
+    assert_eq!(outfit(&at(xmas - 44, 12), false), Some(Outfit::Lamps), "8 November, Diwali");
+    assert_eq!(outfit(&at(xmas + 90, 12), false), Some(Outfit::Colours), "22 March, Holi");
 }

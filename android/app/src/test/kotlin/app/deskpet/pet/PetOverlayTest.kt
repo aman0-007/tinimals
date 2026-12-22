@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
@@ -237,7 +238,7 @@ class PetOverlayTest {
         assertFalse(brain.inSession)
         brain.obey("start listening")
         pass(300)
-        assertTrue(brain.inSession && brain.picture.hasHeadset)
+        assertTrue(brain.inSession && brain.picture.wears.headset)
         assertEquals("Listening...", window<TextView>()!!.text.toString())
         for (animal in Animal.entries) {
             brain.settings.animal = animal
@@ -252,7 +253,7 @@ class PetOverlayTest {
         assertTrue("still listening", brain.inSession)
         window<PetView>()!!.performClick()
         pass(200)
-        assertFalse("a tap ends it", brain.inSession || brain.picture.hasHeadset)
+        assertFalse("a tap ends it", brain.inSession || brain.picture.wears.headset)
     }
 
     @Test
@@ -280,6 +281,32 @@ class PetOverlayTest {
         window<TextView>()!!.run { measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)) }
         pass(300)
         assertEquals(small, window<TextView>()!!.layoutParams.width)
+    }
+
+    @Test
+    fun `every animal shows its tricks`() {
+        val named = listOf("signature", "snack", "trick1", "trick2", "dance", "wave")
+        val size = 108
+        val all = Bitmap.createBitmap(size * named.size * 2, 90 * Animal.entries.size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(all).apply { drawColor(Color.rgb(120, 150, 170)) }
+        Animal.entries.forEachIndexed { row, animal ->
+            brain.settings.animal = animal
+            pass(100)
+            assertTrue(brain.character.signature.size > 10_000)
+            brain.doTrick()
+            pass(600)
+            val doing = brain.picture.sprite
+            assertTrue("$animal does nothing", doing >= 54)
+            pass(6000)
+            named.forEachIndexed { i, name ->
+                val cells = Regex("animations.$name]\\nframes = \\[(.*?)]").find(brain.character.manifest)!!.groupValues[1].split(", ").map(String::toInt)
+                for ((k, cell) in listOf(cells[cells.size / 3], cells[cells.size / 2]).withIndex()) {
+                    val x = (i * 2 + k) * size
+                    brain.character.draw(canvas, cell, false, Rect(x, row * 90, x + size, row * 90 + 90))
+                }
+            }
+        }
+        save(all, "tricks")
     }
 
     @Test

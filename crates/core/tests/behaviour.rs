@@ -1,4 +1,4 @@
-use deskpet_core::{Character, Pet, Rect, State, World};
+use deskpet_core::{Character, Move, Pet, Rect, State, World};
 
 const W: f32 = 108.0;
 const H: f32 = 90.0;
@@ -33,7 +33,7 @@ fn drop_at(world: &World, x: f32, y: f32, vx: f32, vy: f32) -> Pet {
     pet.set_paused(true);
     pet.grab(500.0, 1040.0);
     pet.drag_to(x, y);
-    pet.release(vx, vy, world);
+    pet.release(vx, vy, world, &fox());
     pet
 }
 
@@ -82,7 +82,7 @@ fn stays_where_dropped_without_gravity() {
     pet.set_gravity(false, &one());
     pet.grab(500.0, 1040.0);
     pet.drag_to(900.0, 400.0);
-    pet.release(800.0, 0.0, &one());
+    pet.release(800.0, 0.0, &one(), &fox());
     run(&mut pet, &one(), 300.0);
     assert_eq!((pet.x, pet.y), (900.0, 440.0));
     pet.set_gravity(true, &one());
@@ -268,4 +268,57 @@ fn walks_ease_in_and_out_at_any_frame_rate() {
         assert!((top - 0.55 * W).abs() < 2.0, "{fps} fps: top speed {top}");
         assert!(speeds[1] < top * 0.4 && speeds[speeds.len() - 1] < top * 0.4, "{fps} fps: abrupt");
     }
+}
+
+#[test]
+fn a_quick_stroke_rolls_it_over_and_a_throw_still_throws() {
+    let c = fox();
+    for (held, rolls) in [(0.1, true), (0.6, false)] {
+        let mut pet = Pet::new(700.0, 1080.0, W, H, 3);
+        pet.grab(700.0, 1040.0);
+        run(&mut pet, &one(), held);
+        pet.drag_to(760.0, 1030.0);
+        pet.release(1800.0, 100.0, &one(), &c);
+        assert_eq!(pet.state() == State::Do(Move::Roll), rolls);
+        run(&mut pet, &one(), 1.5);
+        assert_eq!(pet.y, 1080.0);
+        assert!(pet.x > 800.0);
+    }
+}
+
+#[test]
+fn a_leap_goes_up_and_forward() {
+    let (c, mut pet) = (fox(), Pet::new(700.0, 1080.0, W, H, 3));
+    pet.perform(Move::Signature, &c);
+    let mut top = pet.y;
+    for _ in 0..120 {
+        pet.update(DT, &one(), &c);
+        top = top.min(pet.y);
+    }
+    assert!(top < 1080.0 - H, "only up to {top}");
+    assert!((pet.x - 700.0).abs() > W);
+    assert_eq!(pet.y, 1080.0);
+}
+
+#[test]
+fn has_fun_by_day_only_and_dances_to_music() {
+    let c = fox();
+    let share = |hour: u32, music: bool| {
+        let (mut fun, mut dances) = (0, 0);
+        for seed in 1..20 {
+            let mut pet = Pet::new(700.0, 1080.0, W, H, seed * 7919);
+            pet.set_hour(hour);
+            pet.set_music(music);
+            for _ in 0..30 * 300 {
+                pet.update(DT, &one(), &c);
+                fun += usize::from(matches!(pet.state(), State::Do(_)));
+                dances += usize::from(pet.state() == State::Do(Move::Dance));
+            }
+        }
+        (fun as f32 / (19.0 * 9000.0), dances as f32 / (19.0 * 9000.0))
+    };
+    let (day, night, party) = (share(16, false), share(2, false), share(16, true));
+    assert!(day.0 > 0.03 && day.0 < 0.3, "{day:?}");
+    assert_eq!(night.0, 0.0);
+    assert!(party.1 > 0.3 && day.1 < 0.05, "{party:?}");
 }

@@ -4,8 +4,13 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
-/** A character folder from the assets: its sprites, animations, headlamp, headset and coin. */
+/** What the pet has on: the lamp's brightness, a headset, and the block of its [outfit] in clothes.png. 0 is nothing. */
+data class Wears(val lamp: Int = 0, val headset: Boolean = false, val outfit: Int = 0)
+
+/** A character folder from the assets: its sprites, animations, clothes, coin and sound. */
 class Character(assets: AssetManager, id: String) {
     val manifest: String = assets.read("$id/character.toml").decodeToString()
     val sheet: ByteArray = assets.read("$id/sheet.png")
@@ -19,13 +24,23 @@ class Character(assets: AssetManager, id: String) {
     /** The same cells as the body. */
     private val headset = SpriteSheet(assets.read("$id/headset.png"), width, height)
 
+    /** The same cells as the body, once for each outfit. */
+    private val clothes = SpriteSheet(assets.read("$id/clothes.png"), width, height)
+
+    /** The sound of its special move, as mono samples. */
+    val signature: ShortArray by lazy {
+        val samples = ByteBuffer.wrap(assets.read("$id/signature.wav")).order(ByteOrder.LITTLE_ENDIAN).position(WAV_HEADER)
+        (samples as ByteBuffer).asShortBuffer().let { ShortArray(it.remaining()).also(it::get) }
+    }
+
     val coin = SpriteSheet(assets.read("$id/coin.png"), COIN_SIZE, COIN_SIZE)
 
-    /** Draws one cell to fill [to], wearing the lamp if [brightness] is above 0. */
-    fun draw(canvas: Canvas, sprite: Int, flipped: Boolean, to: Rect, brightness: Int = 0, hasHeadset: Boolean = false) {
+    /** Draws one cell to fill [to], with what the pet wears. */
+    fun draw(canvas: Canvas, sprite: Int, flipped: Boolean, to: Rect, wears: Wears = Wears()) {
         body.draw(canvas, sprite, flipped, to)
-        if (hasHeadset) headset.draw(canvas, sprite, flipped, to)
-        if (brightness > 0) lamp.draw(canvas, sprite + (brightness - 1) * body.count, flipped, to)
+        if (wears.outfit > 0) clothes.draw(canvas, sprite + (wears.outfit - 1) * body.count, flipped, to)
+        if (wears.headset) headset.draw(canvas, sprite, flipped, to)
+        if (wears.lamp > 0) lamp.draw(canvas, sprite + (wears.lamp - 1) * body.count, flipped, to)
     }
 
     /** One cell as a picture of its own. */
@@ -35,6 +50,7 @@ class Character(assets: AssetManager, id: String) {
 
     private companion object {
         const val COIN_SIZE = 18
+        const val WAV_HEADER = 44
     }
 
     private fun manifestNumber(key: String): Int {

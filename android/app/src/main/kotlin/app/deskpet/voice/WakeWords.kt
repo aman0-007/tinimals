@@ -48,7 +48,15 @@ class WakeWords(table: String) {
     companion object {
         private const val WORD_START = '▁'
         private const val MIN_LETTERS = 5
-        private val ALIKES = mapOf("panda" to listOf("pander", "pande"), "lion" to listOf("line"), "stormy" to listOf("stormi", "story"))
+        private val ALIKES = mapOf(
+            "panda" to listOf("pander", "pande"),
+            "lion" to listOf("line"),
+            "stormy" to listOf("stormi", "story"),
+            "ember" to listOf("amber"),
+            "hey ember" to listOf("he ember"),
+            "rusty" to listOf("rust"),
+            "hey rusty" to listOf("he rusty"),
+        )
 
         fun split(names: String): List<String> =
             names.split(',', '\n').map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }

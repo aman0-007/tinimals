@@ -1,7 +1,7 @@
 //! The pet's behaviour and physics. Positions are in screen pixels and refer
 //! to the point between the pet's feet (bottom centre of the sprite).
 
-use crate::{Activity, Character, Feeling, Mood, Routine, World};
+use crate::{Activity, Character, Feeling, Mood, Motion, Move, Routine, World};
 use std::time::Duration;
 
 const GRAVITY: f32 = 2400.0;
@@ -24,6 +24,14 @@ const EAT: f32 = 6.0;
 /// Dropped with its middle this close to the side, in body widths, it peeks.
 const EDGE_WIDTHS: f32 = 0.3;
 const HOP_HEIGHTS: f32 = 0.45;
+const JUMP_HEIGHTS: f32 = 1.1;
+/// Forward speed of a leap, in body widths per second.
+const LEAP_WIDTHS: f32 = 2.2;
+/// A sideways stroke over the pet that is shorter than this rolls it over.
+const STROKE: f32 = 0.25;
+/// How often it does something for fun, whenever it looks for something to do.
+const FUN: f32 = 0.25;
+const FUN_WITH_MUSIC: f32 = 0.7;
 const MOVING_TICK: f32 = 1.0 / 30.0;
 /// Physics never advances further than this in one step.
 const MAX_STEP: f32 = 1.0 / 60.0;
@@ -54,6 +62,8 @@ pub enum State {
     Drag,
     Fall,
     Land,
+    /// Something for fun.
+    Do(Move),
 }
 
 impl State {
@@ -78,6 +88,7 @@ impl State {
             State::Drag => "drag",
             State::Fall => "fall",
             State::Land => "land",
+            State::Do(m) => m.name(),
         }
     }
 
@@ -89,7 +100,7 @@ impl State {
         match self {
             State::Sleep => Activity::Sleep,
             State::Walk | State::Run => Activity::Active,
-            State::Drag | State::Happy => Activity::Play,
+            State::Drag | State::Happy | State::Do(_) => Activity::Play,
             _ => Activity::Rest,
         }
     }
@@ -131,6 +142,12 @@ pub struct Pet {
     excited: bool,
     /// The user is focusing: sleep, and settle again soon after being woken.
     quiet: bool,
+    /// Music is playing.
+    music: bool,
+    /// In the air after a leap, rather than falling.
+    leaping: bool,
+    /// Speed over the ground of the current move, in body widths per second.
+    glide: f32,
     power: Power,
     /// Dropping the pet at the side of the screen makes it peek out from there.
     edge_peek: bool,
@@ -162,6 +179,9 @@ impl Pet {
             gravity: true,
             excited: false,
             quiet: false,
+            music: false,
+            leaping: false,
+            glide: 0.0,
             power: Power::Normal,
             edge_peek: false,
             tucked: 0.0,
@@ -181,9 +201,17 @@ impl Pet {
         self.gravity
     }
 
+    fn animation(&self) -> &'static str {
+        if self.leaping {
+            "leap"
+        } else {
+            self.state.animation()
+        }
+    }
+
     /// The sheet cell to draw now.
     pub fn sprite(&self, c: &Character) -> usize {
-        let a = c.animation(self.state.animation());
+        let a = c.animation(self.animation());
         *a.frames.get(self.frame).unwrap_or(&a.frames[0])
     }
 
@@ -191,7 +219,7 @@ impl Pet {
     pub fn next_update(&self) -> Duration {
         // While moving, frames change on the nearest tick, which costs nothing.
         let secs = match self.state {
-            s if s.is_moving() => MOVING_TICK,
+            s if s.is_moving() || self.glide > 0.0 => MOVING_TICK,
             _ => self.frame_left.min(self.left),
         };
         Duration::from_secs_f32(secs.clamp(0.001, 60.0))
@@ -202,7 +230,15 @@ impl Pet {
         self.left -= dt;
         self.mood.pass(dt, self.state == State::Sleep, self.state.activity() == Activity::Active);
         match self.state {
-            State::Walk | State::Run => self.walk(dt.min(0.1), world),
+            State::Walk => self.walk(WALK_WIDTHS, dt.min(0.1), world),
+            State::Run => self.walk(RUN_WIDTHS, dt.min(0.1), world),
+            State::Do(m) => {
+                if self.left <= 0.0 {
+                    self.finish(m, c);
+                } else if self.glide > 0.0 {
+                    self.walk(self.glide, dt.min(0.1), world);
+                }
+            }
             State::Fall => {
                 let mut rest = dt.min(0.1);
                 while rest > 0.0 && self.state == State::Fall {
@@ -211,10 +247,10 @@ impl Pet {
                     rest -= step;
                 }
             }
-            State::Drag => {}
+            State::Drag => self.stride += dt,
             _ => {
                 if self.left <= 0.0 {
-                    self.decide();
+                    self.decide(c);
                 }
             }
         }
@@ -225,7 +261,7 @@ impl Pet {
     }
 
     fn animate(&mut self, dt: f32, c: &Character) {
-        let a = c.animation(self.state.animation());
+        let a = c.animation(self.animation());
         if self.frame == usize::MAX {
             self.frame = 0;
             self.frame_left = a.ms[0] as f32 / 1000.0;
@@ -252,12 +288,13 @@ impl Pet {
             self.x += std::mem::take(&mut self.tucked);
             self.state = state;
             self.stride = 0.0;
+            (self.leaping, self.glide) = (false, 0.0);
             self.restart_animation();
         }
     }
 
     /// Picks what to do next from the time of day and the mood.
-    fn decide(&mut self) {
+    fn decide(&mut self, c: &Character) {
         if self.held {
             return self.rest();
         }
@@ -284,6 +321,20 @@ impl Pet {
             _ => {}
         }
         let routine = Routine::at(self.hour);
+        let feeling = self.mood.feeling();
+        // Not twice in a row, and not when it is late or in a bad mood.
+        let is_fit = !matches!(feeling, Feeling::Grumpy | Feeling::Sleepy) && !matches!(self.state, State::Do(_));
+        if is_fit && self.music && self.random() < FUN_WITH_MUSIC {
+            return self.perform(Move::Dance, c);
+        }
+        if is_fit && routine != Routine::Night && self.random() < FUN {
+            let is_mealtime = matches!(self.hour, 8 | 13 | 20);
+            let roll = self.random();
+            if let Some(m) = Move::pick(c, roll, is_mealtime, self.gravity && !self.paused) {
+                self.facing_left ^= self.random() < 0.3;
+                return self.perform(m, c);
+            }
+        }
         // Chances for: rest, sit, groom, walk, run, stretch, sleep.
         let mut odds: [f32; 7] = match routine {
             Routine::Morning => [4.0, 2.0, 3.0, 5.0, 0.5, 3.0, 0.3],
@@ -293,7 +344,7 @@ impl Pet {
             Routine::Evening => [3.0, 6.0, 3.0, 2.5, 0.2, 0.5, 1.0],
             Routine::Night => [1.0, 2.0, 0.5, 0.5, 0.0, 0.3, 8.0],
         };
-        match self.mood.feeling() {
+        match feeling {
             Feeling::Playful => odds[4] += 3.0,
             Feeling::Sleepy => {
                 odds[4] = 0.0;
@@ -333,6 +384,34 @@ impl Pet {
         }
     }
 
+    /// Does `m` once, if the character knows it and the pet is not in the air.
+    pub fn perform(&mut self, m: Move, c: &Character) {
+        let Some(a) = c.animations.get(m.name()) else { return };
+        if matches!(self.state, State::Drag | State::Fall) {
+            return;
+        }
+        self.enter(State::Do(m), a.secs());
+        self.restart_animation();
+        self.glide = if self.gravity { a.motion.speed() } else { 0.0 };
+    }
+
+    fn finish(&mut self, m: Move, c: &Character) {
+        let Some(a) = c.animations.get(m.name()) else { return self.rest() };
+        match a.motion {
+            Motion::Jump | Motion::Leap if self.gravity => {
+                self.hop(JUMP_HEIGHTS);
+                if a.motion == Motion::Leap {
+                    self.leaping = true;
+                    self.vx = if self.facing_left { -LEAP_WIDTHS } else { LEAP_WIDTHS } * self.w;
+                }
+            }
+            _ => match a.follow.as_deref().and_then(Move::named) {
+                Some(next) => self.perform(next, c),
+                None => self.rest(),
+            },
+        }
+    }
+
     fn nap(&mut self) {
         let (least, more) = match Routine::at(self.hour) {
             Routine::Night => (900.0, 1800.0),
@@ -351,25 +430,25 @@ impl Pet {
     /// One hop of celebration, or dancing on the spot when it cannot fall.
     fn cheer(&mut self) {
         if self.gravity && self.state == State::Happy {
-            self.hop();
+            self.hop(HOP_HEIGHTS);
         } else {
             self.enter(State::Happy, 0.5);
             self.left = 0.5;
         }
     }
 
-    fn hop(&mut self) {
+    fn hop(&mut self, heights: f32) {
         self.vx = 0.0;
-        self.vy = -(2.0 * GRAVITY * HOP_HEIGHTS * self.h).sqrt();
+        self.vy = -(2.0 * GRAVITY * heights * self.h).sqrt();
         self.enter(State::Fall, f32::INFINITY);
     }
 
-    fn walk(&mut self, dt: f32, world: &World) {
+    /// Moves over the ground at `speed`, in body widths per second.
+    fn walk(&mut self, speed: f32, dt: f32, world: &World) {
         if self.left <= 0.0 {
             return self.rest();
         }
         let dir = if self.facing_left { -1.0 } else { 1.0 };
-        let speed = if self.state == State::Run { RUN_WIDTHS } else { WALK_WIDTHS };
         self.stride += dt;
         let ease = (self.stride.min(self.left) / EASE).clamp(CREEP, 1.0);
         let step = dir * speed * ease * self.w * dt;
@@ -436,7 +515,8 @@ impl Pet {
     }
 
     /// Lets go, throwing the pet at the given speed in pixels per second.
-    pub fn release(&mut self, vx: f32, vy: f32, world: &World) {
+    /// A quick stroke to the side rolls it over instead.
+    pub fn release(&mut self, vx: f32, vy: f32, world: &World, c: &Character) {
         if self.state != State::Drag {
             return;
         }
@@ -444,6 +524,14 @@ impl Pet {
             return self.peek(world);
         }
         (self.x, self.y) = world.clamp(self.x, self.y, self.w, self.h);
+        if self.stride < STROKE && vx.abs() > ROUGH && vx.abs() > 2.0 * vy.abs() && c.animations.contains_key(Move::Roll.name()) {
+            self.facing_left = vx < 0.0;
+            if self.gravity {
+                self.y = world.floor(self.x, self.y);
+            }
+            self.rest();
+            return self.perform(Move::Roll, c);
+        }
         if vx.hypot(vy) > ROUGH {
             self.mood.thrown();
         }
@@ -478,7 +566,7 @@ impl Pet {
             Feeling::Happy | Feeling::Calm => "Yip!",
         };
         if self.gravity && self.state != State::Fall {
-            self.hop();
+            self.hop(HOP_HEIGHTS);
         } else if !self.gravity {
             self.enter(State::Happy, 1.5);
         }
@@ -509,6 +597,11 @@ impl Pet {
                 self.wake();
             }
         }
+    }
+
+    /// Music makes it dance.
+    pub fn set_music(&mut self, on: bool) {
+        self.music = on;
     }
 
     /// Reacts to the charger and the battery.
@@ -586,7 +679,7 @@ impl Pet {
     }
 
     fn stop_walking(&mut self) {
-        if (self.paused || self.held) && matches!(self.state, State::Walk | State::Run) {
+        if (self.paused || self.held) && (self.glide > 0.0 || matches!(self.state, State::Walk | State::Run)) {
             self.rest();
         }
     }
@@ -595,7 +688,7 @@ impl Pet {
         self.gravity = on;
         if on {
             self.settle(world);
-        } else if self.state.is_moving() {
+        } else if self.state.is_moving() || self.glide > 0.0 {
             self.rest();
         }
     }

@@ -3,19 +3,25 @@ package app.deskpet.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import app.deskpet.R
 import app.deskpet.core.Animal
 import app.deskpet.core.Character
 
-/** All animals side by side; a tap chooses one. */
+/** All animals in rows; a tap chooses one. */
 @SuppressLint("ViewConstructor")
 class AnimalPicker(context: Context, chosen: Animal, private val onChoose: (Animal) -> Unit) : LinearLayout(context) {
     private val tiles = Animal.entries.associateWith(::tile)
 
     init {
-        for (tile in tiles.values) addView(tile, LayoutParams(0, WRAP_CONTENT, 1f))
+        orientation = VERTICAL
+        for (some in tiles.values.chunked(IN_A_ROW)) {
+            val row = LinearLayout(context)
+            for (tile in some) row.addView(tile, LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
         mark(chosen)
     }
 
@@ -33,6 +39,10 @@ class AnimalPicker(context: Context, chosen: Animal, private val onChoose: (Anim
             mark(animal)
             onChoose(animal)
         }
+    }
+
+    private companion object {
+        const val IN_A_ROW = 3
     }
 
     private fun mark(chosen: Animal) {

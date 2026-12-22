@@ -76,6 +76,7 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         item(if (status.stopwatch) R.string.stop_stopwatch else R.string.start_stopwatch, brain::toggleStopwatch)
         item(R.string.take_photo) { SnapActivity.open(context, selfie = false) }
         item(R.string.take_selfie) { SnapActivity.open(context, selfie = true) }
+        item(R.string.do_trick, brain::doTrick)
         item(R.string.flip_coin, brain::flipCoin)
         item(if (brain.isFlashlightOn) R.string.flashlight_off else R.string.flashlight_on, brain::toggleFlashlight)
         item(if (status.sleeping) R.string.wake_up else R.string.sleep, brain::toggleSleep)

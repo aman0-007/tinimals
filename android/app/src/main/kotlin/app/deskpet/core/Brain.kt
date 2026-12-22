@@ -2,8 +2,10 @@ package app.deskpet.core
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import app.deskpet.R
 import app.deskpet.alarm.AlarmScheduler
@@ -57,6 +59,9 @@ class Brain(private val context: Context) {
     private val notifications = Notifications(context, settings)
     private val ringer = Ringer(context, settings, notifications)
     private val apps = Apps(context)
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var hasMusic = false
+    private var musicCheck = 0L
     private val darkroom = Darkroom(context)
     private val voice = PetVoice(context)
     private val main = Handler(Looper.getMainLooper())
@@ -121,6 +126,7 @@ class Brain(private val context: Context) {
 
     /** Moves the pet and its reminders on; the result is in [picture] and [speech]. */
     fun step(seconds: Float) {
+        listenForMusic()
         val news = engine.step(seconds, isVisible, picture) ?: return
         val before = speech
         speech = news.speech
@@ -128,8 +134,20 @@ class Brain(private val context: Context) {
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
             ?.let { voice.speak(it.text, settings.voice, animal.pitch) }
+        // Not while the microphone is on, nor over music.
+        if (news.signature && settings.animalSounds && !isListening && !audio.isMusicActive) voice.play(character.signature)
         if (news.save) save()
         if (news.ring != null) listeners.toList().forEach { it() }
+    }
+
+    /** Looks up now and then whether music is playing, for the pet to dance to. */
+    private fun listenForMusic() {
+        val now = SystemClock.elapsedRealtime()
+        if (!isVisible || now < musicCheck) return
+        musicCheck = now + MUSIC_MILLIS
+        val isPlaying = audio.isMusicActive && !isListening
+        if (isPlaying != hasMusic) engine.setMusic(isPlaying)
+        hasMusic = isPlaying
     }
 
     /** Checks the reminders after an alarm, a reboot or a clock change. */
@@ -161,6 +179,8 @@ class Brain(private val context: Context) {
     // Talking and playing.
     val isFlashlightOn get() = flashlight.isOn
 
+    fun doTrick() = act { engine.trick() }
+    fun greet() = act { engine.greet() }
     fun flipCoin() = act { engine.flipCoin() }
     fun say(text: String) = act { engine.say(text) }
 
@@ -360,6 +380,7 @@ class Brain(private val context: Context) {
 
     private companion object {
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
+        const val MUSIC_MILLIS = 5_000L
         const val ANSWER_MILLIS = 60_000L
         const val MARKS_MILLIS = 30_000L
         const val LONGEST_SPEECH_MILLIS = 45_000L
