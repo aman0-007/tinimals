@@ -1,7 +1,7 @@
 //! What the pet does for fun: tricks, snacks and play. A character defines
 //! them as animations with these names, and may leave any of them out.
 
-use crate::Character;
+use crate::{Character, Feeling};
 use serde::Deserialize;
 
 /// How a move carries the pet along.
@@ -77,13 +77,27 @@ impl Move {
         Move::ALL.iter().copied().find(|m| m.name() == name)
     }
 
-    /// Picks one by `roll`, from 0 to 1. Meals make it hungry.
-    pub(crate) fn pick(c: &Character, roll: f32, is_mealtime: bool, may_move: bool) -> Option<Move> {
+    /// How much more it likes this one in that mood.
+    fn suits(self, feeling: Feeling) -> f32 {
+        let favourites: &[Move] = match feeling {
+            Feeling::Playful => &[Move::Signature, Move::Pounce, Move::Jump, Move::Roll, Move::Ball],
+            Feeling::Happy => &[Move::Signature, Move::Dance, Move::Jump, Move::Wave],
+            Feeling::Calm => &[Move::Snack, Move::Butterfly, Move::Scratch, Move::Trick3],
+            Feeling::Bored => &[Move::Trick1, Move::Trick2, Move::Ball, Move::Butterfly],
+            Feeling::Sleepy | Feeling::Grumpy => &[],
+        };
+        if favourites.contains(&self) { 3.0 } else { 1.0 }
+    }
+
+    /// Picks one by `roll`, from 0 to 1, to suit the mood. Meals make it
+    /// hungry, and when it is late it leaves out its loud special move.
+    pub(crate) fn pick(c: &Character, roll: f32, feeling: Feeling, is_mealtime: bool, is_late: bool, may_move: bool) -> Option<Move> {
         let odds = |m: Move| match c.animations.get(m.name()) {
             None => 0.0,
             Some(a) if a.motion != Motion::Stay && !may_move => 0.0,
-            Some(_) if m == Move::Snack && is_mealtime => 8.0,
-            Some(_) => m.odds(),
+            Some(_) if m == Move::Signature && is_late => 0.0,
+            Some(_) if m == Move::Snack && is_mealtime => 12.0,
+            Some(_) => m.odds() * m.suits(feeling),
         };
         let mut left = roll * Move::ALL.iter().map(|&m| odds(m)).sum::<f32>();
         Move::ALL.iter().copied().find(|&m| {

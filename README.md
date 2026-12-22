@@ -10,7 +10,8 @@ a coin, a voice and a name of its own. You can also [add an animal](#adding-an-a
 
 - **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
 - **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire and Rusty bounces
-  on springs. They also snack, play, jump, and dance when music plays.
+  on springs. They also snack, play, jump, and dance when music plays,
+  all by themselves, more often in a good mood and seldom at night.
 - **Dressed for the season:** a nightcap at night, a Santa hat at Christmas, colours for Holi and lamps for Diwali.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.

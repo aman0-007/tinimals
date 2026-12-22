@@ -29,8 +29,6 @@ const JUMP_HEIGHTS: f32 = 1.1;
 const LEAP_WIDTHS: f32 = 2.2;
 /// A sideways stroke over the pet that is shorter than this rolls it over.
 const STROKE: f32 = 0.25;
-/// How often it does something for fun, whenever it looks for something to do.
-const FUN: f32 = 0.25;
 const FUN_WITH_MUSIC: f32 = 0.7;
 const MOVING_TICK: f32 = 1.0 / 30.0;
 /// Physics never advances further than this in one step.
@@ -156,6 +154,21 @@ pub struct Pet {
     hour: u32,
     pub mood: Mood,
     rng: u64,
+}
+
+/// How often it does something for fun, whenever it looks for something to do.
+fn fun(feeling: Feeling, routine: Routine) -> f32 {
+    let mood = match feeling {
+        Feeling::Playful => 0.6,
+        Feeling::Happy | Feeling::Bored => 0.5,
+        Feeling::Calm => 0.45,
+        Feeling::Sleepy | Feeling::Grumpy => 0.0,
+    };
+    match routine {
+        Routine::Night => mood * 0.3,
+        Routine::Nap => mood * 0.6,
+        _ => mood,
+    }
 }
 
 impl Pet {
@@ -327,10 +340,10 @@ impl Pet {
         if is_fit && self.music && self.random() < FUN_WITH_MUSIC {
             return self.perform(Move::Dance, c);
         }
-        if is_fit && routine != Routine::Night && self.random() < FUN {
+        if is_fit && self.random() < fun(feeling, routine) {
             let is_mealtime = matches!(self.hour, 8 | 13 | 20);
             let roll = self.random();
-            if let Some(m) = Move::pick(c, roll, is_mealtime, self.gravity && !self.paused) {
+            if let Some(m) = Move::pick(c, roll, feeling, is_mealtime, routine == Routine::Night, self.gravity && !self.paused) {
                 self.facing_left ^= self.random() < 0.3;
                 return self.perform(m, c);
             }
