@@ -134,6 +134,7 @@ class MainActivity : Activity() {
         addView(toggle(R.string.pause_walking, settings.paused) { settings.paused = it })
         addView(toggle(R.string.sound, settings.sound) { settings.sound = it })
         addView(toggle(R.string.hide_in_landscape, settings.hideInLandscape) { settings.hideInLandscape = it })
+        addView(toggle(R.string.watermark, settings.watermark) { settings.watermark = it })
         addView(toggle(R.string.start_on_boot, settings.startOnBoot) { settings.startOnBoot = it })
     }
 

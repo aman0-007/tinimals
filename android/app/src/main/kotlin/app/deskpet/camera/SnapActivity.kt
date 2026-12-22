@@ -23,6 +23,7 @@ import android.widget.ImageView
 import app.deskpet.R
 import app.deskpet.brain
 import app.deskpet.ui.CardDrawable
+import app.deskpet.ui.FoxView
 import app.deskpet.ui.HelperActivity
 import app.deskpet.ui.dp
 import java.io.IOException
@@ -91,9 +92,10 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
         shutter.play(MediaActionSound.SHUTTER_CLICK)
         flash()
         brain.snap(getString(R.string.photo_taken))
+        val stamp = if (brain.settings.watermark) brain.character.picture(FoxView.SITTING) else null
         worker.execute {
             try {
-                val uri = saveToGallery(jpeg)
+                val uri = saveToGallery(stamp?.let { stamped(jpeg, it) } ?: jpeg)
                 val small = shrink(uri)
                 runOnUiThread { if (!isDestroyed) show(uri, small) }
             } catch (e: IOException) {
@@ -101,6 +103,17 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
                 runOnUiThread { if (!isDestroyed) fail(R.string.photo_not_saved) }
             }
         }
+    }
+
+    /** Null if it does not work out; the photo itself matters more. */
+    private fun stamped(jpeg: ByteArray, stamp: Bitmap): ByteArray? = try {
+        watermark(jpeg, stamp)
+    } catch (e: IOException) {
+        Log.w("Deskpet", "Could not add the watermark", e)
+        null
+    } catch (e: OutOfMemoryError) {
+        Log.w("Deskpet", "Too large for a watermark", e)
+        null
     }
 
     private fun shrink(uri: Uri): Bitmap =

@@ -33,6 +33,7 @@ class Settings(context: Context) {
     var sound by flag(true)
     var hideInLandscape by flag(true)
     var startOnBoot by flag(true)
+    var watermark by flag(true)
 
     /** Whether to wait for one of the [names] to be said. */
     var wakeByName by flag(false)

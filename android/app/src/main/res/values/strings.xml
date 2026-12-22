@@ -92,5 +92,6 @@
     <string name="pause_walking">Pause walking</string>
     <string name="sound">Sound</string>
     <string name="hide_in_landscape">Hide in landscape</string>
+    <string name="watermark">Small fox on photos</string>
     <string name="start_on_boot">Start with the phone</string>
 </resources>
