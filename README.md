@@ -1,6 +1,22 @@
 # Deskpet
 
-A small pixel fox that lives on your screen, keeps your reminders and has moods of its own.
+A small pixel fox that lives on your Android screen. It walks over your other apps, keeps your reminders,
+answers to "hey fox", takes your photos and has moods of its own.
+
+![The fox flipping a coin, wearing a headlamp, listening, and printing a photo](docs/preview.png)
+
+- **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
+- **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
+- **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
+- **Photos by voice**, with the back or front camera, without opening the camera app.
+- **Light:** the pet itself is written in Rust and sleeps whenever nothing moves.
+
+## Install
+
+Download the newest APK from this repository's **Releases** page, open it on the phone and allow the installation.
+It needs Android 12 or newer. The app then lists the permissions it needs, and why.
+
+## What is where
 
 | Folder | What it holds |
 |---|---|
@@ -13,9 +29,7 @@ A small pixel fox that lives on your screen, keeps your reminders and has moods 
 `Companion` in the core runs everything at once. An app calls `advance` whenever
 `next_wake` says so, draws the pet where it is told, and acts on the returned `News`.
 
-## Android app
-
-Needs Android 12 or newer.
+## Using it
 
 - **Drag or throw** the fox. **Tap** it to pet it, or to stop an alarm. **Hold** it for the menu.
 - **Drop it at the side of the screen** and it peeks out from there. Tap it to call it back.
@@ -23,8 +37,6 @@ Needs Android 12 or newer.
   `drink water every hour`, `vitamins every day at 9am`, `exam 31 dec`.
 - **Double-tap** the fox (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
-  This uses the phone's own speech recognition, which may send the sound to its maker, such as Google.
-  The microphone is on only while the fox says "Listening...".
 - Switch on *Wake up to its name* in the app to say "hey fox" instead of double-tapping. The names can be changed there.
   A small model on the phone waits for them, only while the fox is on the screen. After a restart, double-tap once first.
 - "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Deskpet,
@@ -33,7 +45,16 @@ Needs Android 12 or newer.
 - While the flashlight is on, however it was switched on, the fox wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
 
-### Build
+## Privacy
+
+- The app has no account, no ads and no tracking, and does not use the internet itself.
+- What you say after "Listening..." goes to the phone's own speech recognition, which may send it to its maker,
+  such as Google.
+- With *Wake up to its name* on, the microphone is on while the fox is on the screen. That sound never leaves the
+  phone and is not kept. With it off, the microphone is on only while the fox says "Listening...".
+- Photos stay in the phone's gallery.
+
+## Build
 
 The first build downloads the wake-word engine and model ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)),
 about 75 MB, and checks their SHA-256.
@@ -41,7 +62,7 @@ about 75 MB, and checks their SHA-256.
 Needs JDK 17 or newer, the Android SDK (platform 36, NDK 28.2.13676358) and Rust with:
 
 ```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi
 ```
 
 Then, in `android`:
@@ -60,7 +81,21 @@ keytool -genkeypair -keystore ~/deskpet.keystore -alias deskpet -keyalg RSA -key
 
 Then add `deskpet.keystore=/path/to/deskpet.keystore` and `deskpet.password=...` to `~/.gradle/gradle.properties`.
 
-### Code map
+### Automatic builds
+
+Every push to `main` runs all tests and builds the APK ([build.yml](.github/workflows/build.yml)). It is attached to
+the run, and published under **Releases** if the repository has your key. Add it under
+*Settings → Secrets and variables → Actions*:
+
+| Secret | Value |
+|---|---|
+| `DESKPET_KEYSTORE` | The keystore as text: `base64 -w0 deskpet.keystore` |
+| `DESKPET_PASSWORD` | Its password |
+
+Without them the APK gets a throwaway key, so it cannot update an installed Deskpet.
+For a new version, raise `version` in `Cargo.toml` and run `cargo build` to update `Cargo.lock`.
+
+## Code map
 
 | Package | Job |
 |---|---|
@@ -74,4 +109,10 @@ Then add `deskpet.keystore=/path/to/deskpet.keystore` and `deskpet.password=...`
 
 ## Tests
 
-`cargo test` covers the core and the bridge.
+`cargo test` covers the core and the bridge. `./gradlew test` covers the app on a simulated phone, and leaves pictures of it
+in `android/app/build/pictures`.
+
+## License
+
+[MIT](LICENSE). The build also downloads [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its wake-word model
+(Apache 2.0), which contains [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).
