@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 
-/** A character folder from the assets: its sprites, animations and headlamp. */
+/** A character folder from the assets: its sprites, animations, headlamp and coin. */
 class Character(assets: AssetManager, id: String) {
     val manifest: String = assets.read("$id/character.toml").decodeToString()
     val sheet: ByteArray = assets.read("$id/sheet.png")
@@ -16,6 +16,8 @@ class Character(assets: AssetManager, id: String) {
     /** The same cells as the body, once for each brightness. */
     private val lamp = SpriteSheet(assets.read("$id/lamp.png"), width, height)
 
+    val coin = SpriteSheet(assets.read("$id/coin.png"), COIN_SIZE, COIN_SIZE)
+
     /** Draws one cell to fill [to], wearing the lamp if [brightness] is above 0. */
     fun draw(canvas: Canvas, sprite: Int, flipped: Boolean, to: Rect, brightness: Int = 0) {
         body.draw(canvas, sprite, flipped, to)
@@ -25,6 +27,10 @@ class Character(assets: AssetManager, id: String) {
     /** One cell as a picture of its own. */
     fun picture(sprite: Int): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
         draw(Canvas(it), sprite, false, Rect(0, 0, width, height))
+    }
+
+    private companion object {
+        const val COIN_SIZE = 18
     }
 
     private fun manifestNumber(key: String): Int {

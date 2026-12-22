@@ -53,6 +53,25 @@ pub extern "system" fn Java_app_deskpet_core_Engine_create(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_app_deskpet_core_Engine_change(
+    mut env: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    manifest: JString,
+    sheet: JByteArray,
+) {
+    let mut change = || -> Result<(), String> {
+        let text = |e: jni::errors::Error| e.to_string();
+        let manifest: String = env.get_string(&manifest).map_err(text)?.into();
+        let sheet = env.convert_byte_array(&sheet).map_err(text)?;
+        unsafe { session(handle) }.change(&manifest, &sheet)
+    };
+    if let Err(message) = change() {
+        let _ = env.throw_new("java/lang/IllegalArgumentException", message);
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_app_deskpet_core_Engine_destroy(_: JNIEnv, _: JClass, handle: jlong) {
     drop(unsafe { Box::from_raw(handle as *mut Session) });
 }
@@ -106,10 +125,15 @@ pub extern "system" fn Java_app_deskpet_core_Engine_command(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_deskpet_core_Engine_babble(mut env: JNIEnv, _: JClass, text: JString) -> jshortArray {
+pub extern "system" fn Java_app_deskpet_core_Engine_babble(
+    mut env: JNIEnv,
+    _: JClass,
+    text: JString,
+    height: jfloat,
+) -> jshortArray {
     let mut make = || -> Jni<jshortArray> {
         let text: String = env.get_string(&text)?.into();
-        let samples = babble(&text);
+        let samples = babble(&text, height);
         let array = env.new_short_array(samples.len() as i32)?;
         env.set_short_array_region(&array, 0, &samples)?;
         Ok(array.into_raw())

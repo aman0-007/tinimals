@@ -30,11 +30,11 @@ class PetVoice(private val context: Context) {
     private var chirps: AudioTrack? = null
     private var words: TextToSpeech? = null
 
-    fun speak(text: String, style: VoiceStyle) {
+    fun speak(text: String, style: VoiceStyle, height: Float) {
         stop()
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         when (style) {
-            VoiceStyle.CHIRPS -> chirp(Engine.babble(text))
+            VoiceStyle.CHIRPS -> chirp(Engine.babble(text, height))
             VoiceStyle.WORDS -> talk(text)
             VoiceStyle.SILENT -> {}
         }

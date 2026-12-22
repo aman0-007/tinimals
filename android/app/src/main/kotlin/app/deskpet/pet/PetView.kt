@@ -16,7 +16,7 @@ import kotlin.math.hypot
 
 /** Draws the pet and turns touches into gestures, in screen coordinates. */
 @SuppressLint("ViewConstructor")
-class PetView(context: Context, private val character: Character, private val gestures: Gestures) : View(context) {
+class PetView(context: Context, character: Character, private val gestures: Gestures) : View(context) {
     interface Gestures {
         fun onTap()
         fun onDoubleTap()
@@ -36,6 +36,11 @@ class PetView(context: Context, private val character: Character, private val ge
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         gestures.onHold()
     }
+    var character = character
+        set(value) {
+            field = value
+            invalidate()
+        }
     private var touch = Touch.NONE
     private var lastTap = 0L
     private var startX = 0f

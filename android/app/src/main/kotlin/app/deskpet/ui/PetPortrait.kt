@@ -9,8 +9,13 @@ import app.deskpet.core.Character
 
 /** A still picture of the pet inside the app's own screens. */
 @SuppressLint("ViewConstructor")
-class FoxView(context: Context, private val character: Character, private val sprite: Int) : View(context) {
+class PetPortrait(context: Context, character: Character, private val sprite: Int) : View(context) {
     private val bounds = Rect()
+    var character = character
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     override fun onDraw(canvas: Canvas) {
         val scale = minOf(width / character.width, height / character.height)
@@ -22,7 +27,7 @@ class FoxView(context: Context, private val character: Character, private val sp
     }
 
     companion object {
-        /** Cells in the fox's sheet. */
+        /** Cells in every animal's sheet. */
         const val SITTING = 30
         const val HAPPY = 42
     }

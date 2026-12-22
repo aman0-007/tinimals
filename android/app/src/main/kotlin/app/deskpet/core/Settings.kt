@@ -45,13 +45,23 @@ class Settings(context: Context) {
             onChange()
         }
 
-    /** Separated by commas. */
-    var names: String
-        get() = prefs.getString("names", null) ?: DEFAULT_NAMES
+    var animal: Animal
+        get() = Animal.entries.firstOrNull { it.id == prefs.getString("animal", null) } ?: Animal.FOX
         set(value) {
-            prefs.edit().putString("names", value).apply()
+            prefs.edit().putString("animal", value.id).apply()
             onChange()
         }
+
+    /** What the current animal answers to, separated by commas. Each animal keeps its own. */
+    var names: String
+        get() = prefs.getString(namesKey, null) ?: animal.names
+        set(value) {
+            prefs.edit().putString(namesKey, value).apply()
+            onChange()
+        }
+
+    /** The fox was the first, before there were others. */
+    private val namesKey get() = if (animal == Animal.FOX) "names" else "names ${animal.id}"
 
     var voice: VoiceStyle
         get() = VoiceStyle.entries.getOrElse(prefs.getInt("voice", 0)) { VoiceStyle.CHIRPS }
@@ -67,9 +77,5 @@ class Settings(context: Context) {
             prefs.edit().putBoolean(property.name, value).apply()
             onChange()
         }
-    }
-
-    private companion object {
-        const val DEFAULT_NAMES = "hey fox, hey foxyy"
     }
 }

@@ -24,12 +24,16 @@ import android.view.WindowManager
 import app.deskpet.R
 import app.deskpet.alarm.Notifications
 import app.deskpet.brain
+import app.deskpet.core.Animal
 import app.deskpet.voice.ListenActivity
 import app.deskpet.voice.WakeListener
 
 /** Decides when the pet is on the screen, and tells it about the battery. */
 class PetService : Service() {
     private lateinit var overlay: PetOverlay
+    private val notifications by lazy { Notifications(this, brain.settings) }
+    /** The one in the notification. */
+    private var animal: Animal? = null
     private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this) } }
     private val update = { updateVisibility() }
 
@@ -46,7 +50,7 @@ class PetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(Notifications.PET_ID, Notifications(this).pet(), FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        startForeground(Notifications.PET_ID, notifications.pet(), FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val windows = createDisplayContext(display)
             .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
@@ -87,8 +91,15 @@ class PetService : Service() {
     private fun updateVisibility() {
         if (!brain.settings.enabled || !canDrawOverlays(this)) {
             overlay.hide()
+            updateHearing()
             stopSelf()
-        } else if (isScreenInUse() && !isHiddenByRotation()) {
+            return
+        }
+        if (animal != brain.settings.animal) {
+            animal = brain.settings.animal
+            notifications.refreshPet()
+        }
+        if (isScreenInUse() && !isHiddenByRotation()) {
             overlay.show()
         } else {
             overlay.hide()
@@ -100,7 +111,7 @@ class PetService : Service() {
         if (mayHear || !brain.settings.wakeByName || !hasMicrophone()) return
         val types = FOREGROUND_SERVICE_TYPE_SPECIAL_USE or FOREGROUND_SERVICE_TYPE_MICROPHONE
         try {
-            startForeground(Notifications.PET_ID, Notifications(this).pet(), types)
+            startForeground(Notifications.PET_ID, notifications.pet(), types)
             mayHear = true
         } catch (e: SecurityException) {
             Log.w("Deskpet", "The page was closed too soon", e)

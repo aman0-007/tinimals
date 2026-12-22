@@ -22,7 +22,7 @@ class PetOverlay(
     private val view = PetView(context, brain.character, this)
     private val window = OverlayWindow(context, view)
     private val bubble = Bubble(context) { brain.dismiss() }
-    private val coin = CoinView(context, brain.coin)
+    private val coin = CoinView(context, brain.character.coin)
     private val print = PrintView(context, ::open)
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
@@ -65,6 +65,10 @@ class PetOverlay(
     /** Adapts to a new screen shape or pet size, then draws. */
     private fun layout() {
         val screen = usableScreen()
+        if (view.character != brain.character) {
+            view.character = brain.character
+            coin.coin = brain.character.coin
+        }
         val scale = brain.settings.size.scale(context.resources.displayMetrics.density)
         if (screen != this.screen || scale != this.scale) {
             this.screen = screen

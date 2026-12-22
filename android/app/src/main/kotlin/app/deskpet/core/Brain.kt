@@ -12,7 +12,7 @@ import app.deskpet.device.Flashlight
 import app.deskpet.camera.Darkroom
 import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
-import app.deskpet.ui.FoxView
+import app.deskpet.ui.PetPortrait
 import app.deskpet.voice.Listener
 import app.deskpet.voice.PetVoice
 import app.deskpet.voice.WakeWords
@@ -25,8 +25,9 @@ import java.io.File
  */
 class Brain(private val context: Context) {
     val settings = Settings(context)
-    val character = Character(context.assets, "fox")
-    val coin = SpriteSheet(context.assets.read("coin/sheet.png"), COIN_SIZE, COIN_SIZE)
+    private var animal = settings.animal
+    var character = Character(context.assets, animal.id)
+        private set
     val listener = Listener(context)
     val picture = Picture()
     var speech: Speech? = null
@@ -41,7 +42,7 @@ class Brain(private val context: Context) {
     private val file = MemoryFile(File(context.filesDir, "memory.json"))
     private val engine = openEngine()
     private val scheduler = AlarmScheduler(context)
-    private val notifications = Notifications(context)
+    private val notifications = Notifications(context, settings)
     private val ringer = Ringer(context, settings, notifications)
     private val apps = Apps(context)
     private val darkroom = Darkroom(context)
@@ -56,6 +57,7 @@ class Brain(private val context: Context) {
     init {
         applyOptions()
         settings.onChange = {
+            changeAnimal()
             applyOptions()
             changed()
         }
@@ -79,7 +81,7 @@ class Brain(private val context: Context) {
         news.unseen.forEach(notifications::showNote)
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
-            ?.let { voice.speak(it.text, settings.voice) }
+            ?.let { voice.speak(it.text, settings.voice, animal.pitch) }
         if (news.save) save()
         if (news.ring != null) listeners.toList().forEach { it() }
     }
@@ -141,8 +143,8 @@ class Brain(private val context: Context) {
 
     /** The camera took [jpeg]: saves it, and shows a print of it. */
     fun develop(jpeg: ByteArray) {
-        val stamp = if (settings.watermark) character.picture(FoxView.SITTING) else null
-        darkroom.develop(jpeg, stamp) { photo ->
+        val stamp = if (settings.watermark) character.picture(PetPortrait.SITTING) else null
+        darkroom.develop(jpeg, stamp, context.getString(animal.label)) { photo ->
             if (photo != null) onPrint(photo) else say(context.getString(R.string.photo_not_saved))
         }
         act {
@@ -207,6 +209,13 @@ class Brain(private val context: Context) {
         listeners.toList().forEach { it() }
     }
 
+    private fun changeAnimal() {
+        if (settings.animal == animal) return
+        animal = settings.animal
+        character = Character(context.assets, animal.id)
+        engine.change(character.manifest, character.sheet)
+    }
+
     private fun applyOptions() = engine.setOptions(settings.paused, settings.stayWhereDropped)
 
     private fun scheduleNext() = engine.status().let { scheduler.schedule(it.dueMillis, it.dueIsAlarm) }
@@ -217,9 +226,5 @@ class Brain(private val context: Context) {
         Log.e("Deskpet", "Starting fresh, the old memory is kept aside", e)
         file.setAside()
         Engine(character.manifest, character.sheet, "")
-    }
-
-    private companion object {
-        const val COIN_SIZE = 18
     }
 }

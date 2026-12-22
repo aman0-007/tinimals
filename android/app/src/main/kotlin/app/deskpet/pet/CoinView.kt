@@ -10,7 +10,7 @@ import app.deskpet.core.SpriteSheet
 import kotlin.math.roundToInt
 
 /** The flipped coin, in a window of its own because it flies above the pet. */
-class CoinView(context: Context, private val coin: SpriteSheet) : View(context) {
+class CoinView(context: Context, var coin: SpriteSheet) : View(context) {
     private val window = OverlayWindow(context, this)
     private val bounds = Rect()
     private var sprite = 0

@@ -132,6 +132,15 @@ impl Companion {
         memory
     }
 
+    /// Becomes another animal, with the same memory and in the same place.
+    pub fn set_character(&mut self, character: Character) {
+        let scale = self.pet.w / self.character.width as f32;
+        let (w, h) = (character.width as f32 * scale, character.height as f32 * scale);
+        self.character = character;
+        self.pet.resize(w, h, &self.world);
+        self.pet.pose(State::Happy, 1.5);
+    }
+
     pub fn character(&self) -> &Character {
         &self.character
     }

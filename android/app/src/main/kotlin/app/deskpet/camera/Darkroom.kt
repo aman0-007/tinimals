@@ -22,12 +22,12 @@ class Darkroom(private val context: Context) {
 
     fun warmUp() = shutter.load(MediaActionSound.SHUTTER_CLICK)
 
-    /** [onDone] runs on the main thread, with null if the photo could not be saved. */
-    fun develop(jpeg: ByteArray, stamp: Bitmap?, onDone: (Photo?) -> Unit) {
+    /** The file name starts with [title]. [onDone] runs on the main thread, with null if the photo could not be saved. */
+    fun develop(jpeg: ByteArray, stamp: Bitmap?, title: String, onDone: (Photo?) -> Unit) {
         shutter.play(MediaActionSound.SHUTTER_CLICK)
         worker.execute {
             val photo = try {
-                val uri = context.saveToGallery(stamp?.let { stamped(jpeg, it) } ?: jpeg)
+                val uri = context.saveToGallery(stamp?.let { stamped(jpeg, it) } ?: jpeg, title)
                 Photo(uri, shrink(uri))
             } catch (e: IOException) {
                 Log.w("Deskpet", "Could not save the photo", e)

@@ -74,6 +74,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
         return step(handle, seconds, now, offset(now), visible, picture.raw)?.let { readNews(JSONObject(it)) }
     }
 
+    /** Becomes another animal, with the same memory. */
+    fun change(manifest: String, sheet: ByteArray) = change(handle, manifest, sheet)
+
     fun grab(x: Float, y: Float) = grab(handle, x, y)
     fun drag(x: Float, y: Float) = drag(handle, x, y)
     fun release(vx: Float, vy: Float) = run("release", "vx" to vx, "vy" to vy)
@@ -136,14 +139,17 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
             System.loadLibrary("deskpet")
         }
 
-        /** The pet's voice saying [text]: mono samples, 22050 per second. */
+        /** The pet's voice saying [text], at 1 the usual pitch: mono samples, 22050 per second. */
         @JvmStatic
-        external fun babble(text: String): ShortArray
+        external fun babble(text: String, height: Float): ShortArray
 
         @JvmStatic
         private external fun create(
             manifest: String, sheet: ByteArray, memory: String, seed: Long, millis: Long, offset: Long,
         ): Long
+
+        @JvmStatic
+        private external fun change(handle: Long, manifest: String, sheet: ByteArray)
 
         @JvmStatic
         private external fun destroy(handle: Long)

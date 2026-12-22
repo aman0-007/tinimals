@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Makes the Android app's icons from the fox sheet, and its chime. Needs Pillow.
+"""Makes the Android app's icons from the animals' sheets, and its chime. Needs Pillow.
 
-Run after make_fox.py if the fox changed.
+Run after make_animals.py if an animal changed.
 """
 import array
 import math
@@ -35,6 +35,21 @@ def silhouette(im):
     return out
 
 
+def shaded(im):
+    """White, and the darker the more see-through: Android shows only that."""
+    out = Image.new("RGBA", im.size)
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = im.getpixel((x, y))
+            if a and r + g + b > 120:
+                out.putpixel((x, y), (255, 255, 255, min(255, 60 + (r + g + b) // 2)))
+    return out
+
+
+def standing(animal):
+    return Image.open(ROOT / f"characters/{animal}/sheet.png").convert("RGBA").crop((0, 0, W, H))
+
+
 def chime():
     """Three rising bell notes, ending in silence so that repeats are gentle."""
     notes = ((0.0, 659.3), (0.13, 830.6), (0.26, 987.8))
@@ -54,10 +69,11 @@ def chime():
         out.writeframes(samples.tobytes())
 
 
-fox = Image.open(ROOT / "characters/fox/sheet.png").convert("RGBA").crop((0, 0, W, H))
-head = fox.crop((19, 3, 33, 19))
 icons = RES / "drawable-nodpi"
-centred(fox, 7, 432).save(icons / "icon_foreground.png", optimize=True)
-centred(silhouette(fox), 7, 432).save(icons / "icon_monochrome.png", optimize=True)
-centred(silhouette(head), 5, 96).save(icons / "ic_fox.png", optimize=True)
+centred(standing("fox"), 7, 432).save(icons / "icon_foreground.png", optimize=True)
+centred(silhouette(standing("fox")), 7, 432).save(icons / "icon_monochrome.png", optimize=True)
+for sheet in (ROOT / "characters").glob("*/sheet.png"):  # for notifications
+    animal = sheet.parent.name
+    head = standing(animal).crop((16, 2, 36, 21))
+    centred(shaded(head), 4, 96).save(icons / f"ic_{animal}.png", optimize=True)
 chime()
