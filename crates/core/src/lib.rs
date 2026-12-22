@@ -27,6 +27,6 @@ pub use parse::parse;
 pub use pet::{Pet, Power, State};
 pub use planner::{Entry, Event, Kind, Phase, Planner};
 pub use toss::Coin;
-pub use touch::{choose, Far, Touch, Toward};
+pub use touch::{choose, Far, Key, Touch, Toward};
 pub use voice::{understand, understand_all, understand_any, Request};
 pub use world::{Rect, World};

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -15,6 +16,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import app.deskpet.core.Area
+import app.deskpet.core.Touch
 
 /**
  * Android's permission to see and touch other apps. It asks for no events, so
@@ -43,16 +45,26 @@ class HandsService : AccessibilityService(), Phone {
         return rootInActiveWindow?.let(::screenOf)
     }
 
-    override fun press(key: Phone.Key) {
-        performGlobalAction(
-            when (key) {
-                Phone.Key.BACK -> GLOBAL_ACTION_BACK
-                Phone.Key.HOME -> GLOBAL_ACTION_HOME
-                Phone.Key.RECENTS -> GLOBAL_ACTION_RECENTS
-                Phone.Key.NOTIFICATIONS -> GLOBAL_ACTION_NOTIFICATIONS
-            },
-        )
+    override fun press(key: Touch.Key) {
+        when (key) {
+            Touch.Key.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            Touch.Key.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+            Touch.Key.RECENTS, Touch.Key.LAST_APP -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Touch.Key.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            Touch.Key.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+            Touch.Key.CLOSE_SHADE -> performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            Touch.Key.LOCK -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            Touch.Key.SCREENSHOT -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            Touch.Key.VOLUME_UP -> changeVolume(AudioManager.ADJUST_RAISE)
+            Touch.Key.VOLUME_DOWN -> changeVolume(AudioManager.ADJUST_LOWER)
+            Touch.Key.MUTE -> changeVolume(AudioManager.ADJUST_MUTE)
+            Touch.Key.UNMUTE -> changeVolume(AudioManager.ADJUST_UNMUTE)
+        }
     }
+
+    /** Of music and videos; calls and alarms stay as they are. */
+    private fun changeVolume(how: Int) = getSystemService(AudioManager::class.java)
+        .adjustStreamVolume(AudioManager.STREAM_MUSIC, how, AudioManager.FLAG_SHOW_UI)
 
     override fun tap(x: Int, y: Int) = draw(TAP_MILLIS) { moveTo(x.toFloat(), y.toFloat()) }
 

@@ -43,10 +43,7 @@ class Hands(
         if (before.isNotEmpty()) showMarks(emptyList())
         when (touch) {
             is Touch.Scroll -> scroll(touch)
-            Touch.Back -> phone.press(Phone.Key.BACK)
-            Touch.Home -> phone.press(Phone.Key.HOME)
-            Touch.Recents -> phone.press(Phone.Key.RECENTS)
-            Touch.Notifications -> phone.press(Phone.Key.NOTIFICATIONS)
+            is Touch.Press -> press(touch.key)
             is Touch.Tap -> return tap(touch.name, before)
             Touch.Numbers -> showMarks(tappable(look()))
             is Touch.Type -> type(touch.text)
@@ -87,7 +84,7 @@ class Hands(
     }
 
     fun back() {
-        phone.press(Phone.Key.BACK)
+        phone.press(Touch.Key.BACK)
         pause(SETTLE)
     }
 
@@ -165,6 +162,17 @@ class Hands(
         }
     }
 
+    private fun press(key: Touch.Key) {
+        if (key == Touch.Key.LAST_APP) {
+            // Pressing this twice goes to the app before.
+            phone.press(Touch.Key.RECENTS)
+            pause(BETWEEN_PRESSES)
+            phone.press(Touch.Key.RECENTS)
+        } else {
+            phone.press(key)
+        }
+    }
+
     private fun tap(name: String, marks: List<Element>): Question? {
         val screen = look()
         name.toIntOrNull()?.let { marks.getOrNull(it - 1) }?.let {
@@ -222,6 +230,7 @@ class Hands(
         const val LOOKING = 2_000L
         const val OPENING = 5_000L
         private const val LOOK_AGAIN = 200L
+        private const val BETWEEN_PRESSES = 500L
         private const val SWIPING = 400L
         private const val MOST_PAGES = 40
 

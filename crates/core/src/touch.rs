@@ -21,15 +21,32 @@ pub enum Far {
     End,
 }
 
+/// The phone's own buttons, on every screen.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Key {
+    Back,
+    Home,
+    Recents,
+    /// The app that was open before this one.
+    LastApp,
+    Notifications,
+    QuickSettings,
+    CloseShade,
+    Lock,
+    Screenshot,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+    Unmute,
+}
+
 /// One thing to do in the app that is open.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Touch {
     Scroll { toward: Toward, far: Far },
-    Back,
-    Home,
-    Recents,
-    Notifications,
+    Press { key: Key },
     /// A label, or a number shown by `Numbers`.
     Tap { name: String },
     /// Put a number on everything that can be tapped.
@@ -45,22 +62,10 @@ pub enum Touch {
     ReadLast,
 }
 
-const PHRASES: [(&str, Touch); 34] = [
+const PHRASES: [(&str, Touch); 22] = [
     // Close to "send the message", so it has to be known exactly.
     ("read the message", Touch::ReadLast),
     ("read message", Touch::ReadLast),
-    ("go back", Touch::Back),
-    ("back", Touch::Back),
-    ("press back", Touch::Back),
-    ("go home", Touch::Home),
-    ("home screen", Touch::Home),
-    ("go to home screen", Touch::Home),
-    ("press home", Touch::Home),
-    ("recent apps", Touch::Recents),
-    ("open recent apps", Touch::Recents),
-    ("show recent apps", Touch::Recents),
-    ("open notifications", Touch::Notifications),
-    ("show notifications", Touch::Notifications),
     ("show numbers", Touch::Numbers),
     ("show the numbers", Touch::Numbers),
     ("numbers", Touch::Numbers),
@@ -83,6 +88,33 @@ const PHRASES: [(&str, Touch); 34] = [
     ("click send", Touch::Send),
 ];
 
+const KEYS: [(Key, &[&str]); 13] = [
+    (Key::Back, &[
+        "go back", "back", "press back", "previous screen", "previous page", "last screen", "go to previous screen",
+        "go to the previous screen", "go to previous page", "go to the previous page", "go to last screen", "go to the last screen",
+        "go back to the previous screen", "go one step back",
+    ]),
+    (Key::Home, &["go home", "home screen", "go to home screen", "go to home", "press home"]),
+    (Key::Recents, &["recent apps", "open recent apps", "show recent apps", "open recents", "show open apps"]),
+    (Key::LastApp, &[
+        "previous app", "last app", "go to previous app", "go to the previous app", "go to last app", "go to the last app",
+        "open previous app", "open last app", "open the last app", "switch app", "switch apps", "switch to last app",
+        "switch to the last app", "switch to previous app", "go back to the last app",
+    ]),
+    (Key::Notifications, &["open notifications", "show notifications"]),
+    (Key::QuickSettings, &["open quick settings", "show quick settings", "quick settings"]),
+    (Key::CloseShade, &["close notifications", "hide notifications", "close quick settings"]),
+    (Key::Lock, &["lock the phone", "lock my phone", "lock phone", "lock the screen", "lock screen", "screen off"]),
+    (Key::Screenshot, &["take a screenshot", "take screenshot", "screenshot", "capture the screen"]),
+    (Key::VolumeUp, &["volume up", "increase the volume", "increase volume", "turn up the volume", "turn the volume up", "louder"]),
+    (Key::VolumeDown, &[
+        "volume down", "decrease the volume", "decrease volume", "reduce the volume", "reduce volume", "turn down the volume",
+        "turn the volume down", "lower the volume", "quieter",
+    ]),
+    (Key::Mute, &["mute", "mute the phone", "mute the sound", "mute the volume"]),
+    (Key::Unmute, &["unmute", "unmute the phone", "unmute the sound", "unmute the volume"]),
+];
+
 const TYPE: [&str; 2] = ["type", "write"];
 const TAP: [&str; 7] = ["tap", "tab", "press", "click", "touch", "select", "choose"];
 const SAYING: [&str; 3] = ["saying", "that", "says"];
@@ -90,8 +122,10 @@ const SMALL: [&str; 6] = ["the", "my", "me", "a", "out", "on"];
 
 /// How well the words fit one of the fixed phrases, and which.
 pub(crate) fn phrase(spoken: &str) -> (f32, Touch) {
-    let scored = PHRASES.iter().map(|(p, t)| (similarity(spoken, &p.replace(' ', "")), t.clone()));
-    scored.max_by(|a, b| a.0.total_cmp(&b.0)).expect("there are phrases")
+    let fit = |p: &str| similarity(spoken, &p.replace(' ', ""));
+    let touches = PHRASES.iter().map(|(p, t)| (fit(p), t.clone()));
+    let keys = KEYS.iter().flat_map(|(key, phrases)| phrases.iter().map(move |p| (fit(p), Touch::Press { key: *key })));
+    touches.chain(keys).max_by(|a, b| a.0.total_cmp(&b.0)).expect("there are phrases")
 }
 
 /// Sentences that carry words of the user's own. These come first, because
