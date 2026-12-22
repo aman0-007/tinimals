@@ -261,3 +261,33 @@ fn plays_searches_and_finds_the_way() {
     assert_eq!(one("select all, copy that and go back").len(), 3);
     assert_eq!(one("message Mom call me later and play the song").len(), 1, "her words are not requests");
 }
+
+/// What people really say, and everyday talk that must not do anything ("?").
+#[test]
+fn understands_natural_sentences() {
+    let mut wrong = Vec::new();
+    for line in include_str!("sentences.txt").lines() {
+        let (want, sentence) = line.rsplit_once(" | ").unwrap();
+        let got = steps(sentence).join("|");
+        if !got.eq_ignore_ascii_case(want) {
+            wrong.push(format!("{sentence:?} -> {got}, not {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn never_does_the_opposite() {
+    for (text, never) in [("stop the videos", "Music(Play)"), ("volume dawn", "VolumeUp"), ("switch of the lights", "Flashlight(Some(true))"), ("un mute", "Mute")] {
+        assert_ne!(steps(text).join("|"), never, "{text:?}");
+    }
+}
+
+#[test]
+fn finds_names_that_sound_the_same() {
+    let people = ["Puja Singh", "Vikas", "Deepak", "Mom"];
+    for (wanted, index) in [("Pooja", 0), ("Wikas", 1), ("Dipak", 2)] {
+        assert_eq!(choose(wanted, &people), [index], "{wanted}");
+    }
+    assert!(choose("Suresh", &people).is_empty());
+}

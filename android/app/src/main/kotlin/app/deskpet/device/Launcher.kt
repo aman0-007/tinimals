@@ -27,6 +27,9 @@ class Launcher(private val context: Context) {
         is Launch.Settings -> start(Intent(pageOf(launch.page)))
     }
 
+    /** Whether [app] takes a search from others. */
+    fun canSearch(app: String) = context.packageManager.resolveActivity(Intent(Intent.ACTION_SEARCH).setPackage(app), 0) != null
+
     private fun search(text: String, app: String?): Int? {
         val inside = Intent(Intent.ACTION_SEARCH).setPackage(app).putExtra(SearchManager.QUERY, text)
         if (app != null && start(inside) == null) return null

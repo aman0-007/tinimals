@@ -7,7 +7,7 @@ use crate::since::Since;
 use crate::sky::{Sky, Weather};
 use crate::toss::Toss;
 use crate::touch::Touch;
-use crate::voice::{guess, tidy, understand_any, Request};
+use crate::voice::{guess, is_unfinished, lone_number, tidy, understand_any, Request};
 use crate::hindi::{in_english, romanize};
 use crate::{outfit, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,7 @@ const SLOT: i64 = 1800;
 const SNOOZE: i64 = 5 * 60;
 const LOW_BATTERY: u8 = 15;
 /// How long a "did you mean ...?" may be answered, in seconds.
+const PAUSE: i64 = 8;
 const ANSWER: i64 = 60;
 const LISTENING: f32 = 20.0;
 const AIMING: f32 = 8.0;
@@ -119,6 +120,10 @@ pub struct Companion {
     is_thinking: bool,
     /// What it asked "did you mean ...?" about, and when.
     guess: Option<Guess>,
+    /// The beginning of a sentence, and when it was heard.
+    begun: Option<(String, i64)>,
+    /// There are numbers on the screen to choose from.
+    has_numbers: bool,
     lessons: Lessons,
     toss: Option<Toss>,
     /// Seconds since the flashlight went on.
@@ -145,6 +150,8 @@ impl Companion {
             is_working: false,
             is_thinking: false,
             guess: None,
+            begun: None,
+            has_numbers: false,
             character,
             world: World::new(Vec::new()),
             said: None,
@@ -366,6 +373,10 @@ impl Companion {
         self.is_working = on;
     }
 
+    pub fn set_numbers(&mut self, on: bool) {
+        self.has_numbers = on;
+    }
+
     /// To hear the user better, or the music.
     pub fn wears_headset(&self) -> bool {
         self.in_session || self.hears_music()
@@ -409,7 +420,13 @@ impl Companion {
             self.say("I didn't hear anything");
             return Vec::new();
         }
-        let clear = self.make_clear(texts);
+        let begun = self.begun.take().filter(|(_, at)| now.unix - at <= PAUSE);
+        let clear = self.complete(self.make_clear(texts), begun, apps, now);
+        if self.in_session && is_unfinished(&clear[0]) {
+            self.say(format!("{}...", clear[0].trim()));
+            self.begun = Some((clear[0].clone(), now.unix));
+            return Vec::new();
+        }
         let guessed = self.guess.take().filter(|g| now.unix - g.asked <= ANSWER);
         let clear = match (guessed, understand_any(&clear, apps, now).as_deref()) {
             (Some(guess), Some([Request::Answer(true)])) => {
@@ -428,6 +445,7 @@ impl Companion {
         }
         let Some(requests) = understand_any(&clear, apps, now) else {
             self.pet.pose(State::Watch, 2.5);
+            self.begun = self.in_session.then(|| (clear[0].clone(), now.unix));
             if let Some(meant) = guess(&clear, apps) {
                 let question = format!("Did you mean \"{meant}\"?");
                 self.guess = Some(Guess { heard: text.trim().to_owned(), meant, asked: now.unix });
@@ -444,6 +462,22 @@ impl Companion {
             self.say(format!("\u{2713} {}", clear[0].trim()));
         }
         deeds
+    }
+
+    /// Puts together what the user said with a pause in between, and what only
+    /// makes sense with the numbers on the screen.
+    fn complete(&self, texts: Vec<String>, begun: Option<(String, i64)>, apps: &[String], now: &Clock) -> Vec<String> {
+        if let Some(number) = texts.iter().find_map(|t| lone_number(t)).filter(|_| self.has_numbers) {
+            return vec![format!("tap {number}")];
+        }
+        let Some((start, _)) = begun else { return texts };
+        let alone = understand_any(&texts, apps, now);
+        let is_waiting = is_unfinished(&start) && !matches!(alone.as_deref(), Some([Request::Stop | Request::Answer(_) | Request::Session(_)]));
+        if alone.is_some() && !is_waiting || self.called(&texts).is_some() {
+            return texts;
+        }
+        let whole: Vec<String> = texts.iter().map(|t| format!("{start} {t}")).collect();
+        if understand_any(&whole, apps, now).is_some() { whole } else { texts }
     }
 
     /// The sentences with what the user has taught it, and in English.

@@ -187,6 +187,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     /** Shows that it is still doing what was asked. */
     fun setWorking(on: Boolean) = run("working", "on" to on)
 
+    /** There are numbers on the screen, so that a number alone means a tap. */
+    fun setNumbers(on: Boolean) = run("numbers", "on" to on)
+
     /** Whether [text] is a whole, harmless request that need not wait for more words. */
     fun isClear(text: String) = ask("is_clear", "text" to text).getBoolean("yes")
 

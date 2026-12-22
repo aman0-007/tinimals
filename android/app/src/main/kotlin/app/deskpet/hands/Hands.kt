@@ -49,7 +49,7 @@ class Hands(
             is Touch.DoubleTap -> return tap(touch.name, before) { it.middle(phone::doubleTap) }
             is Touch.Hold -> return tap(touch.name, before) { if (!it.hold()) it.middle(phone::hold) }
             is Touch.Zoom -> phone.zoom(touch.closer)
-            is Touch.Change -> if (!fieldOf(look()).edit(touch.how)) cannot(R.string.cannot_edit)
+            is Touch.Change -> if (!fieldOf(lookForField()).edit(touch.how)) cannot(R.string.cannot_edit)
             Touch.Numbers -> showMarks(tappable(look()))
             is Touch.Type -> type(touch.text)
             is Touch.Replace -> replace(touch.old, touch.new)
@@ -158,7 +158,7 @@ class Hands(
 
     /** Adds to what is there already, or replaces it if it should be [fresh]. */
     fun type(text: String, fresh: Boolean = false) {
-        val screen = look()
+        val screen = lookForField()
         val field = fieldOf(screen)
         val before = if (fresh) "" else typedIn(screen, field)
         val all = if (before.isEmpty() || before.endsWith(" ")) before + text else "$before $text"
@@ -168,7 +168,7 @@ class Hands(
 
     /** Corrects words that were misheard. */
     private fun replace(old: String, new: String) {
-        val screen = look()
+        val screen = lookForField()
         val field = fieldOf(screen)
         val words = typedIn(screen, field).split(' ')
         val count = old.trim().split(' ').size
@@ -182,19 +182,37 @@ class Hands(
 
     fun cannot(@StringRes reason: Int, vararg values: Any): Nothing = throw CannotDo(context.getString(reason, *values))
 
+    /** [look], but for a page to write on, which may still be opening. */
+    private fun lookForField(): Screen {
+        val screen = look()
+        return if (screen.field != null || until(LOOKING) { it.field != null } == null) screen else look()
+    }
+
     private fun fieldOf(screen: Screen): Element = screen.field ?: cannot(R.string.no_field)
+
+    /** Searches in whatever app is open. */
+    fun find(text: String) {
+        uncover()
+        val button = until(LOOKING) { it.searchButton != null }?.let { look().searchButton } ?: cannot(R.string.cannot_find, "search")
+        if (!button.isEditable) press(look(), button)
+        type(text, fresh = true)
+        // Many apps show what they find at once, and take no enter.
+        val screen = look()
+        if (screen.sendButton == null) fieldOf(screen).enter()
+        pause(SETTLE)
+    }
 
     private fun typedIn(screen: Screen, field: Element) = if (chats.isEmpty(screen)) "" else field.typed
 
     private fun erase(all: Boolean) {
-        val field = fieldOf(look())
+        val field = fieldOf(lookForField())
         val rest = if (all || lastTyped.isEmpty()) "" else field.typed.removeSuffix(lastTyped)
         if (!field.write(rest)) cannot(R.string.cannot_type)
         lastTyped = ""
     }
 
     private fun enter(): Question? {
-        val screen = look()
+        val screen = lookForField()
         val field = fieldOf(screen)
         // Some chat apps send with this key.
         if (screen.sendButton != null && field.typed.isNotBlank()) return askToSend(screen)
@@ -236,19 +254,29 @@ class Hands(
     }
 
     private fun tap(name: String, marks: List<Element>, act: (Element) -> Unit = ::click): Question? {
-        val screen = look()
+        var screen = look()
         name.toIntOrNull()?.let { marks.getOrNull(it - 1) }?.let {
             if (!it.isStillThere()) cannot(R.string.changed)
             return press(screen, it, act)
         }
-        val labelled = screen.elements.filter { it.label.isNotBlank() }
-        val found = choose(name, labelled.map { it.label }).map { labelled[it] }.distinctBy { screen.target(it).area }
-        if (found.isEmpty()) cannot(R.string.cannot_find, name)
+        var found = labelled(screen, name)
+        if (found.isEmpty()) {
+            // The page may still be opening.
+            until(LOOKING) { labelled(it, name).isNotEmpty() } ?: cannot(R.string.cannot_find, name)
+            screen = look()
+            found = labelled(screen, name).ifEmpty { cannot(R.string.cannot_find, name) }
+        }
         if (found.size > 1) {
             showMarks(found)
             cannot(R.string.which_one)
         }
         return press(screen, found.single(), act)
+    }
+
+    /** Everything called [name], once for each thing that a tap would press. */
+    private fun labelled(screen: Screen, name: String): List<Element> {
+        val labelled = screen.elements.filter { it.label.isNotBlank() }
+        return choose(name, labelled.map { it.label }).map { labelled[it] }.distinctBy { screen.target(it).area }
     }
 
     private fun tappable(screen: Screen) =

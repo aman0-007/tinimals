@@ -1,0 +1,441 @@
+open WhatsApp | open up whatsapp
+open WhatsApp | open whatsapp for me
+open WhatsApp | i want to open whatsapp
+open WhatsApp | can you please open whatsapp
+open WhatsApp | go to whatsapp
+open WhatsApp | open the whatsapp app
+open WhatsApp | open whatsapp now
+open WhatsApp | just open whatsapp
+open WhatsApp | show me whatsapp
+open YouTube | open you tube
+open YouTube | please launch youtube app
+open YouTube | hey fox can you open youtube for me please
+open YouTube | open youtube open youtube
+open YouTube | um open youtube
+CloseApp(None) | close it
+CloseApp(None) | close the app now
+CloseApp(Some(9)) | can you close whatsapp please
+CloseApp(Some(9)) | close the whatsapp app
+Down Page | scroll down a page
+Down Page | move down
+Down Page | go down
+Up Page | go up
+Up Page | scroll it up
+Down Page | can you scroll down for me
+Down Page | page down
+Down Little | go down a little
+Down End | go to the bottom
+Up End | go to the top
+Back | take me back
+Back | go back please
+Back | go back now
+Back | please go back once
+Home | take me home
+Home | go to the home
+Home | show the home screen
+Recents | show me the recent apps
+Lock | please lock my phone
+Screenshot | take a screen shot
+Screenshot | can you take a screenshot for me
+VolumeUp | make it louder
+VolumeUp | increase volume please
+VolumeUp | raise the volume
+VolumeDown | make it quieter
+VolumeDown | lower volume
+BrightnessUp | make it brighter
+Notifications | show me my notifications
+Notifications | check notifications
+Notifications | pull down the notifications
+QuickSettings | show me the quick settings
+Flashlight(Some(true)) | turn the flashlight on please
+Flashlight(Some(true)) | can you turn on the torch
+Flashlight(Some(true)) | light on
+Flashlight(Some(false)) | please turn off the torch now
+Flashlight(Some(false)) | switch the light off
+FlipCoin | can you flip a coin for me
+FlipCoin | let's flip a coin
+Photo { selfie: false } | please take a photo for me
+Photo { selfie: true } | can you take a selfie
+Photo { selfie: true } | i want to take a selfie
+TellTime | what's the time
+TellTime | whats the time now
+TellTime | tell me what time it is
+TellTime | time please
+TellBattery | how much charge is left
+TellBattery | what is my battery percentage
+TellBattery | check the battery
+TellWeather | how's the weather today
+TellWeather | what's the weather today
+TellWeather | will it rain today
+TellWeather | tell me the weather
+Music(Play) | start the music
+Music(Play) | continue playing
+Music(Pause) | pause it
+Music(Pause) | stop playing
+Music(Pause) | stop the video
+Music(Next) | play the next one
+Music(Next) | go to the next song
+Music(Next) | next song please
+Music(Previous) | go to the previous song
+Music(Previous) | go back to the last song
+tap search | tap on the search button
+tap search | click the search icon
+tap search | press on search
+tap photos | select the photos
+tap 3 | tap on number three
+tap 3 | number three
+tap 3 | press the number 3
+chat Rahul | open the chat with Rahul
+chat Rahul | go to Rahul's chat
+chat Rahul | open Rahul chat
+chat Rahul | open WhatsApp chat with Rahul
+chat Rahul | open Rahul's WhatsApp
+chat Rahul | open Rahul's WhatsApp chat
+chat Rahul | show me Rahul's chat
+chat Rahul | go to the chat of Rahul
+open WhatsApp|chat Rahul | open WhatsApp and Rahul's chat
+open WhatsApp|chat Rahul | open WhatsApp and go to Rahul's chat
+open WhatsApp|chat Rahul | open WhatsApp and chat with Rahul
+chat Rahul|type hello|Send | send hello to Rahul on WhatsApp
+chat Rahul|type hello|Send | send a WhatsApp message to Rahul saying hello
+chat Rahul|type hello|Send | send a WhatsApp to Rahul saying hello
+chat Rahul|type hello|Send | can you message Rahul saying hello
+chat Rahul|type I'm late|Send | please tell Rahul that I'm late
+chat Rahul|type I'm late|Send | tell Rahul I'm late
+chat Rahul|type hello|Send | say hello to Rahul
+chat Rahul|type hello|Send | send Rahul hello
+chat Rahul|type hello|Send | write to Rahul hello
+chat Rahul|type hello how are you|Send | message to Rahul hello how are you
+chat Rahul|type hello how are you|Send | send message to Rahul hello how are you
+chat Rahul|ReadLast | read Rahul's messages
+chat Rahul|ReadLast | what did Rahul send
+ReadLast | what does it say in the last message
+ReadLast | read out the last message
+ReadLast | read me the last message
+type hello there | can you type hello there
+type hello there | please write hello there
+erase last | remove that
+erase last | undo
+erase last | delete it
+erase last | delete the last word
+erase all | clear everything
+erase all | delete all the text
+Send | send it now
+Send | please send it
+Send | ok send it
+Numbers | show me the numbers
+Numbers | show me numbers
+Launch(Search { text: "pasta recipes", app: None }) | can you search for pasta recipes
+Launch(Search { text: "pasta recipes", app: None }) | search pasta recipes on google
+Launch(Search { text: "cat videos", app: Some(10) }) | search for cat videos on youtube
+Launch(Search { text: "cat videos", app: Some(10) }) | search youtube for cat videos
+open YouTube|Launch(Search { text: "cat videos", app: Some(10) }) | open youtube and search for cat videos
+Launch(Call { text: "Mom" }) | can you call Mom
+Launch(Call { text: "Mom" }) | make a call to Mom
+Launch(Call { text: "Mom" }) | give Mom a call
+Launch(Call { text: "Mom" }) | call Mom please
+Launch(Directions { text: "India Gate" }) | navigate me to India Gate
+Launch(Directions { text: "India Gate" }) | how to go to India Gate
+Launch(Settings { page: Wifi }) | turn wifi on
+Launch(Settings { page: Wifi }) | turn on the wi-fi
+Launch(Settings { page: Bluetooth }) | switch bluetooth off please
+Launch(Settings { page: Wifi }) | go to wifi settings
+Timer in 10:00 | set a timer for ten minutes
+Timer in 10:00 | set timer for 10 minutes
+Timer in 10:00 | start a ten minute timer
+Timer in 10:00 | 10 minute timer
+Timer in 10:00 | can you set a timer for 10 minutes please
+Session(false) | stop listening now
+Session(false) | that's all
+Stop | stop it
+Stop | shut up
+open WhatsApp|Down Page | open whatsapp scroll down
+open WhatsApp|chat Rahul|Down Page | open WhatsApp then open Rahul's chat then scroll down
+Back|Back | go back go back
+Back|Back | go back twice
+Back|Back | go back two times
+Down Page|Down Page|Down Page | scroll down three times
+VolumeUp|VolumeUp|VolumeUp | volume up three times
+Home|open YouTube | go home and open youtube
+? | i was thinking about dinner
+? | he said he would come tomorrow
+? | what do you think about it
+? | okay so where were we
+? | the weather was nice when we went there
+? | she sends her love to everybody
+? | we should go back there next year
+? | i need to call the doctor about my results tomorrow maybe
+? | that song was playing in the car
+? | i really like this photo of you
+open Chrome | could you open chrome for me
+open Chrome | i want you to open chrome
+open Chrome | start chrome please
+open Maps | open up maps
+open Maps | take me to google maps
+open WhatsApp | uh open whatsapp
+open YouTube | open the youtube application
+open YouTube | bring up youtube
+open YouTube | switch to youtube
+CloseApp(Some(10)) | please close youtube for me
+CloseApp(Some(10)) | close down youtube
+CloseApp(None) | exit this
+Up Page | could you scroll up please
+Up Page | move up
+Up Page | page up
+Down Page | keep scrolling down
+Down Little | move down a bit
+Down End | go all the way down
+Up End | take me to the top
+Back | can you go back
+Back | back please
+Home | go to home screen please
+Home | return to the home screen
+Recents | show my recent apps
+Screenshot | grab a screenshot
+VolumeUp | turn it up
+VolumeUp | volume up a little
+VolumeDown | turn it down
+VolumeDown | make the volume lower
+BrightnessDown | make it darker
+BrightnessDown | lower brightness please
+Notifications | open my notifications
+Flashlight(Some(true)) | i need the flashlight on
+Flashlight(Some(true)) | please put on the torch
+Flashlight(Some(false)) | flashlight off please
+FlipCoin | please toss a coin for me
+FlipCoin | i want to flip a coin
+Photo { selfie: false } | could you click a picture for me
+Photo { selfie: true } | let's take a selfie
+TellTime | do you know what time it is
+TellTime | what is the time right now
+TellBattery | how much battery do i have
+TellBattery | whats the battery level
+TellWeather | what is the weather like today
+TellWeather | is it going to rain today
+Music(Play) | please play some music for me
+Music(Play) | keep playing
+Music(Pause) | pause the music please
+Music(Pause) | can you stop the music
+Music(Next) | skip to the next song
+Music(Next) | play another song
+Music(Previous) | play the previous one
+tap send photo | tap the send photo button
+tap login | press the login button
+tap login | click on login please
+tap 7 | click number seven
+tap 7 | number 7
+chat Priya | can you open Priya's chat
+chat Priya | take me to Priya's chat
+chat Priya | open chat of Priya
+chat Priya | open my chat with Priya
+open WhatsApp|chat Priya | go to WhatsApp and open Priya's chat
+chat Priya|type good night|Send | send good night to Priya
+chat Priya|type good night|Send | can you send a message to Priya saying good night
+chat Priya|type call me later|Send | tell Priya to call me later
+chat Priya|type I reached home|Send | tell Priya I reached home
+chat Priya|type call me|Send | send Priya a WhatsApp message saying call me
+chat Priya|ReadLast | read the messages from Priya
+chat Priya|ReadLast | can you read Priya's last message
+ReadLast | read my last message
+type see you soon | could you please type see you soon
+type see you soon | write down see you soon
+erase last | remove the last word
+erase last | please delete that
+erase all | remove everything
+Answer(true) | yes send
+Send | can you send it
+Numbers | show the numbers please
+Launch(Search { text: "train tickets", app: None }) | please search for train tickets
+Launch(Search { text: "train tickets", app: None }) | look up train tickets on google
+Launch(Search { text: "train tickets", app: None }) | google search train tickets
+Launch(Search { text: "cooking", app: Some(10) }) | look for cooking on youtube
+Launch(Call { text: "Papa" }) | please call Papa
+Launch(Call { text: "Papa" }) | i want to call Papa
+Launch(Call { text: "Papa" }) | place a call to Papa
+Launch(Directions { text: "the railway station" }) | give me directions to the railway station
+Launch(Settings { page: Bluetooth }) | turn bluetooth off
+Launch(Settings { page: Bluetooth }) | can you turn on the bluetooth please
+Launch(Settings { page: Hotspot }) | switch on my hotspot
+Timer in 5:00 | set a five minute timer
+Timer in 5:00 | start a timer for 5 minutes please
+Timer in 5:00 | put a timer for five minutes
+Session(false) | please stop listening
+Stop | please stop
+Up Page|Up Page | scroll up twice
+Back|Back|Back | go back three times
+open YouTube|Down Page | open youtube and then scroll down
+open WhatsApp|Back | open whatsapp and go back
+? | i think we should leave now
+? | did you see the match yesterday
+? | my brother opened a new shop last week
+? | they were playing cricket all day
+? | it was so loud in there
+? | we can talk about it later
+? | i sent the documents already
+? | turn left after the temple
+? | the battery factory is closed
+? | you should read this book sometime
+? | i told him to open the door
+? | she will come back at five
+? | did you eat your lunch
+? | the light in this room is too bright
+? | they play cricket on sunday
+? | please pass me the salt
+? | stop shouting at your brother
+? | my phone battery is always low
+? | let's go to the market in the evening
+? | i will call you later
+? | can you bring me some water
+? | the next train is at nine
+? | close the window it is cold
+? | put the plates on the table
+? | he sent me a photo yesterday
+? | we should watch that movie again
+? | turn around and look at me
+? | what a beautiful day it is
+? | i do not want to go there
+? | this song is so good
+? | open the fridge and take the milk
+? | she said yes to everything
+? | where are my keys
+? | go and wash your hands
+? | tell him i am busy
+? | it is getting late now
+? | i am going to sleep now
+? | why is it so loud here
+? | the screen of my laptop is broken
+? | you can take this one
+? | give me two minutes please
+? | what time does the shop close
+? | i have a meeting at ten tomorrow
+? | send the kids to school
+? | read your book now
+? | come here for a second
+? | my mom made pasta today
+? | the weather is really nice
+? | cut the vegetables first
+open Instagram | hey can you open instagram
+open Instagram | get me instagram
+open Camera | start the camera app please
+open WhatsApp | whatsapp open
+open Chrome | i would like to open chrome now
+CloseApp(Some(5)) | shut instagram
+CloseApp(Some(5)) | ok now close instagram
+Up Page | scroll back up
+Down Page | scroll further
+Back | go to the previous page please
+Back | one step back
+Home | go back to home
+VolumeUp | volume high
+VolumeUp | can you increase the volume a bit
+VolumeDown | reduce the sound please
+BrightnessUp | increase screen brightness
+Lock | turn the screen off
+Screenshot | screenshot please
+Notifications | what notifications do i have
+Flashlight(Some(true)) | flash on please
+Flashlight(Some(false)) | can you turn the torch off now
+Photo { selfie: true } | take one selfie
+TellTime | could you tell me the time
+TellBattery | how much battery is remaining
+TellWeather | how is the weather outside
+Music(Pause) | stop this song
+Music(Next) | change this song
+tap login | tap login button
+tap ok | press ok
+tap 4 | choose number four
+chat Neha | open Neha's chat on whatsapp
+chat Neha | start a chat with Neha
+chat Neha|type happy birthday|Send | message Neha happy birthday
+chat Neha|type happy birthday|Send | wish Neha happy birthday
+chat Neha|type I will be late|Send | please message Neha that I will be late
+chat Neha|ReadLast | what is the last message from Neha
+erase last | delete that please
+Launch(Search { text: "gold price today", app: None }) | search gold price today
+Launch(Search { text: "gold price today", app: None }) | can you google gold price today
+Launch(Call { text: "Neha" }) | dial Neha
+Launch(Directions { text: "the airport" }) | take me to the airport
+Launch(Settings { page: Wifi }) | open the wifi settings please
+Timer in 15:00 | timer for fifteen minutes please
+Timer in 15:00 | remind me in 15 minutes
+Up Page|Up Page|Up Page | scroll up 3 times
+open WhatsApp|chat Neha | open whatsapp then Neha's chat
+Back|open Chrome | go back and open chrome
+? | we had a great time yesterday
+? | he turned off the tv
+? | did you call your mother
+? | i forgot to send the email
+? | next week we are travelling
+? | the volume of water is high
+? | wait for me downstairs
+? | she opened a bakery
+? | it is five o clock already
+? | look at that bird
+open Calculator | open calculator please
+open Calculator | hey open the calculator
+open Clock | show the clock app
+open Phone | open phone app
+open Instagram | run instagram
+CloseApp(Some(9)) | whatsapp close
+CloseApp(None) | close this app please
+Down Page | scroll down once more
+Down Page | swipe down
+Left Page | swipe to the left
+Up End | scroll up to the very top
+Back | please take me back
+Back | go to the last page
+Home | please go to the home screen
+Recents | open the recent apps
+LastApp | go back to the previous app
+VolumeDown | too loud
+VolumeUp | please turn the volume up
+Mute | put the phone on mute
+BrightnessDown | reduce screen brightness please
+BrightnessUp | turn the brightness up
+Screenshot | capture my screen
+QuickSettings | open quick settings please
+Flashlight(Some(true)) | switch on torch
+Flashlight(Some(false)) | light off please
+Photo { selfie: false } | snap a photo
+Photo { selfie: true } | click one selfie please
+FlipCoin | do a coin flip
+TellTime | what's the time now please
+TellBattery | what's my battery
+TellWeather | is it hot outside
+Music(Play) | resume the song
+Music(Play) | play my music
+Music(Previous) | previous song please
+Music(Next) | skip this one
+tap settings | tap on settings
+tap photos | press the photos button please
+tap 12 | tap twelve
+Numbers | display numbers
+chat Arjun | show Arjun's chat
+chat Arjun | open conversation with Arjun
+chat Arjun|type where are you|Send | ask Arjun where are you
+chat Arjun|type I am coming|Send | text Arjun that I am coming
+chat Arjun|type thank you|Send | say thank you to Arjun
+chat Arjun|ReadLast | read the latest message from Arjun
+type good morning everyone | type good morning everyone
+erase all | erase all the text
+Edit { how: Paste } | paste the text
+Launch(Search { text: "best phones", app: None }) | search the web for best phones
+Launch(Search { text: "yoga", app: Some(10) }) | find yoga on youtube
+Launch(Call { text: "Arjun" }) | give a call to Arjun
+Launch(Call { text: "Arjun" }) | phone Arjun
+Launch(Directions { text: "the nearest hospital" }) | directions to the nearest hospital
+Launch(Settings { page: Location }) | turn on location
+Timer in 20:00 | set timer twenty minutes
+Down Page|Down Page | scroll down 2 times
+open Chrome|Launch(Search { text: "news", app: Some(2) }) | open chrome and search for news
+open WhatsApp|chat Arjun|type hi|Send | open whatsapp and send hi to Arjun
+? | my sister is studying
+? | the train was very late
+? | that shop closes at eight
+? | i could not sleep last night
+? | hello how are you
+? | we need more rice
+? | he always plays loud music
+? | hey what happened yesterday
+? | your phone is ringing
+? | i am at home now

@@ -1,13 +1,16 @@
 //! Works out what a spoken sentence asks for. Speech recognition mishears, so
 //! everything is compared by similarity rather than letter by letter.
 
-use crate::hindi::{in_english, romanize};
+use crate::hindi::{in_english, romanize, sound};
 use crate::launch::{self, Launch, Music};
-use crate::touch::{self, Key, Touch};
+use crate::phrasing::{contradict, lead, plain, times};
+use crate::touch::{self, Far, Key, Touch};
 use crate::{parse, Clock, Entry};
 
 /// Similarity from 0 to 1 that counts as the same words.
 pub(crate) const SURE: f32 = 0.8;
+/// What only sounds the same counts for a little less.
+pub(crate) const ALIKE: f32 = 0.96;
 const LIKELY: f32 = 0.66;
 /// Close enough to ask "did you mean ...?".
 const WORTH_ASKING: f32 = 0.6;
@@ -48,7 +51,7 @@ const PETS: [&str; 14] =
     ["benny", "fox", "foxy", "panda", "lion", "stormy", "ember", "rusty", "gizmo", "hooty", "owl", "tocky", "turtle", "pockets"];
 
 /// Only these exact words, because they can send a message.
-const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "confirm"];
+const YES: [&str; 7] = ["yes", "yeah", "yep", "yes send it", "yes please", "confirm", "yes send"];
 const NO: [&str; 8] = ["no", "nope", "no dont", "dont send", "dont send it", "do not send", "cancel", "cancel it"];
 
 /// A request may follow another one only if it starts with one of these.
@@ -57,7 +60,8 @@ const VERBS: &[&str] = &[
     "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat", "change", "replace",
     "lock", "close", "quit", "exit", "volume", "mute", "unmute", "increase", "reduce",
     "play", "pause", "resume", "skip", "next", "previous", "search", "google", "navigate", "call", "zoom", "copy", "cut", "paste", "select",
-    "long", "double",
+    "long", "double", "make", "raise", "lower", "move", "bring", "check", "tell", "say", "remove", "undo", "look", "find", "give", "toss", "ask", "wish", "shut",
+    "click", "pull", "grab", "remind", "wake", "dim", "put", "page",
 ];
 
 const OPEN: [&str; 4] = ["open", "launch", "start", "run"];
@@ -147,14 +151,75 @@ pub fn understand_all(text: &str, apps: &[String], now: &Clock) -> Option<Vec<Re
         return Some(vec![yes_or_no]);
     }
     let raw = spoken_words(text);
-    clauses(&raw, apps, now).iter().map(|clause| understand(&clause.join(" "), apps, now)).collect()
+    let parts = clauses(&raw, apps, now);
+    let all = parts.iter().map(|part| understand_repeated(part, apps, now)).collect::<Option<Vec<_>>>();
+    let mut all = all.map(|all| all.concat()).or_else(|| run_together(&raw, apps, now))?;
+    // "Open YouTube and search for cats" means there.
+    for i in 1..all.len() {
+        let Request::OpenApp(opened) = all[i - 1] else { continue };
+        if let Request::Launch(Launch::Search { app: app @ None, .. } | Launch::Play { app: app @ None, .. }) = &mut all[i] {
+            *app = Some(opened);
+        }
+    }
+    Some(all)
+}
+
+/// Whether doing it several times makes sense, and does no harm.
+fn is_repeatable(request: &Request) -> bool {
+    use Key::*;
+    let is_step = |t: &Touch| match t {
+        Touch::Scroll { far, .. } => *far != Far::End,
+        Touch::Press { key } => matches!(key, Back | VolumeUp | VolumeDown | BrightnessUp | BrightnessDown),
+        Touch::Zoom { .. } => true,
+        _ => false,
+    };
+    match request {
+        Request::Touch(touches) => touches.iter().all(is_step),
+        Request::Music(music) => matches!(music, Music::Next | Music::Previous),
+        _ => false,
+    }
+}
+
+/// One request, or several of the same as in "go back three times".
+fn understand_repeated(raw: &[&str], apps: &[String], now: &Clock) -> Option<Vec<Request>> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    if let Some((count, said_in)) = times(&words) {
+        if let Some(one) = understand(&raw[..raw.len() - said_in].join(" "), apps, now).filter(is_repeatable) {
+            return Some(vec![one; count]);
+        }
+    }
+    understand(&raw.join(" "), apps, now).map(|one| vec![one])
+}
+
+/// Requests without a word in between, as in "open WhatsApp scroll down". Only
+/// for those without words of the user's own, which could contain anything.
+fn run_together(raw: &[&str], apps: &[String], now: &Clock) -> Option<Vec<Request>> {
+    let is_simple = |r: &Request| match r {
+        Request::Touch(t) => !t.iter().any(|t| matches!(t, Touch::Type { .. } | Touch::Replace { .. } | Touch::Send | Touch::Enter)),
+        Request::Launch(_) | Request::Remember(_) | Request::Answer(_) | Request::Hide => false,
+        _ => true,
+    };
+    let at = (1..raw.len()).rev().filter(|&i| VERBS.contains(&norm(raw[i]).as_str()));
+    at.into_iter().find_map(|i| {
+        let end = understand_repeated(&raw[i..], apps, now).filter(|r| r.iter().all(is_simple))?;
+        let start = understand_repeated(&raw[..i], apps, now).filter(|r| r.iter().all(is_simple));
+        let start = start.or_else(|| run_together(&raw[..i], apps, now))?;
+        // The same twice is only said twice, unless it can go further.
+        let is_echo = start == end && !end.iter().all(is_repeatable);
+        Some(if is_echo { start } else { [start, end].concat() })
+    })
 }
 
 /// Speech recognition offers several versions of a sentence, the likeliest
 /// first. Takes the first that makes sense, but a yes or no only from the top.
 pub fn understand_any(texts: &[String], apps: &[String], now: &Clock) -> Option<Vec<Request>> {
     let understood = texts.iter().map(|text| understand_all(text, apps, now)).enumerate();
-    understood.filter(|(i, r)| *i == 0 || !matches!(r.as_deref(), Some([Request::Answer(_)]))).find_map(|(_, r)| r)
+    let mut understood = understood.filter(|(i, r)| *i == 0 || !matches!(r.as_deref(), Some([Request::Answer(_)]))).filter_map(|(_, r)| r);
+    let first = understood.next()?;
+    // A name that is on this phone beats a likelier one that is not.
+    let is_unknown = |all: &[Request]| matches!(all, [Request::Launch(Launch::Search { app: None, .. } | Launch::Play { app: None, .. })]);
+    let named = |all: &Vec<Request>| matches!(&all[..], [Request::OpenApp(_) | Request::Launch(Launch::Search { app: Some(_), .. } | Launch::Play { app: Some(_), .. })]);
+    if is_unknown(&first) { Some(understood.find(named).unwrap_or(first)) } else { Some(first) }
 }
 
 /// Cuts at "then", "and" and commas, but only where a clear request follows.
@@ -168,10 +233,11 @@ fn clauses<'a>(raw: &'a [&'a str], apps: &[String], now: &Clock) -> Vec<&'a [&'a
         if i >= end || joins(raw[i]) || !(joins(before) || before.ends_with([',', '.', ';'])) {
             continue;
         }
-        if !VERBS.contains(&norm(raw[i]).as_str()) {
+        let is_whose = raw[i..end].last().is_some_and(|w| norm(w) == "chat");
+        if !is_whose && !VERBS.contains(&norm(raw[i]).as_str()) {
             continue;
         }
-        let Some(request) = understand(&raw[i..end].join(" "), apps, now) else { continue };
+        let Some(request) = understand_repeated(&raw[i..end], apps, now).map(|mut all| all.remove(0)) else { continue };
         // Words to type may well contain "and take a photo".
         let dictating = raw[..i].iter().any(|w| ["type", "write", "message", "text", "saying"].contains(&norm(w).as_str()));
         let ends_typing = matches!(&request, Request::Touch(t) if matches!(t[0], Touch::Send | Touch::Enter | Touch::Press { key: Key::Back | Key::Home }));
@@ -192,6 +258,7 @@ fn clauses<'a>(raw: &'a [&'a str], apps: &[String], now: &Clock) -> Vec<&'a [&'a
 }
 
 pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
+    let text = &plain(&spoken_words(text));
     let words = tidy(text);
     if words.is_empty() {
         return None;
@@ -201,28 +268,45 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     answer(&words)
         .or_else(|| touch::dictation(raw).map(Request::Touch))
         .or_else(|| close_app(&words, apps, SURE))
-        .or_else(|| phrase(&spoken, SURE))
+        .or_else(|| phrase(&words, SURE))
         .or_else(|| touch::scroll(&words).map(|t| Request::Touch(vec![t])))
         .or_else(|| photo(&words))
         .or_else(|| flashlight(&words))
         .or_else(|| launch::settings(&words).map(Request::Launch))
+        .or_else(|| go_to(&words, apps))
         .or_else(|| launch::launch(raw, apps).map(Request::Launch))
         .or_else(|| open_app(&words, apps, SURE))
         .or_else(|| touch::chat(raw).map(Request::Touch))
         .or_else(|| open_app(&words, apps, 0.7))
         .or_else(|| close_app(&words, apps, 0.7))
         .or_else(|| touch::tap(raw, &words).map(|t| Request::Touch(vec![t])))
-        .or_else(|| parse(&reminder(&words), now).ok().map(Request::Remember))
+        .or_else(|| parse(&reminder(&words), now).ok().filter(|_| !is_story(&words)).map(Request::Remember))
         .or_else(|| launch::call(raw).map(Request::Launch))
-        .or_else(|| phrase(&spoken, LIKELY))
+        .or_else(|| phrase(&words, LIKELY))
         // Whatever came before it, a coin is for flipping.
         .or_else(|| spoken.ends_with("coin").then_some(Request::FlipCoin))
 }
 
-fn phrase(spoken: &str, least: f32) -> Option<Request> {
-    let scored = PHRASES.iter().map(|(p, r)| (similarity(spoken, &p.replace(' ', "")), r));
+/// Tells about someone, rather than asking for something.
+fn is_story(words: &[String]) -> bool {
+    ["i", "im", "he", "hes", "she", "shes", "we", "were", "they", "theyre", "you", "your", "it", "its", "that", "thats", "this", "there", "his", "her", "their", "the", "give", "come", "what", "why", "where", "when"]
+        .contains(&words[0].as_str())
+}
+
+/// "go to WhatsApp", "show me YouTube", "switch to Chrome".
+fn go_to(words: &[String], apps: &[String]) -> Option<Request> {
+    let starts: [&[&str]; 6] = [&["go", "to"], &["take", "me", "to"], &["show", "me"], &["show"], &["switch", "to"], &["go", "back", "to"]];
+    let rest = starts.iter().find_map(|start| words.strip_prefix(&start.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>()[..]))?;
+    let rest = if rest.first().is_some_and(|w| w == "the" || w == "my") { &rest[1..] } else { rest };
+    let sure = |name: &[String]| closest_app(name, apps).filter(|(fit, _)| !name.is_empty() && *fit >= SURE).map(|(_, app)| Request::OpenApp(app));
+    with_or_without_app(rest, sure)
+}
+
+fn phrase(words: &[String], least: f32) -> Option<Request> {
+    let spoken = &words.concat();
+    let scored = PHRASES.iter().filter(|(p, _)| !contradict(words, p)).map(|(p, r)| (similarity(spoken, &p.replace(' ', "")), r));
     let (score, request) = scored.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    let (closer, _, touch) = touch::phrase(spoken);
+    let (closer, _, touch) = touch::phrase(words);
     if closer > score && closer >= SURE {
         return Some(Request::Touch(vec![touch]));
     }
@@ -274,7 +358,7 @@ fn flashlight(words: &[String]) -> Option<Request> {
 }
 
 fn open_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
-    named_app(words, &OPEN, apps).filter(|(fit, _)| *fit >= least).map(|(_, app)| Request::OpenApp(app))
+    with_or_without_app(words, |words| named_app(words, &OPEN, apps).filter(|(fit, _)| *fit >= least).map(|(_, app)| Request::OpenApp(app)))
 }
 
 fn close_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
@@ -282,10 +366,13 @@ fn close_app(words: &[String], apps: &[String], least: f32) -> Option<Request> {
     if CLOSE.contains(&verb.as_str()) && THIS.contains(&rest.join(" ").as_str()) {
         return Some(Request::CloseApp(None));
     }
-    // "app" may belong to the name, as in "whats app", or not.
-    let shorter = words.strip_suffix(&["app".to_owned()]).filter(|w| w.len() > 1);
-    let named = |words| named_app(words, &CLOSE, apps).filter(|(fit, _)| *fit >= least).map(|(_, app)| app);
-    named(words).or_else(|| shorter.and_then(named)).map(|app| Request::CloseApp(Some(app)))
+    with_or_without_app(words, |words| named_app(words, &CLOSE, apps).filter(|(fit, _)| *fit >= least).map(|(_, app)| Request::CloseApp(Some(app))))
+}
+
+/// "app" may belong to the name, as in "whats app", or not.
+fn with_or_without_app(words: &[String], find: impl Fn(&[String]) -> Option<Request>) -> Option<Request> {
+    let shorter = words.strip_suffix(&["app".to_owned()]).filter(|w| !w.is_empty());
+    find(words).or_else(|| find(shorter?))
 }
 
 /// The app closest to the one in "open WhatsApp", if that starts with one of
@@ -316,7 +403,8 @@ pub(crate) fn closest_app(name: &[String], apps: &[String]) -> Option<(f32, usiz
         if app.split_whitespace().any(|w| w == wanted) {
             best = best.max(0.85);
         }
-        best
+        // "Vatsap" is spelled quite differently, but sounds the same.
+        best.max(similarity(&sound(&wanted), &sound(&whole)) * ALIKE)
     };
     let scored = apps.iter().enumerate().map(|(i, app)| (score(app), i));
     scored.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
@@ -327,8 +415,8 @@ pub(crate) fn closest_app(name: &[String], apps: &[String]) -> Option<(f32, usiz
 pub fn guess(texts: &[String], apps: &[String]) -> Option<String> {
     let ideas = texts.iter().map(|text| tidy(text)).filter(|words| !words.is_empty() && words.len() <= 6).flat_map(|words| {
         let spoken = words.concat();
-        let fixed = PHRASES.iter().map(|(p, _)| (similarity(&spoken, &p.replace(' ', "")), (*p).to_owned()));
-        let (fit, named, touch) = touch::phrase(&spoken);
+        let fixed = PHRASES.iter().filter(|(p, _)| !contradict(&words, p)).map(|(p, _)| (similarity(&spoken, &p.replace(' ', "")), (*p).to_owned()));
+        let (fit, named, touch) = touch::phrase(&words);
         let touch = (!matches!(touch, Touch::Send | Touch::Enter)).then(|| (fit, named.to_owned()));
         let is_closing = CLOSE.iter().chain(&["clothes", "clause", "clues"]).any(|v| similarity(&words[0], v) >= 0.7);
         let verb = if is_closing { "close" } else { "open" };
@@ -372,7 +460,7 @@ pub fn is_clear(text: &str) -> bool {
                 | Request::Music(Music::Pause | Music::Next | Music::Previous)
         )
     };
-    let (fit, _, touch) = touch::phrase(&spoken);
+    let (fit, _, touch) = touch::phrase(&words);
     PHRASES.iter().any(|(p, r)| is(p) && harmless(r))
         || fit == 1.0 && (touch == Touch::Numbers || matches!(touch, Touch::Press { key } if !matches!(key, Key::Lock | Key::CloseAll)))
 }
@@ -389,22 +477,57 @@ pub(crate) fn tidy(text: &str) -> Vec<String> {
     numbers(&words)
 }
 
+/// Whether a sentence stops where more has to follow, as in "open Rahul's chat
+/// and", so that the user only paused.
+pub(crate) fn is_unfinished(text: &str) -> bool {
+    const MORE: [&str; 10] = ["and", "then", "the", "my", "with", "saying", "for", "to", "of", "a"];
+    const ALONE: [&str; 14] =
+        ["open", "launch", "close", "call", "tap", "click", "press", "type", "write", "message", "search", "send a message", "play the", "navigate"];
+    let words = tidy(&plain(&spoken_words(text)));
+    let (Some(first), Some(last)) = (words.first(), words.last()) else { return false };
+    // "Tap to" is a two, and what is typed may end in any way.
+    let is_whole = ["tap", "type", "write", "press", "click"].contains(&first.as_str());
+    ALONE.contains(&words.join(" ").as_str()) || words.len() > 1 && !is_whole && VERBS.contains(&first.as_str()) && MORE.contains(&last.as_str())
+}
+
+/// The number said alone, or as "the second one".
+pub(crate) fn lone_number(text: &str) -> Option<u32> {
+    const PLACES: [&str; 9] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+    let words = tidy(text);
+    let words: Vec<&str> = words.iter().map(String::as_str).filter(|w| !["the", "number"].contains(w)).collect();
+    let place = |w: &str| PLACES.iter().position(|p| *p == w).map(|i| i as u32 + 1);
+    match words[..] {
+        ["to" | "too"] => Some(2),
+        ["for"] => Some(4),
+        ["won"] => Some(1),
+        ["ate"] => Some(8),
+        [w] => w.parse().ok().or_else(|| place(w)),
+        [w, "one" | "1"] => place(w),
+        _ => None,
+    }
+}
+
 /// How many words at the start only call the pet or are polite.
 fn prefix(words: &[String]) -> usize {
     let is_pet = |w: &String| PETS.contains(&w.as_str());
     let mut skip = 0;
     if words.len() > 2 && ["hey", "ok", "hi", "hello"].contains(&words[0].as_str()) && is_pet(&words[1]) {
         skip = 2;
-    } else if words.len() > 1 && is_pet(&words[0]) {
-        skip = 1;
+    } else if let Some(at) = words.iter().take(3).position(is_pet) {
+        // Its "hey" is often misheard, as in "a fox, open YouTube".
+        let goes_on = words.get(at + 1).is_some_and(|w| at == 0 || VERBS.contains(&w.as_str()) || lead(&words[at + 1..]) > 0);
+        skip = if goes_on { at + 1 } else { 0 };
     }
-    for polite in [&["please"][..], &["can", "you"], &["could", "you"]] {
-        let rest = &words[skip..];
-        if rest.len() > polite.len() && rest.iter().zip(polite).all(|(a, b)| a == b) {
-            skip += polite.len();
+    loop {
+        match lead(&words[skip..]) {
+            0 => return skip,
+            // "ok" may also come before the pet's name.
+            more => skip += more,
+        }
+        if words.len() > skip + 1 && is_pet(&words[skip]) {
+            skip += 1;
         }
     }
-    skip
 }
 
 /// The words as they were heard, without those that only call the pet.
