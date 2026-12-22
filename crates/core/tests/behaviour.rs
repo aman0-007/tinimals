@@ -246,3 +246,26 @@ fn bad_characters_are_refused() {
     assert!(Character::load(&toml.replace("ms = [130, 120]", "ms = [130]"), png).is_err());
     assert!(Character::load(&toml.replace("frame_width = 36", "frame_width = 0"), png).is_err());
 }
+
+#[test]
+fn walks_ease_in_and_out_at_any_frame_rate() {
+    for fps in [30.0, 60.0, 90.0] {
+        let (c, world, dt) = (fox(), one(), 1.0 / fps);
+        let mut pet = Pet::new(960.0, 1080.0, W, H, 5);
+        let mut speeds = Vec::new();
+        for _ in 0..(600.0 * fps) as usize {
+            let before = pet.x;
+            pet.update(dt, &world, &c);
+            if pet.state() == State::Walk {
+                speeds.push((pet.x - before).abs() / dt);
+            } else if speeds.len() > fps as usize {
+                break;
+            } else {
+                speeds.clear();
+            }
+        }
+        let top = speeds.iter().copied().fold(0.0, f32::max);
+        assert!((top - 0.55 * W).abs() < 2.0, "{fps} fps: top speed {top}");
+        assert!(speeds[1] < top * 0.4 && speeds[speeds.len() - 1] < top * 0.4, "{fps} fps: abrupt");
+    }
+}

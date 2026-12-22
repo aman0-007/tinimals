@@ -3,7 +3,7 @@ package app.deskpet.pet
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
+import android.view.Choreographer
 import android.view.WindowInsets
 import android.view.WindowManager
 import app.deskpet.core.Area
@@ -17,8 +17,11 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
     private val bubble = Bubble(context) { brain.dismiss() }
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
+    private val choreographer = Choreographer.getInstance()
     private val stepper = Runnable { step() }
+    private val frameStepper = Choreographer.FrameCallback(::step)
     private val refresh = { layout() }
+    /** On the clock of [System.nanoTime], like the screen's frame times. */
     private var lastStep = 0L
     private var screen = Area(0, 0, 0, 0)
     private var scale = 0
@@ -28,7 +31,7 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         if (!isShown) {
             isShown = true
             brain.isVisible = true
-            lastStep = SystemClock.uptimeMillis()
+            lastStep = System.nanoTime()
             brain.addListener(refresh)
         }
         layout()
@@ -38,7 +41,7 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         if (!isShown) return
         isShown = false
         brain.removeListener(refresh)
-        handler.removeCallbacks(stepper)
+        cancelStep()
         menu.close()
         bubble.hide()
         window.hide()
@@ -59,15 +62,29 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         step()
     }
 
-    private fun step() {
-        handler.removeCallbacks(stepper)
+    private fun step(now: Long = System.nanoTime()) {
+        cancelStep()
         if (!isShown) return
-        val now = SystemClock.uptimeMillis()
-        val seconds = (now - lastStep) / 1000f
-        lastStep = now
+        // A frame's time can lie just before a touch that was handled first.
+        val seconds = (now - lastStep).coerceAtLeast(0) / 1e9f
+        lastStep = maxOf(lastStep, now)
         brain.step(seconds)
         draw()
-        handler.postDelayed(stepper, brain.picture.waitMillis)
+        scheduleStep(brain.picture.waitMillis)
+    }
+
+    /** Moves in time with the screen, and sleeps while the pet stays put. */
+    private fun scheduleStep(waitMillis: Long) {
+        if (waitMillis <= MOVING_MILLIS) {
+            choreographer.postFrameCallback(frameStepper)
+        } else {
+            handler.postDelayed(stepper, waitMillis)
+        }
+    }
+
+    private fun cancelStep() {
+        handler.removeCallbacks(stepper)
+        choreographer.removeFrameCallback(frameStepper)
     }
 
     private fun draw() {
@@ -116,5 +133,10 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
     override fun onRelease(vx: Float, vy: Float) {
         brain.release(vx, vy)
         step()
+    }
+
+    private companion object {
+        /** The core asks for steps at least this often while the pet moves. */
+        const val MOVING_MILLIS = 34L
     }
 }
