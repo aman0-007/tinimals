@@ -4,7 +4,8 @@
 
 use crate::since::Since;
 use crate::toss::Toss;
-use crate::voice::{understand, Request};
+use crate::touch::Touch;
+use crate::voice::{understand_all, Request};
 use crate::{Activity, Coin, Character, Clock, Diary, Event, Mood, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -64,7 +65,7 @@ pub struct News {
 }
 
 /// Something only the app can do, asked for by voice.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Deed {
     /// Index into the names given to `obey`.
@@ -72,6 +73,11 @@ pub enum Deed {
     Flashlight(bool),
     TakePhoto { selfie: bool },
     Hide,
+    Touch(Touch),
+    Session(bool),
+    Answer(bool),
+    /// Give up whatever is still being done.
+    Stop,
 }
 
 pub struct Companion {
@@ -84,6 +90,8 @@ pub struct Companion {
     ringing: Option<Ring>,
     /// What was heard so far, while the user talks to the pet.
     hearing: Option<String>,
+    /// Listens to one request after the other, wearing a headset.
+    in_session: bool,
     toss: Option<Toss>,
     /// Seconds since the flashlight went on.
     lamp: Option<Since>,
@@ -107,6 +115,7 @@ impl Companion {
             said: None,
             ringing: None,
             hearing: None,
+            in_session: false,
             toss: None,
             lamp: None,
             battery: None,
@@ -292,37 +301,56 @@ impl Companion {
     /// Shows that the pet is listening, and the words understood so far.
     /// None when the microphone is off again.
     pub fn listen(&mut self, words: Option<String>) {
-        if words.is_some() && self.hearing.is_none() {
+        if words.is_some() && self.hearing.is_none() && !self.in_session {
+            self.said = None;
             self.pet.pose(State::Watch, LISTENING);
         }
         self.hearing = words;
     }
 
+    pub fn set_session(&mut self, on: bool) {
+        self.in_session = on;
+        self.hearing = None;
+        self.pet.pose(if on { State::Watch } else { State::Happy }, if on { LISTENING } else { 1.0 });
+    }
+
+    pub fn in_session(&self) -> bool {
+        self.in_session
+    }
+
     /// Does what was said, and returns what is left for the app to do.
-    pub fn obey(&mut self, text: &str, apps: &[String], now: &Clock) -> Option<Deed> {
+    pub fn obey(&mut self, text: &str, apps: &[String], now: &Clock) -> Vec<Deed> {
         self.hearing = None;
         self.pet.pose(State::Happy, 1.0);
         if text.trim().is_empty() {
             self.say("I didn't hear anything");
-            return None;
+            return Vec::new();
         }
-        let Some(request) = understand(text, apps, now) else {
+        let Some(requests) = understand_all(text, apps, now) else {
             self.pet.pose(State::Watch, 2.5);
-            self.say(format!("I heard \"{}\". Try \"open camera\"", text.trim()));
-            return None;
+            let hint = if self.in_session { "" } else { ". Try \"open camera\"" };
+            self.say(format!("I heard \"{}\"{hint}", text.trim()));
+            return Vec::new();
         };
+        requests.into_iter().flat_map(|request| self.carry_out(request, apps, now)).collect()
+    }
+
+    fn carry_out(&mut self, request: Request, apps: &[String], now: &Clock) -> Vec<Deed> {
         match request {
             Request::Flashlight(on) => {
                 let on = on.unwrap_or(self.lamp.is_none());
                 self.say(if on { "Let there be light!" } else { "Lights out!" });
-                return Some(Deed::Flashlight(on));
+                return vec![Deed::Flashlight(on)];
             }
             Request::OpenApp(index) => {
                 self.say(format!("Opening {}!", apps[index]));
-                return Some(Deed::OpenApp(index));
+                return vec![Deed::OpenApp(index)];
             }
-            Request::Photo { selfie } => return Some(Deed::TakePhoto { selfie }),
-            Request::Hide => return Some(Deed::Hide),
+            Request::Photo { selfie } => return vec![Deed::TakePhoto { selfie }],
+            Request::Hide => return vec![Deed::Hide],
+            Request::Touch(touches) => return touches.into_iter().map(Deed::Touch).collect(),
+            Request::Session(on) => return vec![Deed::Session(on)],
+            Request::Answer(yes) => return vec![Deed::Answer(yes)],
             Request::Remember(entry) => {
                 let words = entry.describe(now);
                 match self.planner.add(entry, now) {
@@ -335,14 +363,17 @@ impl Companion {
             Request::Stopwatch => self.toggle_stopwatch(now),
             Request::Sleep => self.pet.sleep(&self.world),
             Request::Wake => self.say("I'm awake!"),
-            Request::Stop => self.dismiss(),
+            Request::Stop => {
+                self.dismiss();
+                return vec![Deed::Stop];
+            }
             Request::TellTime => self.say(format!("It's {}", crate::format_time(now.local()))),
             Request::TellBattery => match self.battery {
                 Some((percent, _)) => self.say(format!("Battery is at {percent}%")),
                 None => self.say("I can't tell"),
             },
         }
-        None
+        Vec::new()
     }
 
     pub fn set_battery(&mut self, percent: u8, charging: bool) {
@@ -369,11 +400,14 @@ impl Companion {
         if let Some(ring) = &self.ringing {
             return Some(Speech::Say(ring.text.clone()));
         }
-        if let Some(words) = &self.hearing {
-            return Some(Speech::Say(if words.is_empty() { "Listening...".into() } else { format!("{words}...") }));
+        if let Some(words) = self.hearing.as_ref().filter(|w| !w.is_empty()) {
+            return Some(Speech::Say(format!("{words}...")));
         }
         if let Some((text, _)) = &self.said {
             return Some(Speech::Say(text.clone()));
+        }
+        if self.hearing.is_some() || self.in_session {
+            return Some(Speech::Say("Listening...".into()));
         }
         self.planner.ticker(now).map(Speech::Ticker)
     }
@@ -393,6 +427,9 @@ impl Companion {
         if visible {
             let before = self.pet.state();
             self.pet.update(dt, &self.world, &self.character);
+            if self.in_session && matches!(self.pet.state(), State::Idle | State::Walk | State::Run | State::Sit) {
+                self.pet.pose(State::Watch, LISTENING);
+            }
             let state = self.pet.state();
             if state == State::Sleep && before != state {
                 self.diary.naps += 1;

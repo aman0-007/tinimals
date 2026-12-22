@@ -6,7 +6,7 @@ import java.util.TimeZone
 
 /** Where to draw which sprite, and when to look again. Reused for every step. */
 class Picture {
-    internal val raw = FloatArray(8)
+    internal val raw = FloatArray(9)
     val left get() = raw[0]
     val top get() = raw[1]
     val sprite get() = raw[2].toInt()
@@ -21,6 +21,7 @@ class Picture {
 
     /** How far the coin is above the pet, in sprite pixels. */
     val coinHeight get() = raw[7]
+    val hasHeadset get() = raw[8] != 0f
 }
 
 /** What the bubble shows. A ticker is a running clock that touches pass through. */
@@ -56,6 +57,33 @@ sealed interface Deed {
     data class Flashlight(val on: Boolean) : Deed
     data class TakePhoto(val selfie: Boolean) : Deed
     data object Hide : Deed
+    /** Start or stop listening to one sentence after the other. */
+    data class Session(val on: Boolean) : Deed
+    data class Answer(val yes: Boolean) : Deed
+    data object Stop : Deed
+    data class Use(val touch: Touch) : Deed
+}
+
+/** One thing to do in the app that is open, see touch.rs in the Rust core. */
+sealed interface Touch {
+    enum class Toward { UP, DOWN, LEFT, RIGHT }
+    enum class Far { LITTLE, PAGE, END }
+
+    data class Scroll(val toward: Toward, val far: Far) : Touch
+    data object Back : Touch
+    data object Home : Touch
+    data object Recents : Touch
+    data object Notifications : Touch
+    /** A label, or a number shown by [Numbers]. */
+    data class Tap(val name: String) : Touch
+    data object Numbers : Touch
+    data class Type(val text: String) : Touch
+    /** The words typed last, or [all]. */
+    data class Erase(val all: Boolean) : Touch
+    data object Enter : Touch
+    data object Send : Touch
+    data class OpenChat(val person: String) : Touch
+    data object ReadLast : Touch
 }
 
 /** Either the words describing a reminder, or why it was not understood. */
@@ -105,8 +133,12 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun listen(words: String?) = run("listen", "words" to (words ?: JSONObject.NULL))
 
     /** Does what [text] asks, and returns what is left for the app to do. */
-    fun obey(text: String, apps: List<String>): Deed? =
-        ask("obey", "text" to text, "apps" to JSONArray(apps)).opt("deed")?.let(::readDeed)
+    fun obey(text: String, apps: List<String>): List<Deed> =
+        ask("obey", "text" to text, "apps" to JSONArray(apps)).optJSONArray("deeds")
+            ?.let { deeds -> List(deeds.length()) { readDeed(deeds.get(it)) } }.orEmpty()
+
+    /** Shows that the pet listens to one sentence after the other. */
+    fun setSession(on: Boolean) = run("session", "on" to on)
 
     fun togglePomodoro() = run("toggle_pomodoro")
     fun toggleStopwatch() = run("toggle_stopwatch")
@@ -142,6 +174,10 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
         /** The pet's voice saying [text], at 1 the usual pitch: mono samples, 22050 per second. */
         @JvmStatic
         external fun babble(text: String, height: Float): ShortArray
+
+        /** Which of the [names], one per line, was meant by [wanted]. Works on any thread. */
+        @JvmStatic
+        external fun choose(wanted: String, names: String): IntArray
 
         @JvmStatic
         private external fun create(
@@ -188,12 +224,35 @@ private fun readNews(json: JSONObject) = News(
 )
 
 /** Rust writes "hide" for a plain deed and {"open_app": 3} for one with a value. */
-private fun readDeed(json: Any): Deed? = when {
+private fun readDeed(json: Any): Deed = when {
     json == "hide" -> Deed.Hide
+    json == "stop" -> Deed.Stop
+    json is JSONObject && json.has("touch") -> Deed.Use(readTouch(json.getJSONObject("touch")))
+    json is JSONObject && json.has("session") -> Deed.Session(json.getBoolean("session"))
+    json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
     json is JSONObject && json.has("flashlight") -> Deed.Flashlight(json.getBoolean("flashlight"))
     json is JSONObject && json.has("take_photo") -> Deed.TakePhoto(json.getJSONObject("take_photo").getBoolean("selfie"))
-    else -> null
+    else -> error("unknown deed: $json")
+}
+
+private fun readTouch(json: JSONObject): Touch = when (val name = json.getString("do")) {
+    "scroll" -> Touch.Scroll(
+        Touch.Toward.valueOf(json.getString("toward").uppercase()), Touch.Far.valueOf(json.getString("far").uppercase()),
+    )
+    "back" -> Touch.Back
+    "home" -> Touch.Home
+    "recents" -> Touch.Recents
+    "notifications" -> Touch.Notifications
+    "tap" -> Touch.Tap(json.getString("name"))
+    "numbers" -> Touch.Numbers
+    "type" -> Touch.Type(json.getString("text"))
+    "erase" -> Touch.Erase(json.getBoolean("all"))
+    "enter" -> Touch.Enter
+    "send" -> Touch.Send
+    "open_chat" -> Touch.OpenChat(json.getString("person"))
+    "read_last" -> Touch.ReadLast
+    else -> error("unknown touch: $name")
 }
 
 private fun readStatus(json: JSONObject) = Status(

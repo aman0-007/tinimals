@@ -2,6 +2,8 @@ package app.deskpet.core
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import app.deskpet.R
 import app.deskpet.alarm.AlarmScheduler
@@ -12,11 +14,19 @@ import app.deskpet.device.Flashlight
 import app.deskpet.camera.Darkroom
 import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
+import app.deskpet.hands.Errands
+import app.deskpet.hands.Hands
+import app.deskpet.hands.HandsService
+import app.deskpet.hands.Mark
+import app.deskpet.hands.Step
 import app.deskpet.ui.PetPortrait
 import app.deskpet.voice.Listener
 import app.deskpet.voice.PetVoice
+import app.deskpet.voice.Session
+import app.deskpet.voice.VoiceStyle
 import app.deskpet.voice.WakeWords
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * The one pet of this app. It keeps reminders going whether or not the pet is
@@ -47,6 +57,39 @@ class Brain(private val context: Context) {
     private val apps = Apps(context)
     private val darkroom = Darkroom(context)
     private val voice = PetVoice(context)
+    private val main = Handler(Looper.getMainLooper())
+    private val session = Session(listener, object : Session.Events {
+        override fun onWords(soFar: String) = listen(soFar)
+        override fun onSentence(text: String) = obey(text)
+        override fun onEnd(reason: Int) {
+            endSession()
+            say(context.getString(reason))
+        }
+    })
+    private var hands: Hands? = null
+    private val errands: Errands = Errands(::hands, Executors.newSingleThreadExecutor(), main::post, object : Errands.Report {
+        override fun onQuestion(text: String?) {
+            question = text
+            main.removeCallbacks(forget)
+            if (text != null) main.postDelayed(forget, ANSWER_MILLIS)
+            changed()
+        }
+
+        override fun onFailure(text: String) = say(text)
+        override fun onNotAllowed() = say(context.getString(R.string.hands_off))
+        override fun onSent() = say(context.getString(R.string.sent))
+    })
+    private val forget: Runnable = Runnable { stopErrands() }
+    private val unmark: Runnable = Runnable { showMarks(emptyList()) }
+
+    /** Something the user has to agree to first. */
+    var question: String? = null
+        private set
+
+    /** Numbers over the screen, to tap by voice. */
+    var marks = emptyList<Mark>()
+        private set
+
     private val wakeWords = WakeWords(context.assets.read("wake/pieces.txt").decodeToString())
     private val flashlight = Flashlight(context) {
         engine.setFlashlight(it)
@@ -122,9 +165,13 @@ class Brain(private val context: Context) {
         if (!flashlight.set(!flashlight.isOn)) say(context.getString(R.string.no_flashlight))
     }
 
+    private var isHearing = false
+
+    /** Listening to one sentence after the other. */
+    val inSession get() = session.isOn
+
     /** True while the microphone belongs to a conversation. */
-    var isListening = false
-        private set
+    private val isListening get() = isHearing || inSession
 
     /** The names to wake up to in the model's spelling, or null to not listen. */
     val wakeWord get() = if (settings.wakeByName && !isListening) wakeWords.encode(settings.names) else null
@@ -155,23 +202,98 @@ class Brain(private val context: Context) {
 
     fun listen(words: String?) {
         if (words != null && !isListening) voice.stop()
-        isListening = words != null
+        isHearing = words != null
         engine.listen(words)
         changed()
     }
 
     fun obey(text: String) {
-        isListening = false
+        isHearing = false
         val apps = apps.list()
-        when (val deed = act { engine.obey(text, apps.map { it.name }) }) {
-            is Deed.OpenApp -> open(apps[deed.index])
-            is Deed.Flashlight -> if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight))
-            is Deed.TakePhoto -> SnapActivity.open(context, deed.selfie)
-            Deed.Hide -> settings.enabled = false
-            null -> {}
+        val deeds = act { engine.obey(text, apps.map { it.name }) }
+        when (val only = deeds.singleOrNull()) {
+            is Deed.Answer -> answer(only.yes)
+            Deed.Stop -> stopErrands()
+            // "Send it" also answers the question whether to send it.
+            Deed.Use(Touch.Send) -> if (!errands.answer(true)) errands.start(listOf(Step.Use(Touch.Send)))
+            else -> if (deeds.isNotEmpty()) errands.start(deeds.map { stepOf(it, apps) })
         }
         // "Stop" silences the sound too.
         if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
+    }
+
+    private fun stepOf(deed: Deed, apps: List<Apps.App>): Step = when (deed) {
+        is Deed.OpenApp -> apps[deed.index].let { Step.Do(opens = it.open.component?.packageName) { open(it) } }
+        is Deed.Flashlight -> Step.Do { if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight)) }
+        is Deed.TakePhoto -> Step.Do { SnapActivity.open(context, deed.selfie) }
+        Deed.Hide -> Step.Do { settings.enabled = false }
+        is Deed.Session -> Step.Do { if (deed.on) startSession() else stopSession() }
+        is Deed.Answer -> Step.Do { answer(deed.yes) }
+        Deed.Stop -> Step.Do(act = ::stopErrands)
+        is Deed.Use -> Step.Use(deed.touch)
+    }
+
+    /** Needs the microphone, and the pet on the screen to show that it is on. */
+    fun startSession() {
+        if (inSession || !isVisible) return
+        isHearing = false
+        voice.stop()
+        engine.setSession(true)
+        // Everyone else lets go of the microphone first.
+        session.start()
+        changed()
+    }
+
+    fun stopSession() {
+        if (!inSession) return
+        session.stop()
+        endSession()
+        say(context.getString(R.string.session_over))
+    }
+
+    private fun endSession() {
+        engine.setSession(false)
+        stopErrands()
+        showMarks(emptyList())
+    }
+
+    /** Answers the [question]. */
+    fun answer(yes: Boolean) {
+        if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
+    }
+
+    private fun stopErrands() {
+        errands.stop()
+    }
+
+    /** The pet's hands, or null without Android's permission. Called on the worker's thread. */
+    private fun hands(pause: (Long) -> Unit): Hands? {
+        val phone = HandsService.connected
+        if (phone == null) hands = null
+        else if (hands?.phone !== phone) {
+            hands = Hands(context, phone, pause, { main.post { showMarks(it) } }, { main.post { readOut(it) } })
+        }
+        return hands
+    }
+
+    private fun showMarks(marks: List<Mark>) {
+        this.marks = marks
+        main.removeCallbacks(unmark)
+        if (marks.isNotEmpty()) main.postDelayed(unmark, MARKS_MILLIS)
+        changed()
+    }
+
+    /** In real words even if the pet usually chirps, unless it is silent. */
+    private fun readOut(text: String) {
+        say(text)
+        if (settings.voice == VoiceStyle.SILENT) return
+        session.hush(true)
+        val listenAgain = Runnable { session.hush(false) }
+        main.postDelayed(listenAgain, LONGEST_SPEECH_MILLIS)
+        voice.speak(text, VoiceStyle.WORDS, animal.pitch) {
+            main.removeCallbacks(listenAgain)
+            listenAgain.run()
+        }
     }
 
     private fun open(app: Apps.App) = try {
@@ -226,5 +348,11 @@ class Brain(private val context: Context) {
         Log.e("Deskpet", "Starting fresh, the old memory is kept aside", e)
         file.setAside()
         Engine(character.manifest, character.sheet, "")
+    }
+
+    private companion object {
+        const val ANSWER_MILLIS = 60_000L
+        const val MARKS_MILLIS = 30_000L
+        const val LONGEST_SPEECH_MILLIS = 45_000L
     }
 }

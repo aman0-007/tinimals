@@ -24,6 +24,8 @@ class PetOverlay(
     private val bubble = Bubble(context) { brain.dismiss() }
     private val coin = CoinView(context, brain.character.coin)
     private val print = PrintView(context, ::open)
+    private val ask = AskView(context, brain::answer)
+    private val marks = MarksView(context, bubble.seeThrough)
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
@@ -55,6 +57,8 @@ class PetOverlay(
         menu.close()
         bubble.hide()
         coin.hide()
+        ask.hide()
+        marks.hide()
         brain.onPrint = {}
         print.hide()
         window.hide()
@@ -107,9 +111,10 @@ class PetOverlay(
     private fun draw() {
         val pet = petArea()
         window.show(pet.left, pet.top, pet.width, pet.height)
-        view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.lamp)
+        view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.lamp, brain.picture.hasHeadset)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
-        bubble.show(brain.speech, petAndCoin, screen)
+        if (ask.show(brain.question, pet, screen)) bubble.hide() else bubble.show(brain.speech, petAndCoin, screen)
+        marks.show(brain.marks, screen.left + screen.right, screen.top + screen.bottom)
     }
 
     private fun open(photo: Photo) {
@@ -143,7 +148,7 @@ class PetOverlay(
 
     override fun onTap() {
         menu.close()
-        brain.poke()
+        if (brain.inSession) brain.stopSession() else brain.poke()
     }
 
     override fun onDoubleTap() = ListenActivity.open(context)

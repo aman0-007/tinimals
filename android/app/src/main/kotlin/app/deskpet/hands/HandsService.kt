@@ -1,0 +1,138 @@
+package app.deskpet.hands
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import app.deskpet.core.Area
+
+/**
+ * Android's permission to see and touch other apps. It asks for no events, so
+ * it does nothing at all until the user wants something done.
+ */
+class HandsService : AccessibilityService(), Phone {
+    override fun onServiceConnected() {
+        connected = this
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        connected = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        connected = null
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {}
+    override fun onInterrupt() {}
+
+    override fun screen(): Screen? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) clearCache()
+        return rootInActiveWindow?.let(::screenOf)
+    }
+
+    override fun press(key: Phone.Key) {
+        performGlobalAction(
+            when (key) {
+                Phone.Key.BACK -> GLOBAL_ACTION_BACK
+                Phone.Key.HOME -> GLOBAL_ACTION_HOME
+                Phone.Key.RECENTS -> GLOBAL_ACTION_RECENTS
+                Phone.Key.NOTIFICATIONS -> GLOBAL_ACTION_NOTIFICATIONS
+            },
+        )
+    }
+
+    override fun tap(x: Int, y: Int) = draw(TAP_MILLIS) { moveTo(x.toFloat(), y.toFloat()) }
+
+    override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int) = draw(SWIPE_MILLIS) {
+        moveTo(fromX.toFloat(), fromY.toFloat())
+        lineTo(toX.toFloat(), toY.toFloat())
+    }
+
+    private val bounds get() = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+    override val width get() = bounds.width()
+    override val height get() = bounds.height()
+
+    private fun draw(millis: Long, path: Path.() -> Unit) {
+        val stroke = GestureDescription.StrokeDescription(Path().apply(path), 0, millis)
+        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
+    companion object {
+        private const val TAP_MILLIS = 60L
+        private const val SWIPE_MILLIS = 300L
+
+        /** Set while the user allows it. */
+        @Volatile
+        var connected: HandsService? = null
+            private set
+
+        /** Android may need a moment to connect after the user has switched it on. */
+        fun isAllowed(context: Context): Boolean {
+            val allowed = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            val own = ComponentName(context, HandsService::class.java)
+            return allowed.orEmpty().split(':').any { ComponentName.unflattenFromString(it) == own }
+        }
+    }
+}
+
+private const val MOST_ELEMENTS = 1500
+
+/** Copies what is visible below [root]. */
+internal fun screenOf(root: AccessibilityNodeInfo): Screen {
+    val elements = mutableListOf<Element>()
+    fun add(node: AccessibilityNodeInfo, parent: Element?) {
+        if (!node.isVisibleToUser || elements.size >= MOST_ELEMENTS) return
+        val element = Node(node, parent)
+        elements += element
+        for (i in 0 until node.childCount) node.getChild(i)?.let { add(it, element) }
+    }
+    add(root, null)
+    return Screen(root.packageName?.toString().orEmpty(), elements)
+}
+
+private class Node(private val node: AccessibilityNodeInfo, override val parent: Element?) : Element {
+    override val label = (node.text?.takeIf { it.isNotBlank() } ?: node.contentDescription ?: node.hintText ?: "").toString()
+    override val id = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
+    override val area = areaOf(node)
+    override val isClickable = node.isClickable
+    override val isEditable = node.isEditable
+    override val isPassword = node.isPassword
+    override val isFocused = node.isFocused
+    override val isScrollable = node.isScrollable
+    override val typed = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+
+    override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
+    override fun write(text: String): Boolean {
+        if (isPassword) return false
+        val words = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        if (!isFocused) node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words)
+    }
+
+    override fun enter() = node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)
+
+    override fun scroll(forward: Boolean) = node.performAction(
+        if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+    )
+
+    override fun isStillThere() = node.refresh() && areaOf(node) == area && node.isVisibleToUser
+}
+
+private fun areaOf(node: AccessibilityNodeInfo): Area {
+    val bounds = Rect().also(node::getBoundsInScreen)
+    return Area(bounds.left, bounds.top, bounds.width(), bounds.height())
+}

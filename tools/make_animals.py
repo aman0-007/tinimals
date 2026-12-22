@@ -14,6 +14,7 @@ N = (30, 20, 28, 255)
 P, Z, WHITE = (244, 150, 150, 255), (150, 190, 255, 255), (255, 255, 255, 255)
 SILVER, PALE_GOLD = (206, 212, 224, 255), (255, 240, 150, 255)
 STRAP = (70, 84, 120, 255)
+CUSHION = (255, 92, 120, 255)
 GREEN, PALE = (92, 184, 92, 255), (168, 226, 150, 255)
 CLEAR = (0, 0, 0, 0)
 
@@ -420,6 +421,19 @@ def lamp(frame, level):
     return c
 
 
+def headset(frame):
+    """Headphones with a microphone, worn while the pet listens."""
+    c, (x, y) = Canvas(), frame.head
+    c.d.line([(x, y + 3), (x, y + 1), (x + 2, y - 1), (x + 11, y - 1), (x + 13, y + 1), (x + 13, y + 3)], fill=N)
+    c.d.line([(x + 2, y - 1), (x + 11, y - 1)], fill=SILVER)
+    for ex in (x - 2, x + 13):
+        c.box((ex, y + 3, ex + 2, y + 7), N)
+        c.box((ex + 1, y + 4, ex + 1, y + 6), CUSHION)
+    c.d.line([(x, y + 8), (x + 1, y + 10), (x + 4, y + 10)], fill=N)
+    c.box((x + 4, y + 10, x + 5, y + 11), N)
+    return c
+
+
 def lay_out(cells):
     rows = math.ceil(len(cells) / COLS)
     sheet = Image.new("RGBA", (W * COLS, H * rows), CLEAR)
@@ -568,6 +582,7 @@ for folder, A in ANIMALS.items():
     for level in (1, 2, 3):
         glow.paste(lay_out([lamp(f, level) for f in cells]), (0, (level - 1) * sheet.height))
     glow.save(out / "lamp.png", optimize=True)
+    lay_out([headset(f) for f in cells]).save(out / "headset.png", optimize=True)
     heads, tails, metal = COINS[folder]
     coin(heads, tails, metal).save(out / "coin.png", optimize=True)
     if folder != "fox":  # The poses are the same, so the timing is too.

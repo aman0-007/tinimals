@@ -26,6 +26,50 @@
     <string name="names_bad">Please use English letters, at least five in each name, such as: hey fox</string>
     <string name="save">Save</string>
 
+    <!-- Listening session -->
+    <string name="start_listening">Start listening</string>
+    <string name="session_over">OK, I stopped listening</string>
+    <string name="session_quiet">It\'s quiet, so I stopped listening</string>
+
+    <!-- Using other apps -->
+    <string name="hands">Use my phone by voice</string>
+    <string name="hands_service">Tinimals: use apps by voice</string>
+    <string name="hands_summary">Lets your pet scroll, tap and type when you ask it to</string>
+    <string name="hands_description">When you ask it to, your pet reads what is on the screen and scrolls, taps or types in the app that is open. It looks only when you ask for something, keeps nothing and sends nothing anywhere. It stays out of payment apps, banks and passwords.</string>
+    <string name="hands_help">Your pet can scroll, tap, type and use WhatsApp for you. For that it has to see and touch the app that is open, and it does so only when you ask. It always asks before it sends a message, and stays out of payment apps, banks and passwords. Some bank apps refuse to open while this is on.</string>
+    <string name="hands_allow">See and touch other apps</string>
+    <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
+    <string name="hands_contacts">Find people in my contacts</string>
+    <string name="hands_examples">Say \"start listening\", then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · send · scroll up a little · show numbers · tap 5 · go back · stop listening</string>
+    <string name="app_info">App info</string>
+    <string name="on">On</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="hands_off">Open my app and switch on \"See and touch other apps\" first</string>
+    <string name="send_to">Send to %1$s?</string>
+    <string name="sent">Sent!</string>
+    <string name="not_sent">OK, I didn\'t send it</string>
+    <string name="maybe_not_sent">I pressed send, but please check it</string>
+    <string name="cannot_see">I can\'t see anything here</string>
+    <string name="private_app">I keep my paws off this app. Please do it yourself</string>
+    <string name="private_screen">That looks secret, so I\'m not touching it</string>
+    <string name="spends_money">I don\'t press anything that pays. Please do it yourself</string>
+    <string name="cannot_type">I can\'t type here</string>
+    <string name="cannot_enter">Enter does nothing here</string>
+    <string name="no_field">There is nowhere to type</string>
+    <string name="no_send_button">I don\'t see a send button</string>
+    <string name="nothing_to_send">There is nothing to send yet</string>
+    <string name="changed">The screen has changed, so I stopped. Please say it again</string>
+    <string name="cannot_find">I can\'t find \"%1$s\". Try \"show numbers\"</string>
+    <string name="which_one">Which one? Say \"tap\" and the number</string>
+    <string name="which_person">Which one: %1$s?</string>
+    <string name="not_in_chat">Open a WhatsApp chat first</string>
+    <string name="no_message">I see no message here</string>
+    <string name="you_wrote">You wrote: %1$s</string>
+    <string name="chat_not_open">I couldn\'t open the chat with %1$s</string>
+    <string name="no_chat">I found no chat with %1$s</string>
+    <string name="no_whatsapp">I can\'t find WhatsApp on this phone</string>
+
     <!-- Photos -->
     <string name="take_photo">Take a photo</string>
     <string name="take_selfie">Take a selfie</string>

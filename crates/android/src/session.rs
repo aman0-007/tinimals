@@ -9,9 +9,9 @@ use std::time::Duration;
 
 /// Where and what to draw, as floats so it fits one reusable Java array:
 /// left, top, sprite cell, flipped (0 or 1), milliseconds until the next step,
-/// headlamp brightness (0 to 3), coin cell (-1 for none), and the coin's height
-/// above the pet in sprite pixels.
-pub type Picture = [f32; 8];
+/// headlamp brightness (0 to 3), coin cell (-1 for none), the coin's height
+/// above the pet in sprite pixels, and whether it wears the headset (0 or 1).
+pub type Picture = [f32; 9];
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -38,6 +38,8 @@ pub enum Command {
     Flashlight { on: bool },
     /// Words heard so far; null when the microphone is off.
     Listen { words: Option<String> },
+    /// Listening to one sentence after the other.
+    Session { on: bool },
     /// A finished sentence, and the names of the apps it may ask for.
     Obey { text: String, apps: Vec<String> },
     TogglePomodoro,
@@ -56,8 +58,8 @@ struct Reply {
     text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<Status>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    deed: Option<Deed>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    deeds: Vec<Deed>,
 }
 
 /// Everything the app's screens and menus show.
@@ -117,13 +119,14 @@ impl Session {
         self.companion.pet.drag_to(x, y);
     }
 
-    /// Advances the pet and says where to draw it. `millis` is UTC time and
-    /// `offset` the seconds to local time. Returns JSON if there is news.
+    /// Becomes another animal.
     pub fn change(&mut self, manifest: &str, sheet: &[u8]) -> Result<(), String> {
         self.companion.set_character(Character::load(manifest, sheet)?);
         Ok(())
     }
 
+    /// Advances the pet and says where to draw it. `millis` is UTC time and
+    /// `offset` the seconds to local time. Returns JSON if there is news.
     pub fn step(&mut self, dt: f32, millis: i64, offset: i64, visible: bool, out: &mut Picture) -> Option<String> {
         let now = Clock { unix: millis.div_euclid(1000), offset };
         let news = self.companion.advance(dt, &now, visible);
@@ -144,6 +147,7 @@ impl Session {
             f32::from(self.companion.lamp()),
             coin.map_or(-1.0, |c| f32::from(c.sprite)),
             coin.map_or(0.0, |c| c.height),
+            f32::from(u8::from(self.companion.in_session())),
         ];
         if speech == self.speech && news == News::default() {
             return None;
@@ -196,7 +200,8 @@ impl Session {
             Command::FlipCoin => c.flip_coin(),
             Command::Flashlight { on } => c.set_flashlight(on),
             Command::Listen { words } => c.listen(words),
-            Command::Obey { text, apps } => reply.deed = c.obey(&text, &apps, now),
+            Command::Session { on } => c.set_session(on),
+            Command::Obey { text, apps } => reply.deeds = c.obey(&text, &apps, now),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
             Command::ToggleStopwatch => c.toggle_stopwatch(now),
             Command::Dismiss => c.dismiss(),

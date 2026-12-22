@@ -1,0 +1,209 @@
+package app.deskpet.hands
+
+import android.content.Context
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
+import app.deskpet.core.Engine
+import app.deskpet.core.Deed
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.Executor
+
+/** Spoken sentences, carried out on a pretend phone. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ErrandsTest : Errands.Report {
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val phone = FakePhone("Rahul Sharma", "Rahul Verma", "Mom", "Family Group").apply { page = FakePhone.Page.LIST }
+    private val fox = File(System.getProperty("deskpet.characters"), "fox")
+    private val engine = Engine(File(fox, "character.toml").readText(), File(fox, "sheet.png").readBytes(), "")
+    private var question: String? = null
+    private var failure: String? = null
+    private var isAllowed = true
+    private var sentCount = 0
+    private var heard = mutableListOf<String>()
+    private var marks = emptyList<Mark>()
+    private var hands: Hands? = null
+    private val now = Executor(Runnable::run)
+    private var onSleep: () -> Unit = {}
+    private val errands = Errands(
+        { pause -> hands.takeIf { isAllowed } ?: if (isAllowed) Hands(context, phone, pause, { marks = it }, { heard += it }).also { hands = it } else null },
+        now, now, this, { onSleep() },
+    )
+
+    override fun onQuestion(text: String?) { question = text }
+    override fun onFailure(text: String) { failure = text }
+    override fun onNotAllowed() { failure = "not allowed" }
+    override fun onSent() { sentCount++ }
+
+    private fun say(text: String) {
+        failure = null
+        errands.start(engine.obey(text, emptyList()).map { Step.Use((it as Deed.Use).touch) })
+    }
+
+    @Test
+    fun `sends a message only after a yes`() {
+        say("message Mom I'm on my way")
+        assertEquals("Send to Mom?\n“I'm on my way”", question)
+        assertEquals(emptyList<String>(), phone.sent)
+        assertTrue(errands.answer(true))
+        assertEquals(listOf("Mom: I'm on my way"), phone.sent)
+        assertEquals(1, sentCount)
+        assertNull(question)
+        assertFalse("only once", errands.answer(true))
+        assertEquals(1, phone.sent.size)
+    }
+
+    @Test
+    fun `does not send after a no, or after anything else`() {
+        say("message Mom hello")
+        errands.answer(false)
+        say("press enter")
+        assertNotNull("enter would send too", question)
+        say("scroll up a little")
+        assertNull(question)
+        assertFalse(errands.answer(true))
+        say("tap send")
+        assertNotNull("and so would a tap", question)
+        errands.stop()
+        assertFalse(errands.answer(true))
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `does not send if something changed after the question`() {
+        say("message Mom hello")
+        phone.draft = "hello there"
+        errands.answer(true)
+        assertNotNull(failure)
+        say("send")
+        phone.person = "Rahul Verma"
+        errands.answer(true)
+        assertNotNull(failure)
+        assertEquals(emptyList<String>(), phone.sent)
+        assertEquals(0, sentCount)
+    }
+
+    @Test
+    fun `goes on after the yes`() {
+        say("open Mom's chat then type hello then send then go back")
+        assertEquals(FakePhone.Page.CHAT, phone.page)
+        errands.answer(true)
+        assertEquals(listOf("Mom: hello"), phone.sent)
+        assertEquals(FakePhone.Page.LIST, phone.page)
+    }
+
+    @Test
+    fun `asks which of two people`() {
+        say("message Rahul saying hello")
+        assertEquals("Which one: Rahul Sharma, Rahul Verma?", failure)
+        assertEquals("", phone.draft)
+        say("open Rahul Verma's chat and read the last message")
+        assertEquals("Rahul Verma", phone.person)
+        assertEquals(listOf("Are you coming?"), heard)
+        say("open family group chat")
+        assertEquals("comes out of the other chat first", "Family Group", phone.person)
+        say("open Amit's chat")
+        assertEquals("I found no chat with Amit", failure)
+    }
+
+    @Test
+    fun `types, and takes it back`() {
+        say("open Mom's chat")
+        say("type I'm coming")
+        say("type in ten minutes")
+        assertEquals("I'm coming in ten minutes", phone.draft)
+        say("delete that")
+        assertEquals("I'm coming", phone.draft)
+        say("delete everything")
+        assertEquals("", phone.draft)
+        say("send")
+        assertNotNull(failure)
+    }
+
+    @Test
+    fun `numbers what can be tapped`() {
+        say("show numbers")
+        assertEquals(listOf(1, 2, 3, 4, 5), marks.map { it.number })
+        say("tap 4")
+        assertEquals("Mom", phone.person)
+        assertEquals(0, marks.size)
+    }
+
+    @Test
+    fun `keeps its hands off money and passwords`() {
+        phone.page = FakePhone.Page.BANK
+        say("tap search")
+        assertNotNull(failure)
+        phone.page = FakePhone.Page.PASSWORD
+        say("type hunter2")
+        assertNotNull(failure)
+        say("tap next")
+        assertNotNull(failure)
+        phone.page = FakePhone.Page.SHOP
+        say("tap pay")
+        assertNotNull(failure)
+        assertEquals(emptyList<String>(), phone.pressed)
+        say("tap cart")
+        assertEquals(listOf("cart"), phone.pressed)
+        say("show numbers")
+        say("tap 1")
+        assertNotNull("not by number either", failure)
+        assertEquals(listOf("cart"), phone.pressed)
+    }
+
+    @Test
+    fun `scrolls like a finger`() {
+        say("scroll the screen little up")
+        say("scroll down")
+        assertEquals(listOf("swipe 480", "swipe -1200"), phone.pressed)
+    }
+
+    @Test
+    fun `stops halfway when told to`() {
+        var naps = 0
+        onSleep = { if (++naps == 2) errands.stop() }
+        say("scroll down then go home then go back")
+        assertTrue("${phone.pressed}", phone.pressed.size < 3)
+        assertNull(failure)
+    }
+
+    @Test
+    fun `explains that it is not allowed`() {
+        isAllowed = false
+        say("go back")
+        assertEquals("not allowed", failure)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `reads what Android reports`() {
+        fun node(top: Int, setUp: AccessibilityNodeInfo.() -> Unit) = AccessibilityNodeInfo.obtain().apply {
+            isVisibleToUser = true
+            packageName = "com.whatsapp"
+            setBoundsInScreen(Rect(0, top, 100, top + 50))
+            setUp()
+        }
+        val root = node(0) {}
+        val row = node(100) { isClickable = true }
+        shadowOf(row).addChild(node(100) { text = "Mom" })
+        shadowOf(root).addChild(row)
+        shadowOf(root).addChild(node(200) { isVisibleToUser = false; text = "hidden" })
+        shadowOf(root).addChild(node(300) { isEditable = true; isShowingHintText = true; text = "Message"; viewIdResourceName = "com.whatsapp:id/entry" })
+        val screen = screenOf(root)
+        assertEquals(listOf("", "", "Mom", "Message"), screen.elements.map { it.label })
+        assertEquals(100, screen.target(screen.elements[2]).area.top)
+        assertTrue(screen.target(screen.elements[2]).isClickable)
+        assertEquals("entry" to "", screen.field!!.id to screen.field!!.typed)
+    }
+}

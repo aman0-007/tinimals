@@ -21,7 +21,8 @@ class Bubble(context: Context, onTap: () -> Unit) {
         setOnClickListener { onTap() }
     }
     private val window = OverlayWindow(context, text)
-    private val seeThrough = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
+    /** How opaque Android lets a window be that touches pass through. */
+    val seeThrough = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
     private var shown: Speech? = null
 
     /** Shows [speech] above [pet], or below it at the top of the [screen]. */

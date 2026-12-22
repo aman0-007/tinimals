@@ -18,13 +18,25 @@ class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string
 
     @SuppressLint("MissingPermission") // Checked before begin().
     override fun begin() {
+        if (intent.getBooleanExtra(SESSION, false)) {
+            // The service gets the microphone only while this page is in front.
+            page.postDelayed({
+                brain.startSession()
+                finish()
+            }, HANDOVER_MILLIS)
+            return
+        }
+        brain.stopSession()
         brain.listen("")
         brain.listener.start(this)
     }
 
     override fun onPause() {
-        brain.listener.cancel()
-        brain.listen(null)
+        // Unless the session has taken over.
+        if (!brain.inSession) {
+            brain.listener.cancel()
+            brain.listen(null)
+        }
         super.onPause()
     }
 
@@ -38,7 +50,14 @@ class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string
     override fun onFailure(reason: Int) = fail(reason)
 
     companion object {
-        fun open(context: Context) =
-            context.startActivity(Intent(context, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        private const val SESSION = "session"
+        private const val HANDOVER_MILLIS = 300L
+
+        /** Listens to one sentence, or starts a [session]. */
+        fun open(context: Context, session: Boolean = false) = context.startActivity(
+            Intent(context, ListenActivity::class.java)
+                .putExtra(SESSION, session)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 }

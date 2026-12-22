@@ -49,13 +49,15 @@ class PetView(context: Context, character: Character, private val gestures: Gest
     private var sprite = 0
     private var flipped = false
     private var lamp = 0
+    private var headset = false
 
     init {
         contentDescription = context.getString(R.string.pet_description)
     }
 
-    fun show(sprite: Int, flipped: Boolean, lamp: Int) {
-        if (sprite == this.sprite && flipped == this.flipped && lamp == this.lamp) return
+    fun show(sprite: Int, flipped: Boolean, lamp: Int, headset: Boolean) {
+        if (sprite == this.sprite && flipped == this.flipped && lamp == this.lamp && headset == this.headset) return
+        this.headset = headset
         this.lamp = lamp
         this.sprite = sprite
         this.flipped = flipped
@@ -64,7 +66,7 @@ class PetView(context: Context, character: Character, private val gestures: Gest
 
     override fun onDraw(canvas: Canvas) {
         bounds.set(0, 0, width, height)
-        character.draw(canvas, sprite, flipped, bounds, lamp)
+        character.draw(canvas, sprite, flipped, bounds, lamp, headset)
     }
 
     override fun performClick(): Boolean {

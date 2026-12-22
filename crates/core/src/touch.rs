@@ -1,0 +1,257 @@
+//! Sentences that are about whatever is on the screen: scrolling, tapping,
+//! typing and chats. What to type is kept exactly as it was heard.
+
+use crate::voice::{norm, similarity, SURE};
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Toward {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Far {
+    Little,
+    Page,
+    End,
+}
+
+/// One thing to do in the app that is open.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Touch {
+    Scroll { toward: Toward, far: Far },
+    Back,
+    Home,
+    Recents,
+    Notifications,
+    /// A label, or a number shown by `Numbers`.
+    Tap { name: String },
+    /// Put a number on everything that can be tapped.
+    Numbers,
+    Type { text: String },
+    /// The words typed last, or everything.
+    Erase { all: bool },
+    Enter,
+    Send,
+    OpenChat { person: String },
+    ReadLast,
+}
+
+const PHRASES: [(&str, Touch); 34] = [
+    // Close to "send the message", so it has to be known exactly.
+    ("read the message", Touch::ReadLast),
+    ("read message", Touch::ReadLast),
+    ("go back", Touch::Back),
+    ("back", Touch::Back),
+    ("press back", Touch::Back),
+    ("go home", Touch::Home),
+    ("home screen", Touch::Home),
+    ("go to home screen", Touch::Home),
+    ("press home", Touch::Home),
+    ("recent apps", Touch::Recents),
+    ("open recent apps", Touch::Recents),
+    ("show recent apps", Touch::Recents),
+    ("open notifications", Touch::Notifications),
+    ("show notifications", Touch::Notifications),
+    ("show numbers", Touch::Numbers),
+    ("show the numbers", Touch::Numbers),
+    ("numbers", Touch::Numbers),
+    ("delete that", Touch::Erase { all: false }),
+    ("undo that", Touch::Erase { all: false }),
+    ("erase that", Touch::Erase { all: false }),
+    ("delete everything", Touch::Erase { all: true }),
+    ("delete all", Touch::Erase { all: true }),
+    ("clear the text", Touch::Erase { all: true }),
+    ("clear text", Touch::Erase { all: true }),
+    ("press enter", Touch::Enter),
+    ("hit enter", Touch::Enter),
+    ("enter", Touch::Enter),
+    ("send", Touch::Send),
+    ("send it", Touch::Send),
+    ("send message", Touch::Send),
+    ("send the message", Touch::Send),
+    ("send this", Touch::Send),
+    ("press send", Touch::Send),
+    ("click send", Touch::Send),
+];
+
+const TYPE: [&str; 2] = ["type", "write"];
+const TAP: [&str; 7] = ["tap", "tab", "press", "click", "touch", "select", "choose"];
+const SAYING: [&str; 3] = ["saying", "that", "says"];
+const SMALL: [&str; 6] = ["the", "my", "me", "a", "out", "on"];
+
+/// How well the words fit one of the fixed phrases, and which.
+pub(crate) fn phrase(spoken: &str) -> (f32, Touch) {
+    let scored = PHRASES.iter().map(|(p, t)| (similarity(spoken, &p.replace(' ', "")), t.clone()));
+    scored.max_by(|a, b| a.0.total_cmp(&b.0)).expect("there are phrases")
+}
+
+/// Sentences that carry words of the user's own. These come first, because
+/// those words could look like any other request.
+pub(crate) fn dictation(raw: &[&str]) -> Option<Vec<Touch>> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let word = |i: usize| words.get(i).map_or("", String::as_str);
+    if TYPE.contains(&word(0)) && raw.len() > 1 {
+        return Some(vec![Touch::Type { text: said(&raw[1..]) }]);
+    }
+    let message = |w: &str| ["message", "text", "msg"].contains(&w);
+    match word(0) {
+        "message" | "text" | "whatsapp" => {
+            let to = if word(1) == "to" { 2 } else { 1 };
+            to_person(&raw[to.min(raw.len())..], &words[to.min(raw.len())..])
+        }
+        "tell" if word(1) != "me" => {
+            words.iter().take(5).any(|w| SAYING.contains(&w.as_str())).then(|| to_person(&raw[1..], &words[1..]))?
+        }
+        "send" => {
+            // "send a message to Rahul saying hello"
+            let what = words.iter().take(4).position(|w| message(w));
+            if let Some(at) = what.filter(|&at| word(at + 1) == "to") {
+                return to_person(&raw[at + 2..], &words[at + 2..]);
+            }
+            // "send Rahul a message saying hello"
+            if let Some(at) = what.filter(|&at| at > 1 && SAYING.contains(&word(at + 1))) {
+                let end = if word(at - 1) == "a" { at - 1 } else { at };
+                return write_to(name(&raw[1..end]), said(&raw[at + 2..]));
+            }
+            // "send hello to Rahul"
+            let to = words.iter().rposition(|w| w == "to").filter(|&to| to > 1 && raw.len() - to <= 4)?;
+            if what.is_some() || (to == 2 && ["it", "this", "that"].contains(&word(1))) {
+                return None;
+            }
+            write_to(name(&raw[to + 1..]), said(&raw[1..to]))
+        }
+        _ => None,
+    }
+}
+
+fn write_to(person: String, text: String) -> Option<Vec<Touch>> {
+    if person.is_empty() || ["me", "whatsapp"].contains(&norm(&person).as_str()) {
+        return None;
+    }
+    let open = Touch::OpenChat { person };
+    Some(if text.is_empty() { vec![open] } else { vec![open, Touch::Type { text }, Touch::Send] })
+}
+
+/// "Rahul saying I'm late", or "Rahul Sharma I'm late": without a word in
+/// between, only capital letters tell where the name ends.
+fn to_person(raw: &[&str], words: &[String]) -> Option<Vec<Touch>> {
+    if let Some(at) = words.iter().take(5).position(|w| SAYING.contains(&w.as_str())).filter(|&at| at > 0) {
+        return write_to(name(&raw[..at]), said(&raw[at + 1..]));
+    }
+    let is_name = |w: &&str| w.starts_with(char::is_uppercase) && !["i", "im", "ill", "ive", "id"].contains(&norm(w).as_str());
+    let end = if raw.len() > 2 && is_name(&raw[0]) && is_name(&raw[1]) { 2 } else { 1 };
+    write_to(name(raw.get(..end)?), said(&raw[end..]))
+}
+
+pub(crate) fn scroll(words: &[String]) -> Option<Touch> {
+    let is_scroll = |w: &String| ["scroll", "swipe"].iter().any(|s| similarity(w, s) >= 0.75);
+    let at = words.iter().take(2).position(is_scroll)?;
+    let has = |of: &[&str]| words[at + 1..].iter().any(|w| of.contains(&w.as_str()));
+    let toward = match () {
+        () if has(&["up", "top"]) => Toward::Up,
+        () if has(&["left"]) => Toward::Left,
+        () if has(&["right"]) => Toward::Right,
+        () => Toward::Down,
+    };
+    let far = match () {
+        () if has(&["little", "bit", "slightly"]) => Far::Little,
+        () if has(&["top", "bottom", "end", "way"]) => Far::End,
+        () => Far::Page,
+    };
+    Some(Touch::Scroll { toward, far })
+}
+
+/// "open Rahul's chat", "chat with Rahul", "read the last message from Rahul".
+pub(crate) fn chat(raw: &[&str]) -> Option<Vec<Touch>> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let word = |i: usize| words.get(i).map_or("", String::as_str);
+    let open = |person: String| (!person.is_empty()).then_some(Touch::OpenChat { person });
+    if word(0) == "read" {
+        let last = words.iter().position(|w| ["last", "latest", "message", "messages", "chat"].contains(&w.as_str()))?;
+        let from = words.iter().rposition(|w| ["from", "by", "of"].contains(&w.as_str()));
+        let person = name(from.filter(|&f| f > last).map_or(&raw[1..last], |f| &raw[f + 1..]));
+        return Some(open(person).into_iter().chain([Touch::ReadLast]).collect());
+    }
+    if word(0) == "what" && word(1) == "did" && raw.len() > 3 && word(raw.len() - 1) == "say" {
+        return Some(vec![open(name(&raw[2..raw.len() - 1]))?, Touch::ReadLast]);
+    }
+    let start = usize::from(["open", "show", "start"].contains(&word(0)));
+    let rest = &words[start..];
+    if let Some(at) = rest.windows(2).position(|w| w[0] == "chat" && ["with", "of"].contains(&w[1].as_str())).filter(|&at| at < 2) {
+        return Some(vec![open(name(&raw[start + at + 2..]))?]);
+    }
+    if start == 1 && raw.len() > 2 {
+        let end = raw.len();
+        if ["chat", "chats", "conversation"].contains(&word(end - 1)) {
+            return Some(vec![open(name(&raw[1..end - 1])).filter(|_| word(1) != "whatsapp")?]);
+        }
+        if word(end - 2) == "on" && word(end - 1) == "whatsapp" {
+            return Some(vec![open(name(&raw[1..end]))?]);
+        }
+    }
+    None
+}
+
+pub(crate) fn tap(raw: &[&str], words: &[String]) -> Option<Touch> {
+    if raw.len() < 2 || !TAP.contains(&norm(raw[0]).as_str()) {
+        return None;
+    }
+    // Lone numbers are often heard as the word that sounds the same.
+    let skip = usize::from(words.len() > 2 && ["on", "number"].contains(&words[1].as_str()));
+    let label = words[1 + skip..].join(" ");
+    let label = match label.as_str() {
+        "to" | "too" => "2",
+        "for" => "4",
+        "won" => "1",
+        "ate" => "8",
+        l => l.strip_prefix("the ").unwrap_or(l),
+    };
+    Some(Touch::Tap { name: label.to_owned() })
+}
+
+fn said(raw: &[&str]) -> String {
+    raw.join(" ").trim_end_matches([',', ';']).to_owned()
+}
+
+/// "my mom's" to "mom".
+fn name(raw: &[&str]) -> String {
+    let small = raw.iter().take_while(|w| SMALL.contains(&norm(w).as_str())).count();
+    let words = &raw[small..];
+    let end = words.windows(2).position(|w| norm(w[0]) == "on" && norm(w[1]) == "whatsapp").unwrap_or(words.len());
+    let name = words[..end].join(" ");
+    let name = name.trim_matches(|c: char| !c.is_alphanumeric());
+    ["'s", "\u{2019}s"].iter().find_map(|s| name.strip_suffix(s)).unwrap_or(name).to_owned()
+}
+
+/// Which of `names` was meant by `wanted`: none, one, or several that fit
+/// equally well, so the user has to choose.
+pub fn choose(wanted: &str, names: &[&str]) -> Vec<usize> {
+    let words = |s: &str| s.split_whitespace().map(norm).filter(|w| !w.is_empty()).collect::<Vec<_>>();
+    let wanted = words(wanted);
+    let whole = wanted.concat();
+    if whole.is_empty() {
+        return Vec::new();
+    }
+    let score = |name: &&str| {
+        let name = words(name);
+        let all = name.concat();
+        let share = whole.len() as f32 / all.len().max(whole.len()) as f32;
+        let part = name.windows(wanted.len()).map(|w| similarity(&w.concat(), &whole)).fold(0.0, f32::max);
+        // A part of a long text says less than a short label.
+        let part = if part >= SURE { part * (0.9 + 0.05 * share) } else { 0.0 };
+        similarity(&all, &whole).max(part)
+    };
+    let scores: Vec<f32> = names.iter().map(score).collect();
+    let best = scores.iter().copied().fold(0.0, f32::max);
+    if best < 0.7 {
+        return Vec::new();
+    }
+    (0..names.len()).filter(|&i| scores[i] >= best - 0.02).collect()
+}
