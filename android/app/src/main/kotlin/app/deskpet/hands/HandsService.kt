@@ -112,7 +112,7 @@ private class Node(private val node: AccessibilityNodeInfo, override val parent:
     override val isPassword = node.isPassword
     override val isFocused = node.isFocused
     override val isScrollable = node.isScrollable
-    override val typed = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+    override val typed = node.text?.toString().orEmpty().let { if (node.isShowingHintText || it == node.hintText?.toString()) "" else it }
 
     override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
 

@@ -40,8 +40,8 @@ pub enum Command {
     Listen { words: Option<String> },
     /// Listening to one sentence after the other.
     Session { on: bool },
-    /// A finished sentence, and the names of the apps it may ask for.
-    Obey { text: String, apps: Vec<String> },
+    /// Versions of a finished sentence, and the names of the apps it may ask for.
+    Obey { texts: Vec<String>, apps: Vec<String> },
     TogglePomodoro,
     ToggleStopwatch,
     Dismiss,
@@ -201,7 +201,7 @@ impl Session {
             Command::Flashlight { on } => c.set_flashlight(on),
             Command::Listen { words } => c.listen(words),
             Command::Session { on } => c.set_session(on),
-            Command::Obey { text, apps } => reply.deeds = c.obey(&text, &apps, now),
+            Command::Obey { texts, apps } => reply.deeds = c.obey(&texts, &apps, now),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
             Command::ToggleStopwatch => c.toggle_stopwatch(now),
             Command::Dismiss => c.dismiss(),

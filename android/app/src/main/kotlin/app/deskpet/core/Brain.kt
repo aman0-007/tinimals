@@ -60,7 +60,7 @@ class Brain(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val session = Session(listener, object : Session.Events {
         override fun onWords(soFar: String) = listen(soFar)
-        override fun onSentence(text: String) = obey(text)
+        override fun onSentence(texts: List<String>) = obey(texts)
         override fun onEnd(reason: Int) {
             endSession()
             say(context.getString(reason))
@@ -207,10 +207,13 @@ class Brain(private val context: Context) {
         changed()
     }
 
-    fun obey(text: String) {
+    fun obey(text: String) = obey(listOf(text))
+
+    /** Does what was said. [texts] are versions of the same sentence, the likeliest first. */
+    fun obey(texts: List<String>) {
         isHearing = false
         val apps = apps.list()
-        val deeds = act { engine.obey(text, apps.map { it.name }) }
+        val deeds = act { engine.obey(texts, apps.map { it.name }) }
         when (val only = deeds.singleOrNull()) {
             is Deed.Answer -> answer(only.yes)
             Deed.Stop -> stopErrands()

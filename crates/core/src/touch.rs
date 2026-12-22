@@ -35,6 +35,8 @@ pub enum Touch {
     /// Put a number on everything that can be tapped.
     Numbers,
     Type { text: String },
+    /// Correct words that are already there.
+    Replace { old: String, new: String },
     /// The words typed last, or everything.
     Erase { all: bool },
     Enter,
@@ -99,6 +101,11 @@ pub(crate) fn dictation(raw: &[&str]) -> Option<Vec<Touch>> {
     let word = |i: usize| words.get(i).map_or("", String::as_str);
     if TYPE.contains(&word(0)) && raw.len() > 1 {
         return Some(vec![Touch::Type { text: said(&raw[1..]) }]);
+    }
+    // "change texting to testing"
+    if ["change", "replace", "correct"].contains(&word(0)) {
+        let to = words.iter().rposition(|w| ["to", "with"].contains(&w.as_str())).filter(|&to| to > 1 && to + 1 < raw.len())?;
+        return Some(vec![Touch::Replace { old: said(&raw[1..to]), new: said(&raw[to + 1..]) }]);
     }
     let message = |w: &str| ["message", "text", "msg"].contains(&w);
     match word(0) {

@@ -226,14 +226,14 @@ fn listens_then_obeys() {
     assert_eq!((c.pet.state(), c.speech(&NOW)), (State::Watch, Some(Speech::Say("Listening...".into()))));
     c.listen(Some("open what".into()));
     assert_eq!(c.speech(&NOW), Some(Speech::Say("open what...".into())));
-    assert_eq!(c.obey("open whats app", &apps, &NOW), vec![Deed::OpenApp(1)]);
+    assert_eq!(c.obey(&["open whats app".to_string()], &apps, &NOW), vec![Deed::OpenApp(1)]);
     assert_eq!(c.speech(&NOW), Some(Speech::Say("Opening WhatsApp!".into())));
-    assert_eq!(c.obey("flashlight", &apps, &NOW), vec![Deed::Flashlight(true)]);
+    assert_eq!(c.obey(&["flashlight".to_string()], &apps, &NOW), vec![Deed::Flashlight(true)]);
     c.set_flashlight(true);
-    assert_eq!(c.obey("flashlight", &apps, &NOW), vec![Deed::Flashlight(false)]);
-    assert_eq!(c.obey("timer ten minutes", &apps, &NOW), vec![]);
+    assert_eq!(c.obey(&["flashlight".to_string()], &apps, &NOW), vec![Deed::Flashlight(false)]);
+    assert_eq!(c.obey(&["timer ten minutes".to_string()], &apps, &NOW), vec![]);
     assert_eq!(c.planner.entries().len(), 1);
-    assert_eq!(c.obey("bla bla", &apps, &NOW), vec![]);
+    assert_eq!(c.obey(&["bla bla".to_string()], &apps, &NOW), vec![]);
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn time_spent_resting_does_not_count_for_the_coin_or_lamp() {
 #[test]
 fn poses_with_a_camera_for_a_photo() {
     let mut c = companion();
-    assert_eq!(c.obey("click a selfie", &[], &NOW), vec![Deed::TakePhoto { selfie: true }]);
+    assert_eq!(c.obey(&["click a selfie".to_string()], &[], &NOW), vec![Deed::TakePhoto { selfie: true }]);
     c.aim();
     c.say("3");
     c.advance(1.0, &later(1), true);
@@ -302,7 +302,7 @@ fn all_animals_have_every_animation() {
 #[test]
 fn becomes_another_animal_and_keeps_everything() {
     let mut c = companion();
-    assert_eq!(c.obey("timer ten minutes", &[], &NOW), vec![]);
+    assert_eq!(c.obey(&["timer ten minutes".to_string()], &[], &NOW), vec![]);
     let (x, bottom, w) = (c.pet.x, c.pet.y, c.pet.w);
     c.set_character(fox());
     assert_eq!((c.pet.x, c.pet.y, c.pet.w), (x, bottom, w));
@@ -313,16 +313,16 @@ fn becomes_another_animal_and_keeps_everything() {
 #[test]
 fn a_session_goes_on_until_it_is_stopped() {
     let mut c = companion();
-    assert_eq!(c.obey("start listening", &[], &NOW), vec![Deed::Session(true)]);
+    assert_eq!(c.obey(&["start listening".to_string()], &[], &NOW), vec![Deed::Session(true)]);
     c.set_session(true);
     assert_eq!(c.speech(&NOW), Some(Speech::Say("Listening...".into())));
-    assert_eq!(c.obey("scroll down and go back", &[], &NOW).len(), 2);
-    c.obey("bla bla", &[], &NOW);
+    assert_eq!(c.obey(&["scroll down and go back".to_string()], &[], &NOW).len(), 2);
+    c.obey(&["bla bla".to_string()], &[], &NOW);
     assert_eq!(c.speech(&NOW), Some(Speech::Say("I heard \"bla bla\"".into())));
     for i in 0..400 {
         c.advance(0.1, &later(i / 10), true);
     }
     assert_eq!(c.speech(&NOW), Some(Speech::Say("Listening...".into())));
     assert_eq!(c.pet.state(), State::Watch, "keeps listening instead of walking away");
-    assert_eq!(c.obey("stop listening", &[], &NOW), vec![Deed::Session(false)]);
+    assert_eq!(c.obey(&["stop listening".to_string()], &[], &NOW), vec![Deed::Session(false)]);
 }

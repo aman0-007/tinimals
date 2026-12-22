@@ -42,9 +42,9 @@ const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "conf
 const NO: [&str; 8] = ["no", "nope", "no dont", "dont send", "dont send it", "do not send", "cancel", "cancel it"];
 
 /// A request may follow another one only if it starts with one of these.
-const VERBS: [&str; 26] = [
+const VERBS: [&str; 28] = [
     "open", "launch", "scroll", "swipe", "go", "tap", "click", "press", "type", "write", "send", "read", "message", "show",
-    "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat",
+    "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat", "change", "replace",
 ];
 
 const PHRASES: [(&str, Request); 36] = [
@@ -94,6 +94,13 @@ pub fn understand_all(text: &str, apps: &[String], now: &Clock) -> Option<Vec<Re
     }
     let raw = spoken_words(text);
     clauses(&raw, apps, now).iter().map(|clause| understand(&clause.join(" "), apps, now)).collect()
+}
+
+/// Speech recognition offers several versions of a sentence, the likeliest
+/// first. Takes the first that makes sense, but a yes or no only from the top.
+pub fn understand_any(texts: &[String], apps: &[String], now: &Clock) -> Option<Vec<Request>> {
+    let understood = texts.iter().map(|text| understand_all(text, apps, now)).enumerate();
+    understood.filter(|(i, r)| *i == 0 || !matches!(r.as_deref(), Some([Request::Answer(_)]))).find_map(|(_, r)| r)
 }
 
 /// Cuts at "then", "and" and commas, but only where a clear request follows.

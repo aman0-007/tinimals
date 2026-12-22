@@ -5,7 +5,7 @@
 use crate::since::Since;
 use crate::toss::Toss;
 use crate::touch::Touch;
-use crate::voice::{understand_all, Request};
+use crate::voice::{understand_any, Request};
 use crate::{Activity, Coin, Character, Clock, Diary, Event, Mood, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -318,15 +318,17 @@ impl Companion {
         self.in_session
     }
 
-    /// Does what was said, and returns what is left for the app to do.
-    pub fn obey(&mut self, text: &str, apps: &[String], now: &Clock) -> Vec<Deed> {
+    /// Does what was said, and returns what is left for the app to do. `texts`
+    /// are versions of the same sentence, the likeliest first.
+    pub fn obey(&mut self, texts: &[String], apps: &[String], now: &Clock) -> Vec<Deed> {
+        let text = texts.first().map_or("", String::as_str);
         self.hearing = None;
         self.pet.pose(State::Happy, 1.0);
         if text.trim().is_empty() {
             self.say("I didn't hear anything");
             return Vec::new();
         }
-        let Some(requests) = understand_all(text, apps, now) else {
+        let Some(requests) = understand_any(texts, apps, now) else {
             self.pet.pose(State::Watch, 2.5);
             let hint = if self.in_session { "" } else { ". Try \"open camera\"" };
             self.say(format!("I heard \"{}\"{hint}", text.trim()));

@@ -1,4 +1,4 @@
-use deskpet_core::{choose, understand, understand_all, Clock, Request, Touch};
+use deskpet_core::{choose, understand, understand_all, understand_any, Clock, Request, Touch};
 
 /// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
 const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
@@ -84,6 +84,7 @@ fn steps(text: &str) -> Vec<String> {
         Touch::Scroll { toward, far } => format!("{toward:?} {far:?}"),
         Touch::Tap { name } => format!("tap {name}"),
         Touch::Type { text } => format!("type {text}"),
+        Touch::Replace { old, new } => format!("{old} -> {new}"),
         Touch::Erase { all } => format!("erase {}", if all { "all" } else { "last" }),
         Touch::OpenChat { person } => format!("chat {person}"),
         other => format!("{other:?}"),
@@ -114,6 +115,7 @@ fn acts_on_the_screen() {
         ("tap 5", &["tap 5", "tap five", "tap number five"]),
         ("tap 2", &["tap to", "tap two"]),
         ("type I'm on my way, OK?", &["type I'm on my way, OK?", "hey fox write I'm on my way, OK?"]),
+        ("texting -> testing", &["change texting to testing", "replace texting with testing"]),
         ("erase last", &["delete that"]),
         ("erase all", &["delete everything", "clear the text"]),
         ("Enter", &["press enter", "enter"]),
@@ -168,4 +170,13 @@ fn chooses_only_what_is_clear() {
     ] {
         assert_eq!(choose(wanted, &names), want, "{wanted:?}");
     }
+}
+
+#[test]
+fn takes_the_first_version_that_makes_sense() {
+    let any = |texts: &[&str]| understand_any(&texts.iter().map(|t| t.to_string()).collect::<Vec<_>>(), &[], &NOW);
+    assert_eq!(any(&["krol down", "scroll down"]), understand_all("scroll down", &[], &NOW));
+    assert_eq!(any(&["type hello", "scroll down"]), understand_all("type hello", &[], &NOW));
+    assert_eq!(any(&["yes"]), Some(vec![Request::Answer(true)]));
+    assert_eq!(any(&["yet", "yes"]), None, "a guess must not agree to anything");
 }

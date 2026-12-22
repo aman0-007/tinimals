@@ -48,7 +48,7 @@ class ErrandsTest : Errands.Report {
 
     private fun say(text: String) {
         failure = null
-        errands.start(engine.obey(text, emptyList()).map { Step.Use((it as Deed.Use).touch) })
+        errands.start(engine.obey(listOf(text), emptyList()).map { Step.Use((it as Deed.Use).touch) })
     }
 
     @Test
@@ -129,6 +129,20 @@ class ErrandsTest : Errands.Report {
         assertEquals("", phone.draft)
         say("send")
         assertNotNull(failure)
+    }
+
+    @Test
+    fun `corrects a misheard word`() {
+        say("open Mom's chat")
+        say("change message to hello")
+        assertEquals("the hint is not text", "", phone.draft)
+        say("type message texting")
+        assertEquals("message texting", phone.draft)
+        say("change texting to testing one two")
+        assertEquals("message testing one two", phone.draft)
+        say("change banana to apple")
+        assertEquals("I can't find \"banana\" in the text", failure)
+        assertEquals("message testing one two", phone.draft)
     }
 
     @Test

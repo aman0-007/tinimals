@@ -50,6 +50,7 @@ class Hands(
             is Touch.Tap -> return tap(touch.name, before)
             Touch.Numbers -> showMarks(tappable(look()))
             is Touch.Type -> type(touch.text)
+            is Touch.Replace -> replace(touch.old, touch.new)
             is Touch.Erase -> erase(touch.all)
             Touch.Enter -> return enter()
             Touch.Send -> return askToSend(look())
@@ -102,16 +103,33 @@ class Hands(
 
     /** Adds to what is there already, or replaces it if it should be [fresh]. */
     fun type(text: String, fresh: Boolean = false) {
-        val field = fieldOf(look())
-        val before = if (fresh) "" else field.typed
+        val screen = look()
+        val field = fieldOf(screen)
+        val before = if (fresh) "" else typedIn(screen, field)
         val all = if (before.isEmpty() || before.endsWith(" ")) before + text else "$before $text"
         if (!field.write(all)) cannot(R.string.cannot_type)
         lastTyped = all.removePrefix(before)
     }
 
+    /** Corrects words that were misheard. */
+    private fun replace(old: String, new: String) {
+        val screen = look()
+        val field = fieldOf(screen)
+        val words = typedIn(screen, field).split(' ')
+        val count = old.trim().split(' ').size
+        val parts = words.windowed(count).map { it.joinToString(" ") }
+        // The last one that fits, as that was typed most recently.
+        val at = choose(old, parts).lastOrNull() ?: cannot(R.string.cannot_find_text, old)
+        val fixed = (words.take(at) + new + words.drop(at + count)).joinToString(" ")
+        if (!field.write(fixed)) cannot(R.string.cannot_type)
+        lastTyped = ""
+    }
+
     fun cannot(@StringRes reason: Int, vararg values: Any): Nothing = throw CannotDo(context.getString(reason, *values))
 
     private fun fieldOf(screen: Screen): Element = screen.field ?: cannot(R.string.no_field)
+
+    private fun typedIn(screen: Screen, field: Element) = if (chats.isEmpty(screen)) "" else field.typed
 
     private fun erase(all: Boolean) {
         val field = fieldOf(look())

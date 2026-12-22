@@ -78,6 +78,7 @@ sealed interface Touch {
     data class Tap(val name: String) : Touch
     data object Numbers : Touch
     data class Type(val text: String) : Touch
+    data class Replace(val old: String, val new: String) : Touch
     /** The words typed last, or [all]. */
     data class Erase(val all: Boolean) : Touch
     data object Enter : Touch
@@ -132,9 +133,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     /** Shows [words] as heard so far; null when the microphone is off. */
     fun listen(words: String?) = run("listen", "words" to (words ?: JSONObject.NULL))
 
-    /** Does what [text] asks, and returns what is left for the app to do. */
-    fun obey(text: String, apps: List<String>): List<Deed> =
-        ask("obey", "text" to text, "apps" to JSONArray(apps)).optJSONArray("deeds")
+    /** Does what was said, and returns what is left for the app to do. [texts] are versions of it, the likeliest first. */
+    fun obey(texts: List<String>, apps: List<String>): List<Deed> =
+        ask("obey", "texts" to JSONArray(texts), "apps" to JSONArray(apps)).optJSONArray("deeds")
             ?.let { deeds -> List(deeds.length()) { readDeed(deeds.get(it)) } }.orEmpty()
 
     /** Shows that the pet listens to one sentence after the other. */
@@ -247,6 +248,7 @@ private fun readTouch(json: JSONObject): Touch = when (val name = json.getString
     "tap" -> Touch.Tap(json.getString("name"))
     "numbers" -> Touch.Numbers
     "type" -> Touch.Type(json.getString("text"))
+    "replace" -> Touch.Replace(json.getString("old"), json.getString("new"))
     "erase" -> Touch.Erase(json.getBoolean("all"))
     "enter" -> Touch.Enter
     "send" -> Touch.Send

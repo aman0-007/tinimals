@@ -25,6 +25,10 @@ class Bubble(context: Context, onTap: () -> Unit) {
     val seeThrough = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
     private var shown: Speech? = null
 
+    // Kept here, because the view goes on reporting its old size until the window has changed.
+    private var width = 0
+    private var height = 0
+
     /** Shows [speech] above [pet], or below it at the top of the [screen]. */
     fun show(speech: Speech?, pet: Area, screen: Area) {
         if (speech == null) return hide()
@@ -32,8 +36,6 @@ class Bubble(context: Context, onTap: () -> Unit) {
             shown = speech
             setContent(speech)
         }
-        val width = text.measuredWidth
-        val height = text.measuredHeight
         val x = (pet.left + pet.width / 2 - width / 2).coerceIn(screen.left, maxOf(screen.left, screen.right - width))
         val above = pet.top - height
         val y = if (above >= screen.top) above else minOf(pet.bottom, screen.bottom - height)
@@ -53,6 +55,8 @@ class Bubble(context: Context, onTap: () -> Unit) {
         text.setPadding(side, edge, side, edge + tail)
         text.text = speech.text
         text.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        width = text.measuredWidth
+        height = text.measuredHeight
         window.setTouchable(!speech.isTicker, seeThrough)
     }
 
