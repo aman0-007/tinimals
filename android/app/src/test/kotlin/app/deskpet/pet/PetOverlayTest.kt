@@ -26,6 +26,8 @@ import app.deskpet.camera.SnapActivity
 import app.deskpet.camera.watermark
 import app.deskpet.ui.PetPortrait
 import app.deskpet.core.Animal
+import app.deskpet.core.Area
+import app.deskpet.hands.Mark
 import app.deskpet.core.Brain
 import app.deskpet.ui.MainActivity
 import app.deskpet.voice.ListenActivity
@@ -228,6 +230,41 @@ class PetOverlayTest {
             picture("${animal.id}-photo")
             pass(12_000)
         }
+    }
+
+    @Test
+    fun `listens to one sentence after the other`() {
+        assertFalse(brain.inSession)
+        brain.obey("start listening")
+        pass(300)
+        assertTrue(brain.inSession && brain.picture.hasHeadset)
+        assertEquals("Listening...", window<TextView>()!!.text.toString())
+        for (animal in Animal.entries) {
+            brain.settings.animal = animal
+            pass(200)
+            picture("${animal.id}-session")
+        }
+        brain.obey("scroll down")
+        // The pet's hands work on another thread.
+        Thread.sleep(200)
+        pass(300)
+        assertTrue(window<TextView>()!!.text.startsWith("Open my app and switch on"))
+        assertTrue("still listening", brain.inSession)
+        window<PetView>()!!.performClick()
+        pass(200)
+        assertFalse("a tap ends it", brain.inSession || brain.picture.hasHeadset)
+    }
+
+    @Test
+    fun `asks in a card, and numbers the screen`() {
+        val ask = AskView(context) {}
+        ask.show("Send to Mom?\n“I'm on my way, wait for me at the gate”", Area(700, 2000, 180, 150), Area(0, 80, 1080, 2200))
+        picture("question")
+        ask.hide()
+        val marks = MarksView(context, 0.8f)
+        marks.show(List(12) { Mark(it + 1, Area(it % 3 * 340, 300 + it / 3 * 260, 300, 100)) }, 1080, 2400)
+        picture("numbers")
+        marks.hide()
     }
 
     @Test

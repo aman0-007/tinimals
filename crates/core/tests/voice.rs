@@ -1,4 +1,4 @@
-use deskpet_core::{understand, Clock, Request};
+use deskpet_core::{choose, understand, understand_all, Clock, Request, Touch};
 
 /// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
 const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
@@ -74,5 +74,98 @@ fn forgives_mishearing() {
 fn does_nothing_when_unsure() {
     for text in ["", "   ", "hello there", "turn off", "open", "open the pod bay doors", "i like foxes", "on", "\u{1f98a}", "one two three"] {
         assert_eq!(heard(text), "?", "{text:?}");
+    }
+}
+
+/// Each request in a sentence, in short.
+fn steps(text: &str) -> Vec<String> {
+    let apps = APPS.map(String::from);
+    let short = |touch: Touch| match touch {
+        Touch::Scroll { toward, far } => format!("{toward:?} {far:?}"),
+        Touch::Tap { name } => format!("tap {name}"),
+        Touch::Type { text } => format!("type {text}"),
+        Touch::Erase { all } => format!("erase {}", if all { "all" } else { "last" }),
+        Touch::OpenChat { person } => format!("chat {person}"),
+        other => format!("{other:?}"),
+    };
+    let one = |request| match request {
+        Request::OpenApp(i) => vec![format!("open {}", APPS[i])],
+        Request::Touch(touches) => touches.into_iter().map(short).collect(),
+        Request::Remember(e) => vec![e.describe(&NOW)],
+        other => vec![format!("{other:?}")],
+    };
+    understand_all(text, &apps, &NOW).map_or(vec!["?".into()], |all| all.into_iter().flat_map(one).collect())
+}
+
+#[test]
+fn acts_on_the_screen() {
+    for (want, sentences) in [
+        ("Up Little", &["scroll the screen little up", "scroll up a little", "Scroll up a bit"][..]),
+        ("Down Page", &["scroll down", "scroll", "hey fox scroll down please"]),
+        ("Down End", &["scroll to the bottom", "scroll all the way down"]),
+        ("Up End", &["scroll to the top"]),
+        ("Left Page", &["swipe left"]),
+        ("Back", &["go back", "press back"]),
+        ("Home", &["go home", "go to the home screen"]),
+        ("Recents", &["open recent apps"]),
+        ("Notifications", &["open notifications", "show notifications"]),
+        ("Numbers", &["show numbers"]),
+        ("tap search", &["tap search", "click on search", "press the search"]),
+        ("tap 5", &["tap 5", "tap five", "tap number five"]),
+        ("tap 2", &["tap to", "tap two"]),
+        ("type I'm on my way, OK?", &["type I'm on my way, OK?", "hey fox write I'm on my way, OK?"]),
+        ("erase last", &["delete that"]),
+        ("erase all", &["delete everything", "clear the text"]),
+        ("Enter", &["press enter", "enter"]),
+        ("Send", &["send", "send it", "press send"]),
+        ("chat Rahul", &["open Rahul's chat", "open chat with Rahul", "chat with Rahul", "open Rahul on WhatsApp", "open the chat of Rahul"]),
+        ("chat Rahul Sharma", &["open Rahul Sharma's chat"]),
+        ("ReadLast", &["read the last message", "read last message", "read the message"]),
+        ("chat mom|ReadLast", &["read mom's last message", "read the last message from my mom", "what did mom say"]),
+        ("chat Rahul|type I'm late|Send", &[
+            "message Rahul I'm late", "text Rahul I'm late", "whatsapp Rahul I'm late", "send a message to Rahul saying I'm late",
+            "send Rahul a message saying I'm late", "tell Rahul that I'm late", "send I'm late to Rahul",
+        ]),
+        ("chat Rahul Sharma|type Hello|Send", &["message Rahul Sharma saying Hello", "send Hello to Rahul Sharma"]),
+        ("Session(true)", &["start listening", "keep listening"]),
+        ("Session(false)", &["stop listening", "end session"]),
+        ("Answer(true)", &["yes", "Yes, send it."]),
+        ("Answer(false)", &["no", "don't send it", "cancel"]),
+    ] {
+        for sentence in sentences {
+            assert_eq!(steps(sentence).join("|"), want, "{sentence:?}");
+        }
+    }
+}
+
+#[test]
+fn does_several_things_in_a_row() {
+    for (sentence, want) in [
+        ("open WhatsApp then open Rahul's chat then type I'm on my way", "open WhatsApp|chat Rahul|type I'm on my way"),
+        ("open WhatsApp, scroll down a little, open Rahul's chat and read the last message", "open WhatsApp|Down Little|chat Rahul|ReadLast"),
+        ("open whatsapp and open rahul's chat and type hello and send", "open WhatsApp|chat rahul|type hello|Send"),
+        ("type hello then scroll up and then go back", "type hello|Up Page|Back"),
+        ("set a timer for ten minutes and open YouTube", "Timer in 10:00|open YouTube"),
+        ("Hey foxy, open YouTube, then scroll down", "open YouTube|Down Page"),
+        // The user's own words stay whole.
+        ("type I will come and take a photo", "type I will come and take a photo"),
+        ("type first this and then that", "type first this and then that"),
+        ("message Rahul open the door and call me", "chat Rahul|type open the door and call me|Send"),
+        ("remind me to call mom at 5 pm and open the door", "call mom and open the door 17:00 today"),
+        // One unclear part, and nothing happens.
+        ("fly to the moon then open YouTube", "?"),
+    ] {
+        assert_eq!(steps(sentence).join("|"), want, "{sentence:?}");
+    }
+}
+
+#[test]
+fn chooses_only_what_is_clear() {
+    let names = ["Rahul Sharma", "Mom", "Rahul Verma", "Search", "Search or start a new chat", "Priya"];
+    for (wanted, want) in [
+        ("rahul", &[0, 2][..]), ("Rahul Verma", &[2]), ("rahool verma", &[2]), ("mom", &[1]), ("search", &[3]),
+        ("new chat", &[4]), ("Pria", &[5]), ("Amit", &[]), ("", &[]),
+    ] {
+        assert_eq!(choose(wanted, &names), want, "{wanted:?}");
     }
 }

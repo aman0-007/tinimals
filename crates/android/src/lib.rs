@@ -5,9 +5,9 @@
 
 pub mod session;
 
-use deskpet_core::{babble, Clock};
+use deskpet_core::{babble, choose, Clock};
 use jni::objects::{JByteArray, JClass, JFloatArray, JString};
-use jni::sys::{jboolean, jfloat, jlong, jshortArray, jstring};
+use jni::sys::{jboolean, jfloat, jlong, jintArray, jshortArray, jstring};
 use jni::JNIEnv;
 use session::Session;
 
@@ -139,5 +139,24 @@ pub extern "system" fn Java_app_deskpet_core_Engine_babble(
         Ok(array.into_raw())
     };
     // Null comes with a pending Java exception.
+    make().unwrap_or(std::ptr::null_mut())
+}
+
+/// Which of the names, one per line, was meant.
+#[no_mangle]
+pub extern "system" fn Java_app_deskpet_core_Engine_choose(
+    mut env: JNIEnv,
+    _: JClass,
+    wanted: JString,
+    names: JString,
+) -> jintArray {
+    let mut make = || -> Jni<jintArray> {
+        let wanted: String = env.get_string(&wanted)?.into();
+        let names: String = env.get_string(&names)?.into();
+        let chosen: Vec<i32> = choose(&wanted, &names.split('\n').collect::<Vec<_>>()).iter().map(|&i| i as i32).collect();
+        let array = env.new_int_array(chosen.len() as i32)?;
+        env.set_int_array_region(&array, 0, &chosen)?;
+        Ok(array.into_raw())
+    };
     make().unwrap_or(std::ptr::null_mut())
 }

@@ -1,0 +1,83 @@
+package app.deskpet.hands
+
+import app.deskpet.core.Area
+
+/** A pretend phone with a pretend WhatsApp. */
+class FakePhone(private vararg val people: String) : Phone {
+    class Item(
+        override var label: String, private val y: Int, override val id: String = "", override val parent: Element? = null,
+        override val isClickable: Boolean = false, override val isEditable: Boolean = false,
+        override val isPassword: Boolean = false, override val isScrollable: Boolean = false,
+        private val onClick: () -> Unit = {}, private val onWrite: (String) -> Unit = {}, override val typed: String = "",
+    ) : Element {
+        override val area = Area(0, y, 1080, 90)
+        override val isFocused = isEditable
+        override fun click() = isClickable.also { if (it) onClick() }
+        override fun write(text: String) = isEditable.also { if (it) onWrite(text) }
+        override fun enter() = false
+        override fun scroll(forward: Boolean) = false
+        override fun isStillThere() = true
+    }
+
+    enum class Page { HOME, LIST, SEARCH, CHAT, BANK, PASSWORD, SHOP }
+
+    var page = Page.HOME
+    var person = ""
+    var draft = ""
+    private var query = ""
+    val sent = mutableListOf<String>()
+    val pressed = mutableListOf<String>()
+
+    override val width = 1080
+    override val height = 2400
+
+    override fun screen(): Screen = when (page) {
+        Page.HOME -> Screen("com.sec.android.app.launcher", listOf(button("Phone", 100) {}))
+        Page.LIST -> Screen("com.whatsapp", listOf(button("Search", 100) { page = Page.SEARCH }) + rows(people.toList()))
+        Page.SEARCH -> Screen(
+            "com.whatsapp",
+            listOf(Item("Search", 100, "search_input", isEditable = true, onWrite = { query = it }, typed = query)) +
+                rows(people.filter { query.isNotEmpty() && it.contains(query, ignoreCase = true) }),
+        )
+        Page.CHAT -> chat()
+        Page.BANK -> Screen("com.phonepe.app", listOf(button("Search", 100) { pressed += "bank" }))
+        Page.PASSWORD -> Screen(
+            "com.example.mail", listOf(Item("Password", 100, isEditable = true, isPassword = true), button("Next", 300) { pressed += "next" }),
+        )
+        Page.SHOP -> Screen("com.example.shop", listOf(button("Pay ₹500", 100) { pressed += "pay" }, button("Cart", 300) { pressed += "cart" }))
+    }
+
+    private fun button(label: String, y: Int, onClick: () -> Unit) = Item(label, y, isClickable = true, onClick = onClick)
+
+    private fun rows(names: List<String>) = names.flatMapIndexed { i, name ->
+        val row = Item("", 300 + i * 200, isClickable = true, onClick = { person = name; draft = ""; page = Page.CHAT })
+        listOf(row, Item(name, 300 + i * 200, "conversations_row_contact_name", row), Item("see you soon", 390 + i * 200, parent = row))
+    }
+
+    private fun chat(): Screen {
+        val list = Item("", 200, isScrollable = true)
+        fun message(text: String, y: Int, own: Boolean) = Item("", y, parent = list).let { row ->
+            listOf(row, Item(text, y, "message_text", row)) + if (own) listOf(Item("Read", y, "status", row)) else emptyList()
+        }
+        val field = Item("Message", 2200, "entry", isEditable = true, onWrite = { draft = it }, typed = draft)
+        val end = if (draft.isEmpty()) button("Voice message", 2201) {} else {
+            Item("Send", 2201, "send", isClickable = true, onClick = { sent += "$person: $draft"; draft = "" })
+        }
+        return Screen(
+            "com.whatsapp",
+            listOf(Item(person, 50, "conversation_contact_name"), list) + message("ok!", 500, own = true) +
+                message("Are you coming?", 700, own = false) + listOf(field, end),
+        )
+    }
+
+    override fun press(key: Phone.Key) {
+        pressed += key.name
+        when {
+            key == Phone.Key.HOME -> page = Page.HOME
+            key == Phone.Key.BACK && (page == Page.CHAT || page == Page.SEARCH) -> page = Page.LIST
+        }
+    }
+
+    override fun tap(x: Int, y: Int) { pressed += "tap $x $y" }
+    override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int) { pressed += "swipe ${toY - fromY}" }
+}

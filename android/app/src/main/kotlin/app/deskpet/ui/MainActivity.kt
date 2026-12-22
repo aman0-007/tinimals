@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private val wake by lazy { toggle(R.string.wake_by_name, settings.wakeByName, ::setWake) }
     private val portrait by lazy { PetPortrait(this, brain.character, PetPortrait.SITTING) }
     private val names by lazy { NamesForm(this, brain) }
+    private val hands by lazy { HandsCard(this) }
     private val setup by lazy { card(R.string.setup) {} }
     private val mood by lazy { text("") }
     private val today by lazy { DayView(this) }
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
                 })
                 addView(dayCard())
                 addView(voiceCard())
+                addView(hands.view)
                 addView(settingsCard())
             },
         )
@@ -60,6 +62,7 @@ class MainActivity : Activity() {
         super.onResume()
         brain.addListener(refresh)
         showSetup()
+        hands.refresh()
         refresh()
         PetService.sync(this)
     }
@@ -77,6 +80,7 @@ class MainActivity : Activity() {
             PetService.sync(this)
         }
         showSetup()
+        hands.refresh()
     }
 
     private fun header() = LinearLayout(this).apply {

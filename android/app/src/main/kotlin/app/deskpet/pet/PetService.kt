@@ -84,13 +84,13 @@ class PetService : Service() {
         brain.removeListener(update)
         unregisterReceiver(receiver)
         wakeListener.stop()
-        overlay.hide()
+        hidePet()
         super.onDestroy()
     }
 
     private fun updateVisibility() {
         if (!brain.settings.enabled || !canDrawOverlays(this)) {
-            overlay.hide()
+            hidePet()
             updateHearing()
             stopSelf()
             return
@@ -102,13 +102,19 @@ class PetService : Service() {
         if (isScreenInUse() && !isHiddenByRotation()) {
             overlay.show()
         } else {
-            overlay.hide()
+            hidePet()
         }
         updateHearing()
     }
 
+    /** Nobody should be listened to by a pet they cannot see. */
+    private fun hidePet() {
+        brain.stopSession()
+        overlay.hide()
+    }
+
     private fun allowHearing() {
-        if (mayHear || !brain.settings.wakeByName || !hasMicrophone()) return
+        if (mayHear || !hasMicrophone()) return
         val types = FOREGROUND_SERVICE_TYPE_SPECIAL_USE or FOREGROUND_SERVICE_TYPE_MICROPHONE
         try {
             startForeground(Notifications.PET_ID, notifications.pet(), types)

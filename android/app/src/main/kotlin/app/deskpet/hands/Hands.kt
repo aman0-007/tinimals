@@ -1,0 +1,214 @@
+package app.deskpet.hands
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.annotation.StringRes
+import app.deskpet.R
+import app.deskpet.core.Area
+import app.deskpet.core.Engine
+import app.deskpet.core.Touch
+
+/** Why something was not done, in words for the user. */
+class CannotDo(message: String) : Exception(message)
+
+/** Has to be answered with yes before [act] happens. */
+class Question(val text: String, val act: () -> Unit)
+
+/** A numbered thing that can be tapped. */
+class Mark(val number: Int, val area: Area)
+
+/**
+ * Does single things in the app that is open, the way a finger would. Every
+ * tap goes through [press], which asks before anything is sent.
+ *
+ * All calls may take a while, so they belong on a background thread.
+ */
+class Hands(
+    private val context: Context,
+    val phone: Phone,
+    /** Waits for some milliseconds, or throws if the user has said stop. */
+    private val pause: (Long) -> Unit,
+    /** Shows numbers over the screen; an empty list removes them. */
+    private val mark: (List<Mark>) -> Unit,
+    /** Reads something out. */
+    private val read: (String) -> Unit,
+) {
+    private val chats = Chats(context, this)
+    private var marked = emptyList<Element>()
+    private var lastTyped = ""
+
+    /** Returns a question if the user has to agree first. */
+    fun perform(touch: Touch): Question? {
+        val before = marked
+        if (before.isNotEmpty()) showMarks(emptyList())
+        when (touch) {
+            is Touch.Scroll -> scroll(touch)
+            Touch.Back -> phone.press(Phone.Key.BACK)
+            Touch.Home -> phone.press(Phone.Key.HOME)
+            Touch.Recents -> phone.press(Phone.Key.RECENTS)
+            Touch.Notifications -> phone.press(Phone.Key.NOTIFICATIONS)
+            is Touch.Tap -> return tap(touch.name, before)
+            Touch.Numbers -> showMarks(tappable(look()))
+            is Touch.Type -> type(touch.text)
+            is Touch.Erase -> erase(touch.all)
+            Touch.Enter -> return enter()
+            Touch.Send -> return askToSend(look())
+            is Touch.OpenChat -> chats.open(touch.person)
+            Touch.ReadLast -> read(chats.lastMessage(look()))
+        }
+        pause(SETTLE)
+        return null
+    }
+
+    /** Waits until [app] is in front, or only until the last page has closed. */
+    fun settle(app: String?) {
+        if (app != null) until(OPENING) { it.app == app }
+        pause(SETTLE)
+    }
+
+    /** What is on the screen, unless it is none of the pet's business. */
+    fun look(): Screen {
+        val screen = until(LOOKING) { it.elements.isNotEmpty() } ?: cannot(R.string.cannot_see)
+        if (Safety.isPrivateApp(screen.app, nameOf(screen.app))) cannot(R.string.private_app)
+        if (Safety.asksForSecret(screen)) cannot(R.string.private_screen)
+        return screen
+    }
+
+    /** The first screen that is [right], or null if none comes in time. */
+    fun until(millis: Long, right: (Screen) -> Boolean): Screen? {
+        var left = millis
+        while (true) {
+            phone.screen()?.takeIf(right)?.let { return it }
+            if (left <= 0) return null
+            pause(LOOK_AGAIN)
+            left -= LOOK_AGAIN
+        }
+    }
+
+    fun back() {
+        phone.press(Phone.Key.BACK)
+        pause(SETTLE)
+    }
+
+    /** Presses whatever belongs to [element], unless it would send or pay. */
+    fun press(screen: Screen, element: Element): Question? {
+        val target = screen.target(element)
+        if (screen.isSend(target)) return askToSend(screen)
+        val words = screen.inside(target).map { it.label } + element.label
+        if (words.any(Safety::spendsMoney)) cannot(R.string.spends_money)
+        click(target)
+        return null
+    }
+
+    /** Adds to what is there already, or replaces it if it should be [fresh]. */
+    fun type(text: String, fresh: Boolean = false) {
+        val field = fieldOf(look())
+        val before = if (fresh) "" else field.typed
+        val all = if (before.isEmpty() || before.endsWith(" ")) before + text else "$before $text"
+        if (!field.write(all)) cannot(R.string.cannot_type)
+        lastTyped = all.removePrefix(before)
+    }
+
+    fun cannot(@StringRes reason: Int, vararg values: Any): Nothing = throw CannotDo(context.getString(reason, *values))
+
+    private fun fieldOf(screen: Screen): Element = screen.field ?: cannot(R.string.no_field)
+
+    private fun erase(all: Boolean) {
+        val field = fieldOf(look())
+        val rest = if (all || lastTyped.isEmpty()) "" else field.typed.removeSuffix(lastTyped)
+        if (!field.write(rest)) cannot(R.string.cannot_type)
+        lastTyped = ""
+    }
+
+    private fun enter(): Question? {
+        val screen = look()
+        val field = fieldOf(screen)
+        // Some chat apps send with this key.
+        if (screen.sendButton != null && field.typed.isNotBlank()) return askToSend(screen)
+        if (!field.enter()) cannot(R.string.cannot_enter)
+        return null
+    }
+
+    private fun askToSend(screen: Screen): Question {
+        if (screen.sendButton == null) cannot(R.string.no_send_button)
+        val text = screen.field?.typed.orEmpty()
+        val app = screen.app
+        val to = chats.title(screen)
+        if (chats.isChat(app) && text.isBlank()) cannot(R.string.nothing_to_send)
+        val question = context.getString(R.string.send_to, to ?: nameOf(app)) + if (text.isBlank()) "" else "\n“$text”"
+        return Question(question) {
+            // Only what was agreed to: the same words to the same person.
+            val now = until(LOOKING) { it.app == app && it.sendButton != null }
+            if (now == null || now.field?.typed.orEmpty() != text || chats.title(now) != to) cannot(R.string.changed)
+            click(now.sendButton!!)
+            lastTyped = ""
+            val isGone = text.isBlank() || until(LOOKING) { it.field?.typed != text } != null
+            if (!isGone) cannot(R.string.maybe_not_sent)
+        }
+    }
+
+    private fun tap(name: String, marks: List<Element>): Question? {
+        val screen = look()
+        name.toIntOrNull()?.let { marks.getOrNull(it - 1) }?.let {
+            if (!it.isStillThere()) cannot(R.string.changed)
+            return press(screen, it)
+        }
+        val labelled = screen.elements.filter { it.label.isNotBlank() }
+        val found = choose(name, labelled.map { it.label }).map { labelled[it] }.distinctBy { screen.target(it).area }
+        if (found.isEmpty()) cannot(R.string.cannot_find, name)
+        if (found.size > 1) {
+            showMarks(found)
+            cannot(R.string.which_one)
+        }
+        return press(screen, found.single())
+    }
+
+    private fun tappable(screen: Screen) =
+        screen.elements.filter { it.isClickable || it.isEditable }.distinctBy { it.area }.ifEmpty { cannot(R.string.cannot_see) }
+
+    private fun showMarks(elements: List<Element>) {
+        marked = elements
+        mark(elements.mapIndexed { i, element -> Mark(i + 1, element.area) })
+    }
+
+    private fun click(element: Element) {
+        if (!element.click()) element.area.let { phone.tap(it.left + it.width / 2, it.top + it.height / 2) }
+    }
+
+    private fun scroll(touch: Touch.Scroll) {
+        val screen = look()
+        val forward = touch.toward == Touch.Toward.DOWN || touch.toward == Touch.Toward.LEFT
+        if (touch.far == Touch.Far.END) {
+            val list = screen.elements.filter { it.isScrollable }.maxByOrNull { it.area.width * it.area.height }
+            var pages = 0
+            while (list != null && pages++ < MOST_PAGES && list.scroll(forward)) pause(LOOK_AGAIN)
+            return
+        }
+        // Like a finger: to see what is further down, it moves up.
+        val part = if (touch.far == Touch.Far.LITTLE) 0.2f else 0.5f
+        val isUpright = touch.toward == Touch.Toward.UP || touch.toward == Touch.Toward.DOWN
+        val length = ((if (isUpright) phone.height else phone.width) * part * if (forward) -1 else 1).toInt()
+        val (x, y) = phone.width / 2 to phone.height / 2
+        if (isUpright) phone.swipe(x, y - length / 2, x, y + length / 2) else phone.swipe(x - length / 2, y, x + length / 2, y)
+        pause(SWIPING)
+    }
+
+    private fun nameOf(app: String): String = try {
+        context.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() }
+    } catch (_: PackageManager.NameNotFoundException) {
+        app
+    }
+
+    companion object {
+        const val SETTLE = 400L
+        const val LOOKING = 2_000L
+        const val OPENING = 5_000L
+        private const val LOOK_AGAIN = 200L
+        private const val SWIPING = 400L
+        private const val MOST_PAGES = 40
+
+        /** Which of [names] was meant; several if it is not clear. */
+        fun choose(wanted: String, names: List<String>): List<Int> =
+            Engine.choose(wanted, names.joinToString("\n") { it.replace('\n', ' ') }).toList()
+    }
+}

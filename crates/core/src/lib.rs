@@ -13,6 +13,7 @@ mod pet;
 mod planner;
 mod since;
 mod toss;
+mod touch;
 mod voice;
 mod world;
 
@@ -26,5 +27,6 @@ pub use parse::parse;
 pub use pet::{Pet, Power, State};
 pub use planner::{Entry, Event, Kind, Phase, Planner};
 pub use toss::Coin;
-pub use voice::{understand, Request};
+pub use touch::{choose, Far, Touch, Toward};
+pub use voice::{understand, understand_all, Request};
 pub use world::{Rect, World};

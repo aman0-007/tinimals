@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.annotation.StringRes
 import app.deskpet.R
@@ -27,15 +28,18 @@ class PetVoice(private val context: Context) {
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+    private val main = context.mainExecutor
     private var chirps: AudioTrack? = null
     private var words: TextToSpeech? = null
 
-    fun speak(text: String, style: VoiceStyle, height: Float) {
+    /** [onDone] runs once words were said, or at once if they cannot be. */
+    fun speak(text: String, style: VoiceStyle, height: Float, onDone: () -> Unit = {}) {
         stop()
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || style != VoiceStyle.WORDS) onDone()
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         when (style) {
             VoiceStyle.CHIRPS -> chirp(Engine.babble(text, height))
-            VoiceStyle.WORDS -> talk(text)
+            VoiceStyle.WORDS -> talk(text, onDone)
             VoiceStyle.SILENT -> {}
         }
     }
@@ -72,21 +76,40 @@ class PetVoice(private val context: Context) {
     }
 
     /** The phone's own speech, raised to the voice of a tiny robot. */
-    private fun talk(text: String) {
+    private fun talk(text: String, onDone: () -> Unit) {
         val ready = words
         if (ready != null) {
-            ready.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pet")
+            say(ready, text, onDone)
             return
         }
         words = TextToSpeech(context) { status ->
             val speech = words
-            if (status != TextToSpeech.SUCCESS || speech == null) return@TextToSpeech
+            if (status != TextToSpeech.SUCCESS || speech == null) {
+                onDone()
+                return@TextToSpeech
+            }
             speech.setLanguage(Locale.forLanguageTag("en-IN"))
             speech.setAudioAttributes(attributes)
             speech.setPitch(1.9f)
             speech.setSpeechRate(1.15f)
-            speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pet")
+            say(speech, text, onDone)
         }
+    }
+
+    private fun say(speech: TextToSpeech, text: String, onDone: () -> Unit) {
+        speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String) {}
+            override fun onDone(id: String) = end()
+            override fun onStop(id: String, interrupted: Boolean) = end()
+
+            @Deprecated("Android still calls it")
+            override fun onError(id: String) = end()
+
+            private fun end() {
+                main.execute(onDone)
+            }
+        })
+        if (speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pet") != TextToSpeech.SUCCESS) onDone()
     }
 
     private companion object {

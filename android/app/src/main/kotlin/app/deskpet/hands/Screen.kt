@@ -1,0 +1,69 @@
+package app.deskpet.hands
+
+import app.deskpet.core.Area
+
+/** One thing on the screen of whichever app is open. */
+interface Element {
+    /** What it shows, or how it describes itself. */
+    val label: String
+    /** Its name inside the app, such as "send", or empty. */
+    val id: String
+    val area: Area
+    val parent: Element?
+    val isClickable: Boolean
+    val isEditable: Boolean
+    val isPassword: Boolean
+    val isFocused: Boolean
+    val isScrollable: Boolean
+
+    /** What was typed into it, without its hint. */
+    val typed: String
+
+    /** These return false if the app did not take it. */
+    fun click(): Boolean
+    fun write(text: String): Boolean
+    fun enter(): Boolean
+    fun scroll(forward: Boolean): Boolean
+
+    /** Whether it is still where it was. */
+    fun isStillThere(): Boolean
+}
+
+/** Everything visible in [app], a package name, from top to bottom. */
+class Screen(val app: String, val elements: List<Element>) {
+    /** The field that typing goes to. */
+    val field: Element?
+        get() = elements.filter { it.isEditable }.let { fields -> fields.firstOrNull { it.isFocused } ?: fields.lastOrNull() }
+
+    val sendButton: Element? get() = elements.lastOrNull(::isSend)
+
+    fun named(id: String) = elements.firstOrNull { it.id == id }
+
+    /** What a tap on [element] really presses. */
+    fun target(element: Element): Element = generateSequence(element) { it.parent }.firstOrNull { it.isClickable } ?: element
+
+    /** Everything with words on it that belongs to [element]. */
+    fun inside(element: Element) = elements.filter { part -> generateSequence(part) { it.parent }.any { it === element } }
+
+    fun isSend(element: Element) =
+        element.isClickable && (element.id == "send" || element.label.trim().lowercase() in SEND)
+
+    private companion object {
+        val SEND = setOf("send", "send message", "send now", "send sms", "send mms")
+    }
+}
+
+/** The phone as the pet's hands see it. */
+interface Phone {
+    /** What is open now, or null while nothing can be read. */
+    fun screen(): Screen?
+    fun press(key: Key)
+    fun tap(x: Int, y: Int)
+    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int)
+
+    /** The size of the display. */
+    val width: Int
+    val height: Int
+
+    enum class Key { BACK, HOME, RECENTS, NOTIFICATIONS }
+}

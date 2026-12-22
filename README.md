@@ -11,6 +11,7 @@ a coin, a voice and a name of its own. You can also [add an animal](#adding-an-a
 - **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
+- **Uses your apps for you:** scrolls, taps and types in any app, and writes WhatsApp messages, all by voice.
 - **Photos by voice**, with the back or front camera, without opening the camera app.
 - **Light:** the pet itself is written in Rust and sleeps whenever nothing moves.
 
@@ -47,11 +48,37 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   double-tapping. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
   also wakes it.
   A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.
+- **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
+  request after the other until you say "stop listening", tap it, or stay quiet for a minute. You can also join requests:
+  "open WhatsApp, then open Rahul's chat, then type I'm on my way".
 - "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Tinimals,
   with your pet in the left corner unless that is switched off.
 - The pet talks in chirps, as a tiny robot, or not at all.
 - While the flashlight is on, however it was switched on, the pet wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
+
+## Using other apps by voice
+
+Allow *See and touch other apps* in the app first. On Android 13 and newer, an app that was installed from a file needs one
+more step before that: App info → ⋮ → *Allow restricted settings*. *Find people in my contacts* is optional, and makes
+opening chats more reliable.
+
+| Say | What happens |
+|---|---|
+| "scroll up a little", "scroll down", "scroll to the top" | Scrolls. |
+| "go back", "go home", "recent apps", "open notifications" | Presses that button. |
+| "tap search" | Taps what has that label. |
+| "show numbers", then "tap 5" | For things without a name. |
+| "type I'm on my way", "delete that", "press enter" | Types into the open field. |
+| "open Rahul's chat", "read the last message" | In WhatsApp. |
+| "send", or "message Rahul saying I'm late" | Asks first, and sends only after a yes. |
+
+- It never sends anything without a yes, and only if the chat and the words are still the same.
+- If two people fit a name, it asks for the full name.
+- It does nothing in payment apps, banks and Android's permission questions, or while a password field is on the screen, and
+  presses no button that pays. It recognises these by name, so stay careful with apps it may not know.
+- Some bank apps refuse to open while any app has this permission. Switch it off for them.
+- Between two sentences there can be a short gap or a beep, which comes from the phone's speech recognition.
 
 ## Adding an animal
 
@@ -62,6 +89,7 @@ An animal is a folder in `characters` with:
 | `character.toml` | Its name, the size of a cell, and which cells make up each animation. |
 | `sheet.png` | All its poses in one picture, in cells of the same size. |
 | `lamp.png` | The same cells again with a headlamp, once for each of three brightnesses. |
+| `headset.png` | The same cells again with a headset. |
 | `coin.png` | Its coin in seven cells, turning from heads over the edge to tails. |
 
 `idle`, `walk`, `sleep`, `drag`, `fall` and `land` are required. Any other animation falls back to one of those.
@@ -77,7 +105,11 @@ ears and markings, plus a coin. Then run `tools/make_android_assets.py` for its 
 - What you say after "Listening..." goes to the phone's own speech recognition, which may send it to its maker,
   such as Google.
 - With *Wake up to its name* on, the microphone is on while the pet is on the screen. That sound never leaves the
-  phone and is not kept. With it off, the microphone is on only while the pet says "Listening...".
+  phone and is not kept. With it off, the microphone is on only while the pet says
+  "Listening..." or wears its headset.
+- With *See and touch other apps* on, the pet looks at the screen only when you ask for something there. Nothing of it is
+  kept or sent anywhere. Your contacts are only searched for the name you say.
+- While the pet wears its headset, the phone's speech recognition hears everything that is said near it.
 - Photos stay in the phone's gallery.
 
 ## Build
@@ -132,6 +164,7 @@ Android would treat anything else as a different app.
 | `pet` | The floating window, bubble and menu. `PetService` decides when they show. |
 | `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`. |
 | `camera` | Taking a photo without the camera app. |
+| `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
 | `device` | The flashlight and the installed apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
 | `ui` | The app's own screens, made from the small building blocks in `Widgets.kt`. |
