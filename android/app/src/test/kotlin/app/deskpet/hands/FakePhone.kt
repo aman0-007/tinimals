@@ -59,7 +59,8 @@ class FakePhone(private vararg val people: String) : Phone {
         fun message(text: String, y: Int, own: Boolean) = Item("", y, parent = list).let { row ->
             listOf(row, Item(text, y, "message_text", row)) + if (own) listOf(Item("Read", y, "status", row)) else emptyList()
         }
-        val field = Item("Message", 2200, "entry", isEditable = true, onWrite = { draft = it }, typed = draft)
+        // Like the real one, an empty field claims that its hint was typed.
+        val field = Item("Message", 2200, "entry", isEditable = true, onWrite = { draft = it }, typed = draft.ifEmpty { "Message" })
         val end = if (draft.isEmpty()) button("Voice message", 2201) {} else {
             Item("Send", 2201, "send", isClickable = true, onClick = { sent += "$person: $draft"; draft = "" })
         }

@@ -3,6 +3,7 @@ package app.deskpet.voice
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -19,8 +20,8 @@ import app.deskpet.R
 class Listener(private val context: Context) {
     interface Callback {
         fun onWords(soFar: String)
-        /** Empty if nothing was said. */
-        fun onSentence(text: String)
+        /** Versions of what was said, the likeliest first; empty if nothing was. */
+        fun onSentence(texts: List<String>)
         fun onFailure(@StringRes reason: Int)
     }
 
@@ -37,6 +38,13 @@ class Listener(private val context: Context) {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MOST_VERSIONS)
+            // Leaves time to think in the middle of a sentence. Not every phone listens to this.
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MILLIS)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, PAUSE_MILLIS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(COMMANDS))
+        }
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(Events(callback))
             startListening(request)
@@ -53,12 +61,12 @@ class Listener(private val context: Context) {
             if (recognizer != null) best(results).takeIf { it.isNotEmpty() }?.let(callback::onWords)
         }
 
-        override fun onResults(results: Bundle) = end { callback.onSentence(best(results)) }
+        override fun onResults(results: Bundle) = end { callback.onSentence(all(results)) }
 
         override fun onError(error: Int) = end {
             Log.i("Deskpet", "Speech recognition ended with $error")
             when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> callback.onSentence("")
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> callback.onSentence(emptyList())
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                     callback.onFailure(R.string.need_internet)
                 else -> callback.onFailure(R.string.cannot_listen)
@@ -72,8 +80,10 @@ class Listener(private val context: Context) {
             report()
         }
 
-        private fun best(results: Bundle) =
-            results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+        private fun best(results: Bundle) = all(results).firstOrNull().orEmpty()
+
+        private fun all(results: Bundle) =
+            results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
 
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
@@ -85,5 +95,13 @@ class Listener(private val context: Context) {
 
     private companion object {
         const val LANGUAGE = "en-IN"
+        const val MOST_VERSIONS = 5
+        const val PAUSE_MILLIS = 1_500
+
+        /** Words to expect, so that they are not taken for others that sound alike. */
+        val COMMANDS = listOf(
+            "type", "send", "scroll up", "scroll down", "go back", "go home", "open WhatsApp", "open chat", "read the last message",
+            "delete that", "press enter", "show numbers", "tap", "start listening", "stop listening",
+        )
     }
 }

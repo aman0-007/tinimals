@@ -11,7 +11,7 @@ import app.deskpet.R
 class Session(private val listener: Listener, private val events: Events) : Listener.Callback {
     interface Events {
         fun onWords(soFar: String)
-        fun onSentence(text: String)
+        fun onSentence(texts: List<String>)
         /** It ended by itself. */
         fun onEnd(@StringRes reason: Int)
     }
@@ -51,11 +51,11 @@ class Session(private val listener: Listener, private val events: Events) : List
         events.onWords(soFar)
     }
 
-    override fun onSentence(text: String) {
+    override fun onSentence(texts: List<String>) {
         failures = 0
-        if (text.isNotBlank()) {
+        if (texts.isNotEmpty()) {
             heardAt = now()
-            events.onSentence(text)
+            events.onSentence(texts)
         }
         next()
     }

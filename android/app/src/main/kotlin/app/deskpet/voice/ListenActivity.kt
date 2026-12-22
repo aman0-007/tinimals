@@ -42,8 +42,8 @@ class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string
 
     override fun onWords(soFar: String) = brain.listen(soFar)
 
-    override fun onSentence(text: String) {
-        brain.obey(text)
+    override fun onSentence(texts: List<String>) {
+        brain.obey(texts)
         finish()
     }
 

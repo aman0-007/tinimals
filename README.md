@@ -70,6 +70,7 @@ opening chats more reliable.
 | "tap search" | Taps what has that label. |
 | "show numbers", then "tap 5" | For things without a name. |
 | "type I'm on my way", "delete that", "press enter" | Types into the open field. |
+| "change texting to testing" | Corrects a misheard word. |
 | "open Rahul's chat", "read the last message" | In WhatsApp. |
 | "send", or "message Rahul saying I'm late" | Asks first, and sends only after a yes. |
 

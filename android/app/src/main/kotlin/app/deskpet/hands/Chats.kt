@@ -26,6 +26,12 @@ class Chats(private val context: Context, private val hands: Hands) {
             ?.takeIf { field.area.top > it.area.bottom + it.area.height * 4 }?.label
     }
 
+    /**
+     * Whether nothing was written yet. WhatsApp reports the hint in its empty field as if it
+     * was typed, but shows the button to send only once there is something to send.
+     */
+    fun isEmpty(screen: Screen) = title(screen) != null && screen.sendButton == null
+
     /** Opens the chat with [wanted], from the contacts if allowed, or else by searching in WhatsApp. */
     fun open(wanted: String) {
         val now = hands.until(0) { isChat(it.app) }

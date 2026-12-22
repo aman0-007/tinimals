@@ -268,6 +268,21 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `the bubble shrinks with its words`() {
+        brain.listen("")
+        pass(300)
+        val small = window<TextView>()!!.layoutParams.width
+        brain.listen("a much longer sentence that needs more than one line of the bubble")
+        pass(300)
+        assertTrue(window<TextView>()!!.layoutParams.width > small)
+        // Android measures the view again with its old size before the window changes.
+        brain.listen("")
+        window<TextView>()!!.run { measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)) }
+        pass(300)
+        assertEquals(small, window<TextView>()!!.layoutParams.width)
+    }
+
+    @Test
     fun `each animal keeps its own names`() {
         val settings = brain.settings
         assertTrue(brain.rename("hey rusty"))
