@@ -14,6 +14,7 @@ pub enum Request {
     /// Index into the list of app names.
     OpenApp(usize),
     Remember(Entry),
+    Photo { selfie: bool },
     FlipCoin,
     Pomodoro,
     Stopwatch,
@@ -65,6 +66,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     }
     let spoken = words.concat();
     phrase(&spoken, SURE)
+        .or_else(|| photo(&words))
         .or_else(|| flashlight(&words))
         .or_else(|| open_app(&words, apps))
         .or_else(|| parse(&reminder(&words), now).ok().map(Request::Remember))
@@ -77,6 +79,19 @@ fn phrase(spoken: &str, least: f32) -> Option<Request> {
     let scored = PHRASES.iter().map(|(p, r)| (similarity(spoken, &p.replace(' ', "")), r));
     let (score, request) = scored.max_by(|a, b| a.0.total_cmp(&b.0))?;
     (score >= least).then(|| request.clone())
+}
+
+/// "click a photo", "take my picture", "selfie".
+fn photo(words: &[String]) -> Option<Request> {
+    let is_any = |word: &str, of: &[&str]| of.iter().any(|o| similarity(word, o) >= 0.75);
+    let has = |of: &[&str]| words.iter().any(|w| is_any(w, of));
+    let selfie = has(&["selfie", "selfies"]);
+    let starts = words.len() == 1 || is_any(&words[0], &["click", "take", "capture", "snap", "shoot"]);
+    if !starts || !(selfie || has(&["photo", "picture", "photograph", "pic"])) {
+        return None;
+    }
+    let of_me = words.iter().any(|w| ["me", "my", "us", "myself"].contains(&w.as_str()));
+    Some(Request::Photo { selfie: selfie || of_me })
 }
 
 fn flashlight(words: &[String]) -> Option<Request> {
@@ -138,7 +153,7 @@ fn tidy(text: &str) -> Vec<String> {
     let clean: String = text.chars().map(|c| if c.is_alphanumeric() || c == ':' { c } else if c == '\'' { '\0' } else { ' ' }).collect();
     let clean = clean.replace('\0', "").to_lowercase();
     let mut words: Vec<String> = clean.split_whitespace().map(str::to_owned).collect();
-    for polite in [&["hey", "fox"][..], &["ok", "fox"], &["fox"], &["please"], &["can", "you"], &["could", "you"]] {
+    for polite in [&["hey", "fox"][..], &["hey", "foxy"], &["ok", "fox"], &["fox"], &["foxy"], &["please"], &["can", "you"], &["could", "you"]] {
         if words.len() > polite.len() && words.iter().zip(polite).all(|(a, b)| a == b) {
             words.drain(..polite.len());
         }

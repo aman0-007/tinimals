@@ -1,52 +1,25 @@
 package app.deskpet.voice
 
-import android.Manifest.permission.RECORD_AUDIO
-import android.app.Activity
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Bundle
-import android.view.View
 import app.deskpet.R
 import app.deskpet.brain
+import app.deskpet.ui.HelperActivity
 
-/**
- * Invisible, and open only while the fox listens. Android lets an app use the
- * microphone only while one of its pages is in front. A tap anywhere cancels.
- */
-class ListenActivity : Activity(), Listener.Callback {
-    private var asked = false
-
+/** Open only while the pet listens to a sentence. */
+class ListenActivity : HelperActivity(Manifest.permission.RECORD_AUDIO, R.string.need_microphone), Listener.Callback {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        asked = state?.getBoolean(ASKED) ?: false
-        setContentView(View(this).apply {
-            contentDescription = getString(R.string.stop_listening)
-            setOnClickListener { finish() }
-        })
+        page.contentDescription = getString(R.string.stop_listening)
     }
 
-    override fun onSaveInstanceState(state: Bundle) {
-        super.onSaveInstanceState(state)
-        state.putBoolean(ASKED, asked)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        when {
-            checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED -> {
-                brain.listen("")
-                brain.listener.start(this)
-            }
-            !asked -> {
-                asked = true
-                requestPermissions(arrayOf(RECORD_AUDIO), 0)
-            }
-            else -> {
-                brain.say(getString(R.string.need_microphone))
-                finish()
-            }
-        }
+    @SuppressLint("MissingPermission") // Checked before begin().
+    override fun begin() {
+        brain.listen("")
+        brain.listener.start(this)
     }
 
     override fun onPause() {
@@ -62,14 +35,9 @@ class ListenActivity : Activity(), Listener.Callback {
         finish()
     }
 
-    override fun onFailure(reason: Int) {
-        brain.say(getString(reason))
-        finish()
-    }
+    override fun onFailure(reason: Int) = fail(reason)
 
     companion object {
-        private const val ASKED = "asked"
-
         fun open(context: Context) =
             context.startActivity(Intent(context, ListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

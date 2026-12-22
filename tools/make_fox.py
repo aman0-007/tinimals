@@ -12,6 +12,7 @@ W, H, COLS = 36, 30, 8
 O, D, L = (232, 119, 46, 255), (190, 84, 32, 255), (250, 158, 84, 255)
 C, K, N = (255, 240, 220, 255), (62, 36, 38, 255), (30, 20, 28, 255)
 P, Z, WHITE = (244, 150, 150, 255), (150, 190, 255, 255), (255, 255, 255, 255)
+SILVER, PALE_GOLD = (206, 212, 224, 255), (255, 240, 150, 255)
 STRAP = (70, 84, 120, 255)
 GREEN, PALE = (92, 184, 92, 255), (168, 226, 150, 255)
 CLEAR = (0, 0, 0, 0)
@@ -195,6 +196,26 @@ def eat(bite):
     return c
 
 
+def photo(flash):
+    """Sitting and looking through a small camera, which flashes."""
+    c = sit(1, "glad" if flash else "half", nod=1, tip=2 if flash else 0)
+    x, y = 25, 14
+    c.box((x - 1, y, x + 9, y + 7), N)
+    c.box((x + 1, y - 1, x + 3, y - 1), N)
+    c.box((x, y + 1, x + 8, y + 6), STRAP)
+    c.box((x, y + 1, x + 8, y + 2), SILVER)
+    c.box((x + 3, y + 2, x + 6, y + 6), N)
+    c.box((x + 4, y + 3, x + 5, y + 5), Z)
+    c.px(x + 4, y + 3, WHITE)
+    c.box((x - 1, y + 7, x + 2, y + 9), K)       # paw under it
+    c.px(x + 1, y + 1, (232, 60, 60, 255))
+    if flash:
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2), (0, -3), (0, 3),
+                       (3, 0), (-3, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            c.px(x + 7 + dx, y - 3 + dy, WHITE if abs(dx) + abs(dy) < 2 else PALE_GOLD)
+    return c
+
+
 def stretch(i):
     """Front low, rump up: 0 eases in, 1 is the full stretch, 2 wags."""
     c, low = Canvas(), (2, 5, 5)[i]
@@ -224,6 +245,7 @@ FRAMES = [
     eat(0), eat(1),                                                                 # 46-47
     sit(eye="half", tip=-2, nod=3, droop=True), sit(1, "shut", -2, nod=4, droop=True),  # 48-49 tired
     sit(1, nod=-1, tip=1), sit(1, nod=-2, tip=2),                                   # 50-51 watch
+    photo(False), photo(True),                                                      # 52-53 camera
 ]
 
 

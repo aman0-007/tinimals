@@ -32,6 +32,8 @@ pub enum Command {
     Timer { minutes: i64 },
     Remove { index: usize },
     Say { text: String },
+    Aim,
+    Snap,
     FlipCoin,
     Flashlight { on: bool },
     /// Words heard so far; null when the microphone is off.
@@ -184,6 +186,8 @@ impl Session {
                 c.planner.remove(index);
             }
             Command::Say { text } => c.say(text),
+            Command::Aim => c.aim(),
+            Command::Snap => c.snap(),
             Command::FlipCoin => c.flip_coin(),
             Command::Flashlight { on } => c.set_flashlight(on),
             Command::Listen { words } => c.listen(words),

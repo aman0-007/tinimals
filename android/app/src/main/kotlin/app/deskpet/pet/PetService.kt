@@ -1,26 +1,40 @@
 package app.deskpet.pet
 
+import android.Manifest.permission.RECORD_AUDIO
+import android.app.Activity
 import android.app.KeyguardManager
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
+import android.annotation.SuppressLint
 import android.provider.Settings.canDrawOverlays
 import android.view.Display
 import android.view.WindowManager
+import app.deskpet.R
 import app.deskpet.alarm.Notifications
 import app.deskpet.brain
+import app.deskpet.voice.ListenActivity
+import app.deskpet.voice.WakeListener
 
 /** Decides when the pet is on the screen, and tells it about the battery. */
 class PetService : Service() {
     private lateinit var overlay: PetOverlay
+    private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this) } }
     private val update = { updateVisibility() }
+
+    /** Android allows the microphone only after one of the app's pages was open. */
+    private var mayHear = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -32,7 +46,7 @@ class PetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(Notifications.PET_ID, Notifications(this).pet())
+        startForeground(Notifications.PET_ID, Notifications(this).pet(), FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val windows = createDisplayContext(display)
             .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
@@ -48,6 +62,11 @@ class PetService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra(FROM_PAGE, false) == true) {
+            allowHearing()
+        } else if (!mayHear && brain.settings.wakeByName) {
+            brain.say(getString(R.string.deaf))
+        }
         updateVisibility()
         return START_STICKY
     }
@@ -60,6 +79,7 @@ class PetService : Service() {
     override fun onDestroy() {
         brain.removeListener(update)
         unregisterReceiver(receiver)
+        wakeListener.stop()
         overlay.hide()
         super.onDestroy()
     }
@@ -73,7 +93,30 @@ class PetService : Service() {
         } else {
             overlay.hide()
         }
+        updateHearing()
     }
+
+    private fun allowHearing() {
+        if (mayHear || !brain.settings.wakeByName || !hasMicrophone()) return
+        val types = FOREGROUND_SERVICE_TYPE_SPECIAL_USE or FOREGROUND_SERVICE_TYPE_MICROPHONE
+        try {
+            startForeground(Notifications.PET_ID, Notifications(this).pet(), types)
+            mayHear = true
+        } catch (e: SecurityException) {
+            Log.w("Deskpet", "The page was closed too soon", e)
+        } catch (e: IllegalStateException) {
+            Log.w("Deskpet", "The page was closed too soon", e)
+        }
+    }
+
+    /** Waits for the pet's name only while the pet can be seen. */
+    @SuppressLint("MissingPermission") // Checked before mayHear is set, and Android restarts the app if it is taken away.
+    private fun updateHearing() {
+        val name = if (mayHear && brain.isVisible) brain.wakeWord else null
+        if (name != null) wakeListener.start(name) else wakeListener.stop()
+    }
+
+    private fun hasMicrophone() = checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED
 
     private fun isScreenInUse() = getSystemService(PowerManager::class.java).isInteractive &&
         !getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -90,10 +133,14 @@ class PetService : Service() {
     }
 
     companion object {
+        private const val FROM_PAGE = "from page"
+
         /** Starts the pet if it is switched on and allowed to appear. */
         fun sync(context: Context) {
             if (context.brain.settings.enabled && canDrawOverlays(context)) {
-                context.startForegroundService(Intent(context, PetService::class.java))
+                context.startForegroundService(
+                    Intent(context, PetService::class.java).putExtra(FROM_PAGE, context is Activity),
+                )
             }
         }
     }

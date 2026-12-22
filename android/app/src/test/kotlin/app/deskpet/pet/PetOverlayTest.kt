@@ -9,13 +9,18 @@ import android.hardware.camera2.CameraManager
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import app.deskpet.R
 import app.deskpet.brain
+import app.deskpet.camera.SnapActivity
 import app.deskpet.core.Brain
+import app.deskpet.ui.MainActivity
 import app.deskpet.voice.ListenActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -116,6 +122,53 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `opens the camera page for a selfie and poses`() {
+        brain.obey("hey foxy, click a selfie")
+        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals(SnapActivity::class.java.name, started.component?.className)
+        assertTrue(started.getBooleanExtra("selfie", false))
+        brain.aim()
+        brain.say("3")
+        pass(100)
+        picture("photo")
+    }
+
+    @Test
+    fun `listens for its names only when asked to and not while talking`() {
+        assertNull(brain.wakeWord)
+        brain.settings.wakeByName = true
+        assertEquals("▁HE Y ▁F O X/▁HE Y ▁F O X Y", brain.wakeWord)
+        assertFalse(brain.rename("fox"))
+        assertTrue(brain.rename("hello buddy"))
+        assertEquals("▁HE LL O ▁BU D D Y", brain.wakeWord)
+        brain.listen("")
+        assertNull(brain.wakeWord)
+        brain.listen(null)
+        assertNotNull(brain.wakeWord)
+    }
+
+    @Test
+    fun `the app page shows the voice settings`() {
+        val page = Robolectric.buildActivity(MainActivity::class.java).setup().get().window.decorView
+        val scroll = page.findViewsOfType<ScrollView>().first()
+        val content = scroll.getChildAt(0)
+        content.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        content.layout(0, 0, content.measuredWidth, content.measuredHeight)
+        val bitmap = Bitmap.createBitmap(content.width, content.height, Bitmap.Config.ARGB_8888)
+        content.draw(Canvas(bitmap).apply { drawColor(Color.WHITE) })
+        save(bitmap, "app")
+        val names = page.findViewsOfType<EditText>().map { it.text.toString() }
+        assertTrue("$names", "hey fox, hey foxyy" in names)
+    }
+
+    private inline fun <reified T : View> View.findViewsOfType(): List<T> {
+        val all = generateSequence(listOf(this)) { level ->
+            level.filterIsInstance<ViewGroup>().flatMap { group -> List(group.childCount, group::getChildAt) }.ifEmpty { null }
+        }
+        return all.flatten().filterIsInstance<T>().toList()
+    }
+
+    @Test
     fun `opens the menu when held and flips from there`() {
         overlay.onHold()
         pass(100)
@@ -155,7 +208,11 @@ class PetOverlayTest {
             view.draw(canvas)
             canvas.restore()
         }
+        save(screen, name)
+    }
+
+    private fun save(bitmap: Bitmap, name: String) {
         val folder = File(System.getProperty("deskpet.pictures")!!).apply { mkdirs() }
-        File(folder, "$name.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

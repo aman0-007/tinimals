@@ -25,10 +25,17 @@ Needs Android 12 or newer.
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
   This uses the phone's own speech recognition, which may send the sound to its maker, such as Google.
   The microphone is on only while the fox says "Listening...".
+- Switch on *Wake up to its name* in the app to say "hey fox" instead of double-tapping. The names can be changed there.
+  A small model on the phone waits for them, only while the fox is on the screen. After a restart, double-tap once first.
+- "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Deskpet.
+- The fox talks in chirps, as a tiny robot, or not at all.
 - While the flashlight is on, however it was switched on, the fox wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
 
 ### Build
+
+The first build downloads the wake-word engine and model ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)),
+about 75 MB, and checks their SHA-256.
 
 Needs JDK 17 or newer, the Android SDK (platform 36, NDK 28.2.13676358) and Rust with:
 
@@ -58,7 +65,8 @@ Then add `deskpet.keystore=/path/to/deskpet.keystore` and `deskpet.password=...`
 |---|---|
 | `core` | `Engine` wraps the Rust pet. `Brain` is the one shared pet that everything else uses. |
 | `pet` | The floating window, bubble and menu. `PetService` decides when they show. |
-| `voice` | Listening to a sentence with the phone's speech recognition. What it means is decided in `crates/core/src/voice.rs`. |
+| `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`. |
+| `camera` | Taking a photo without the camera app. |
 | `device` | The flashlight and the installed apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
 | `ui` | The app's own screens, made from the small building blocks in `Widgets.kt`. |

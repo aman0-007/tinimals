@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.annotation.StringRes
 import app.deskpet.R
+import app.deskpet.camera.SnapActivity
 import app.deskpet.core.Area
 import app.deskpet.core.Brain
 import app.deskpet.ui.CardDrawable
@@ -71,6 +72,8 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         for (minutes in TIMERS) item(context.getString(R.string.timer_minutes, minutes)) { brain.startTimer(minutes) }
         item(if (status.pomodoro == null) R.string.start_pomodoro else R.string.stop_pomodoro, brain::togglePomodoro)
         item(if (status.stopwatch) R.string.stop_stopwatch else R.string.start_stopwatch, brain::toggleStopwatch)
+        item(R.string.take_photo) { SnapActivity.open(context, selfie = false) }
+        item(R.string.take_selfie) { SnapActivity.open(context, selfie = true) }
         item(R.string.flip_coin, brain::flipCoin)
         item(if (brain.isFlashlightOn) R.string.flashlight_off else R.string.flashlight_on, brain::toggleFlashlight)
         item(if (status.sleeping) R.string.wake_up else R.string.sleep, brain::toggleSleep)

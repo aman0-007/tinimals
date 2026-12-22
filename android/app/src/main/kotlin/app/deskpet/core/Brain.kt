@@ -9,7 +9,10 @@ import app.deskpet.alarm.Notifications
 import app.deskpet.alarm.Ringer
 import app.deskpet.device.Apps
 import app.deskpet.device.Flashlight
+import app.deskpet.camera.SnapActivity
 import app.deskpet.voice.Listener
+import app.deskpet.voice.PetVoice
+import app.deskpet.voice.WakeWords
 import java.io.File
 
 /**
@@ -35,6 +38,8 @@ class Brain(private val context: Context) {
     private val notifications = Notifications(context)
     private val ringer = Ringer(context, settings, notifications)
     private val apps = Apps(context)
+    private val voice = PetVoice(context)
+    private val wakeWords = WakeWords(context.assets.read("wake/pieces.txt").decodeToString())
     private val flashlight = Flashlight(context) {
         engine.setFlashlight(it)
         changed()
@@ -62,9 +67,12 @@ class Brain(private val context: Context) {
     /** Moves the pet and its reminders on; the result is in [picture] and [speech]. */
     fun step(seconds: Float) {
         val news = engine.step(seconds, isVisible, picture) ?: return
+        val before = speech
         speech = news.speech
         news.unseen.forEach(notifications::showNote)
         news.ring?.let(ringer::start)
+        speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
+            ?.let { voice.speak(it.text, settings.voice) }
         if (news.save) save()
         if (news.ring != null) listeners.toList().forEach { it() }
     }
@@ -105,16 +113,41 @@ class Brain(private val context: Context) {
         if (!flashlight.set(!flashlight.isOn)) say(context.getString(R.string.no_flashlight))
     }
 
+    /** True while the microphone belongs to a conversation. */
+    var isListening = false
+        private set
+
+    /** The names to wake up to in the model's spelling, or null to not listen. */
+    val wakeWord get() = if (settings.wakeByName && !isListening) wakeWords.encode(settings.names) else null
+
+    /** Returns false if the wake-word model cannot listen for these [names]. */
+    fun rename(names: String): Boolean {
+        val isUsable = wakeWords.encode(names) != null
+        if (isUsable) settings.names = names.trim()
+        return isUsable
+    }
+
+    fun aim() = act { engine.aim() }
+
+    fun snap(words: String) = act {
+        engine.say(words)
+        engine.snap()
+    }
+
     fun listen(words: String?) {
+        if (words != null && !isListening) voice.stop()
+        isListening = words != null
         engine.listen(words)
         changed()
     }
 
     fun obey(text: String) {
+        isListening = false
         val apps = apps.list()
         when (val deed = act { engine.obey(text, apps.map { it.name }) }) {
             is Deed.OpenApp -> open(apps[deed.index])
             is Deed.Flashlight -> if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight))
+            is Deed.TakePhoto -> SnapActivity.open(context, deed.selfie)
             Deed.Hide -> settings.enabled = false
             null -> {}
         }
