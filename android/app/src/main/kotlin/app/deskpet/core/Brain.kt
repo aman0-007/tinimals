@@ -9,7 +9,10 @@ import app.deskpet.alarm.Notifications
 import app.deskpet.alarm.Ringer
 import app.deskpet.device.Apps
 import app.deskpet.device.Flashlight
+import app.deskpet.camera.Darkroom
+import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
+import app.deskpet.ui.FoxView
 import app.deskpet.voice.Listener
 import app.deskpet.voice.PetVoice
 import app.deskpet.voice.WakeWords
@@ -32,12 +35,16 @@ class Brain(private val context: Context) {
     /** Set while the pet is out on the screen. */
     var isVisible = false
 
+    /** Shows a new photo. */
+    var onPrint: (Photo) -> Unit = {}
+
     private val file = MemoryFile(File(context.filesDir, "memory.json"))
     private val engine = openEngine()
     private val scheduler = AlarmScheduler(context)
     private val notifications = Notifications(context)
     private val ringer = Ringer(context, settings, notifications)
     private val apps = Apps(context)
+    private val darkroom = Darkroom(context)
     private val voice = PetVoice(context)
     private val wakeWords = WakeWords(context.assets.read("wake/pieces.txt").decodeToString())
     private val flashlight = Flashlight(context) {
@@ -127,11 +134,21 @@ class Brain(private val context: Context) {
         return isUsable
     }
 
-    fun aim() = act { engine.aim() }
+    fun aim() {
+        darkroom.warmUp()
+        act { engine.aim() }
+    }
 
-    fun snap(words: String) = act {
-        engine.say(words)
-        engine.snap()
+    /** The camera took [jpeg]: saves it, and shows a print of it. */
+    fun develop(jpeg: ByteArray) {
+        val stamp = if (settings.watermark) character.picture(FoxView.SITTING) else null
+        darkroom.develop(jpeg, stamp) { photo ->
+            if (photo != null) onPrint(photo) else say(context.getString(R.string.photo_not_saved))
+        }
+        act {
+            engine.say(context.getString(R.string.photo_taken))
+            engine.snap()
+        }
     }
 
     fun listen(words: String?) {

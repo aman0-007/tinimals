@@ -17,6 +17,7 @@ const SNOOZE: i64 = 5 * 60;
 const LOW_BATTERY: u8 = 15;
 const LISTENING: f32 = 20.0;
 const AIMING: f32 = 8.0;
+const PRINTING: f32 = 7.0;
 /// The headlamp glows brighter and dimmer at this pace, in seconds.
 const GLOW: f32 = 0.45;
 /// Brightness over time: it warms up, then breathes.
@@ -250,12 +251,15 @@ impl Companion {
 
     /// Holds up the camera while the app counts down.
     pub fn aim(&mut self) {
+        // Towards the open side, where there is room for the print.
+        let area = self.world.nearest(self.pet.x, self.pet.y);
+        self.pet.facing_left = self.pet.x > area.x + area.w / 2.0;
         self.pet.pose(State::Aim, AIMING);
     }
 
-    /// The photo was taken.
+    /// The photo was taken: flashes, then keeps still while the print comes out.
     pub fn snap(&mut self) {
-        self.pet.pose(State::Snap, 0.7);
+        self.pet.pose(State::Snap, PRINTING);
     }
 
     /// The device's flashlight went on or off; the pet wears a headlamp.

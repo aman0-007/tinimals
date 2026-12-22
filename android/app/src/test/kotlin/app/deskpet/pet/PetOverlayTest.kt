@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -19,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import app.deskpet.R
 import app.deskpet.brain
+import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
 import app.deskpet.camera.watermark
 import app.deskpet.ui.FoxView
@@ -173,6 +176,34 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `a small print slides out of the camera and goes away`() {
+        val small = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).drawRect(0f, 200f, 300f, 400f, Paint().apply { color = Color.rgb(90, 170, 90) })
+            Canvas(this).drawRect(0f, 0f, 300f, 200f, Paint().apply { color = Color.rgb(120, 190, 240) })
+        }
+        brain.aim()
+        pass(300)
+        brain.onPrint(Photo(Uri.parse("content://photo/1"), small))
+        pass(300)
+        picture("print-sliding")
+        pass(1200)
+        picture("print-out")
+        val print = window<PrintView>()!!.layoutParams as LayoutParams
+        assertTrue(print.x >= 0 && print.x + print.width <= 1080 && print.width < 1080 / 5)
+        pass(4500)
+        assertNull(window<PrintView>())
+    }
+
+    @Test
+    fun `a tap on the print opens the photo`() {
+        brain.onPrint(Photo(Uri.parse("content://photo/1"), Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)))
+        window<PrintView>()!!.performClick()
+        val opened = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("content://photo/1", opened.dataString)
+        assertNull(window<PrintView>())
+    }
+
+    @Test
     fun `puts a small fox into the corner of a photo`() {
         val photo = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(90, 140, 190)) }
         val jpeg = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
@@ -182,7 +213,7 @@ class PetOverlayTest {
         assertEquals(1200 to 1600, result.width to result.height)
         fun changed(x: Int, y: Int) = Color.blue(result.getPixel(x, y)) !in 180..200
         val touched = (0 until 1600 step 4).flatMap { y -> (0 until 1200 step 4).map { it to y } }.filter { (x, y) -> changed(x, y) }
-        assertTrue(touched.isNotEmpty() && touched.all { (x, y) -> x > 1000 && y > 1400 })
+        assertTrue(touched.isNotEmpty() && touched.all { (x, y) -> x < 200 && y > 1400 })
     }
 
     @Test
@@ -222,6 +253,7 @@ class PetOverlayTest {
             view.layout(0, 0, at.width, at.height)
             canvas.save()
             canvas.translate(at.x.toFloat(), at.y.toFloat())
+            canvas.clipRect(0, 0, at.width, at.height)
             view.draw(canvas)
             canvas.restore()
         }
