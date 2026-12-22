@@ -50,10 +50,10 @@ jobs:
             echo "$KEYSTORE" | base64 --decode > "$store"
             echo "own=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::No signing key in the repository's secrets. This APK has a throwaway key and cannot update an installed Deskpet."
+            echo "::warning::No signing key in the repository's secrets. This APK has a throwaway key and cannot update an installed Tinimals."
             PASSWORD="$(openssl rand -hex 16)"
             keytool -genkeypair -keystore "$store" -alias deskpet -keyalg RSA -keysize 3072 -validity 365 \
-              -dname "CN=Deskpet test build" -storepass "$PASSWORD" -keypass "$PASSWORD"
+              -dname "CN=Tinimals test build" -storepass "$PASSWORD" -keypass "$PASSWORD"
           fi
           mkdir -p ~/.gradle
           printf 'deskpet.keystore=%s\ndeskpet.password=%s\n' "$store" "$PASSWORD" >> ~/.gradle/gradle.properties
@@ -66,13 +66,13 @@ jobs:
         id: apk
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
-          cp "$APK" "deskpet-$version.apk"
+          cp "$APK" "tinimals-$version.apk"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: deskpet-${{ steps.apk.outputs.version }}
-          path: deskpet-${{ steps.apk.outputs.version }}.apk
+          name: tinimals-${{ steps.apk.outputs.version }}
+          path: tinimals-${{ steps.apk.outputs.version }}.apk
 
       # One release per version. Further pushes with the same version replace its APK.
       - name: Publish the release
@@ -82,9 +82,9 @@ jobs:
           VERSION: ${{ steps.apk.outputs.version }}
         run: |
           if gh release view "v$VERSION" > /dev/null 2>&1; then
-            gh release upload "v$VERSION" "deskpet-$VERSION.apk" --clobber
+            gh release upload "v$VERSION" "tinimals-$VERSION.apk" --clobber
           else
-            gh release create "v$VERSION" "deskpet-$VERSION.apk" --target "$GITHUB_SHA" --title "Deskpet $VERSION" --generate-notes
+            gh release create "v$VERSION" "tinimals-$VERSION.apk" --target "$GITHUB_SHA" --title "Tinimals $VERSION" --generate-notes
           fi
 
       - name: Remove the signing key

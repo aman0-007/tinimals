@@ -1,7 +1,10 @@
-# Deskpet
+# Tinimals
 
-A small pixel fox that lives on your Android screen. It walks over your other apps, keeps your reminders,
-answers to "hey fox", takes your photos and has moods of its own.
+Tiny pixel animals that live on your Android screen. They walk over your other apps, keep your reminders,
+answer to their name, take your photos and have moods of their own.
+
+The first one is a **fox**. More animals are planned, and each is just a folder of drawings: see
+[Adding an animal](#adding-an-animal).
 
 ![The fox flipping a coin, wearing a headlamp, listening, and printing a photo](docs/preview.png)
 
@@ -11,9 +14,11 @@ answers to "hey fox", takes your photos and has moods of its own.
 - **Photos by voice**, with the back or front camera, without opening the camera app.
 - **Light:** the pet itself is written in Rust and sleeps whenever nothing moves.
 
+[![Build the Android app](https://github.com/aman0-007/tinimals/actions/workflows/build.yml/badge.svg)](https://github.com/aman0-007/tinimals/actions/workflows/build.yml)
+
 ## Install
 
-Download the newest APK from this repository's **Releases** page, open it on the phone and allow the installation.
+Download the newest APK from the [Releases](https://github.com/aman0-007/tinimals/releases) page, open it on the phone and allow the installation.
 It needs Android 12 or newer. The app then lists the permissions it needs, and why.
 
 ## What is where
@@ -23,7 +28,7 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 | `crates/core` | The pet itself: behaviour, physics, moods, planner, reminder text. No platform code. |
 | `crates/android` | A thin bridge that lets the Kotlin app use the core. |
 | `android` | The Android app: floating window, alarms and screens. |
-| `characters/fox` | The fox: a sprite sheet and its animation list, shared by every platform. |
+| `characters` | One folder per animal, shared by every platform, and the coin. |
 | `tools` | Scripts that draw the fox and make the Android icons and chime. |
 
 `Companion` in the core runs everything at once. An app calls `advance` whenever
@@ -39,11 +44,25 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
 - Switch on *Wake up to its name* in the app to say "hey fox" instead of double-tapping. The names can be changed there.
   A small model on the phone waits for them, only while the fox is on the screen. After a restart, double-tap once first.
-- "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Deskpet,
+- "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Tinimals,
   with a small fox in the left corner unless that is switched off.
 - The fox talks in chirps, as a tiny robot, or not at all.
 - While the flashlight is on, however it was switched on, the fox wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
+
+## Adding an animal
+
+An animal is a folder in `characters` with:
+
+| File | What it is |
+|---|---|
+| `character.toml` | Its name, the size of a cell, and which cells make up each animation. |
+| `sheet.png` | All its poses in one picture, in cells of the same size. |
+| `lamp.png` | The same cells again with a headlamp, once for each of three brightnesses. |
+
+`idle`, `walk`, `sleep`, `drag`, `fall` and `land` are required. Any other animation falls back to one of those.
+The movement, moods, reminders and voice work the same for every animal. The app always shows the fox for now;
+a way to choose comes with the second animal.
 
 ## Privacy
 
@@ -92,10 +111,13 @@ the run, and published under **Releases** if the repository has your key. Add it
 | `DESKPET_KEYSTORE` | The keystore as text: `base64 -w0 deskpet.keystore` |
 | `DESKPET_PASSWORD` | Its password |
 
-Without them the APK gets a throwaway key, so it cannot update an installed Deskpet.
+Without them the APK gets a throwaway key, so it cannot update an installed Tinimals.
 For a new version, raise `version` in `Cargo.toml` and run `cargo build` to update `Cargo.lock`.
 
 ## Code map
+
+Inside the code the project still has its first name, `deskpet`. The app's ID has to stay `app.deskpet`, because
+Android would treat anything else as a different app.
 
 | Package | Job |
 |---|---|
