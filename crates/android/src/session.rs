@@ -119,6 +119,11 @@ impl Session {
 
     /// Advances the pet and says where to draw it. `millis` is UTC time and
     /// `offset` the seconds to local time. Returns JSON if there is news.
+    pub fn change(&mut self, manifest: &str, sheet: &[u8]) -> Result<(), String> {
+        self.companion.set_character(Character::load(manifest, sheet)?);
+        Ok(())
+    }
+
     pub fn step(&mut self, dt: f32, millis: i64, offset: i64, visible: bool, out: &mut Picture) -> Option<String> {
         let now = Clock { unix: millis.div_euclid(1000), offset };
         let news = self.companion.advance(dt, &now, visible);

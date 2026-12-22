@@ -1,0 +1,25 @@
+package app.deskpet.core
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import app.deskpet.R
+
+/**
+ * The animals to choose from. To add one, draw it with tools/make_animals.py
+ * and add a line here; [id] is its folder in the assets.
+ */
+enum class Animal(
+    val id: String,
+    @param:StringRes val label: Int,
+    /** Its face, for notifications. */
+    @param:DrawableRes val icon: Int,
+    /** What it answers to until the user changes it. */
+    val names: String,
+    /** How high its voice is; the fox is 1. */
+    val pitch: Float,
+) {
+    FOX("fox", R.string.fox, R.drawable.ic_fox, "hey fox, hey foxyy", 1f),
+    PANDA("panda", R.string.panda, R.drawable.ic_panda, "hey panda", 0.8f),
+    LION("lion", R.string.lion, R.drawable.ic_lion, "hey lion", 0.6f),
+    STORMY("stormy", R.string.stormy, R.drawable.ic_stormy, "hey stormy", 1.35f),
+}

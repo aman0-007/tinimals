@@ -12,8 +12,9 @@ const BASE: f32 = 560.0;
 /// Notes that sound well together in any order, in semitones.
 const NOTES: [f32; 6] = [0.0, 2.0, 4.0, 7.0, 9.0, 12.0];
 
-/// Mono samples at `BABBLE_RATE`. The same words always sound the same.
-pub fn babble(text: &str) -> Vec<i16> {
+/// Mono samples at `BABBLE_RATE`. `height` of 1 is the usual pitch, and 2 an
+/// octave higher. The same words always sound the same.
+pub fn babble(text: &str, height: f32) -> Vec<i16> {
     let mut out = Vec::new();
     let mut letters = text.chars().filter(|c| c.is_alphanumeric()).count().min(MOST_LETTERS);
     for c in text.trim().chars() {
@@ -26,7 +27,7 @@ pub fn babble(text: &str) -> Vec<i16> {
         }
         letters -= 1;
         let note = NOTES[c.to_ascii_lowercase() as usize % NOTES.len()];
-        let pitch = BASE * 2f32.powf(note / 12.0);
+        let pitch = BASE * height * 2f32.powf(note / 12.0);
         if letters == 0 {
             // Up for a question or a cheer, down otherwise.
             let bend = if text.trim_end().ends_with(['!', '?']) { 0.7 } else { -0.25 };

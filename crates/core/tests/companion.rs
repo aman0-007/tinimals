@@ -268,11 +268,46 @@ fn poses_with_a_camera_for_a_photo() {
 #[test]
 fn babbles_the_same_way_every_time() {
     use deskpet_core::{babble, BABBLE_RATE};
-    let hello = babble("Hello!");
-    assert_eq!(hello, babble("Hello!"));
-    assert_ne!(hello, babble("Hello?!no"));
+    let hello = babble("Hello!", 1.0);
+    assert_eq!(hello, babble("Hello!", 1.0));
+    assert_ne!(hello, babble("Hello?!no", 1.0));
     assert!((0.3..0.7).contains(&(hello.len() as f32 / BABBLE_RATE as f32)));
     assert!(hello.iter().any(|s| s.abs() > 8000) && hello.iter().all(|s| s.abs() < 26_000));
-    assert!(babble("").is_empty() && babble("?!").is_empty());
-    assert!(babble(&"long ".repeat(500)).len() < 4 * BABBLE_RATE as usize);
+    assert!(babble("", 1.0).is_empty() && babble("?!", 1.0).is_empty());
+    assert!(babble(&"long ".repeat(500), 1.0).len() < 4 * BABBLE_RATE as usize);
+}
+
+/// Every animal can do everything the fox can.
+#[test]
+fn all_animals_have_every_animation() {
+    let load = |id: &str| {
+        let folder = format!("{}/../../characters/{id}", env!("CARGO_MANIFEST_DIR"));
+        let toml = std::fs::read_to_string(format!("{folder}/character.toml")).unwrap();
+        (Character::load(&toml, &std::fs::read(format!("{folder}/sheet.png")).unwrap()).unwrap(), toml)
+    };
+    let (fox, toml) = load("fox");
+    let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
+    assert_eq!(names.len(), 19);
+    for id in ["panda", "lion", "stormy"] {
+        let (animal, toml) = load(id);
+        assert_eq!((animal.width, animal.height, animal.frames.len()), (fox.width, fox.height, fox.frames.len()));
+        for name in &names {
+            assert!(toml.contains(&format!("[animations.{name}]")), "{id} cannot {name}");
+            for &cell in &animal.animation(name).frames {
+                assert!(animal.frames[cell].rgba.iter().any(|&b| b > 0), "{id}: {name} is empty");
+                assert_ne!(animal.frames[cell].rgba, fox.frames[cell].rgba, "{id}: {name} is still a fox");
+            }
+        }
+    }
+}
+
+#[test]
+fn becomes_another_animal_and_keeps_everything() {
+    let mut c = companion();
+    assert_eq!(c.obey("timer ten minutes", &[], &NOW), None);
+    let (x, bottom, w) = (c.pet.x, c.pet.y, c.pet.w);
+    c.set_character(fox());
+    assert_eq!((c.pet.x, c.pet.y, c.pet.w), (x, bottom, w));
+    assert_eq!((c.pet.state(), c.planner.entries().len()), (State::Happy, 1));
+    c.advance(0.5, &later(1), true);
 }

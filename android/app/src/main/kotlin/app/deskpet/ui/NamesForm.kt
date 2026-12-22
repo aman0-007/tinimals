@@ -33,6 +33,12 @@ class NamesForm(context: Context, private val brain: Brain) : LinearLayout(conte
         addView(note)
     }
 
+    /** Shows the names of another animal. */
+    fun reload() {
+        names.setText(brain.settings.names)
+        note.setText(R.string.names_help)
+    }
+
     private fun save() {
         val ok = brain.rename(names.text.toString())
         note.setText(if (ok) R.string.names_saved else R.string.names_bad)

@@ -11,8 +11,8 @@ import java.time.format.DateTimeFormatter
 
 /** Saves [jpeg] where the Gallery app finds it, in an album of its own. */
 @Throws(IOException::class)
-fun Context.saveToGallery(jpeg: ByteArray): Uri {
-    val name = "Fox_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+fun Context.saveToGallery(jpeg: ByteArray, title: String): Uri {
+    val name = title + "_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
     val about = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")

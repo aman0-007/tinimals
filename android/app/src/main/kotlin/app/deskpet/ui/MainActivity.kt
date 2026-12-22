@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import app.deskpet.R
 import app.deskpet.brain
+import app.deskpet.core.Animal
 import app.deskpet.core.Status
 import app.deskpet.pet.PetService
 import kotlin.math.roundToInt
@@ -28,6 +29,8 @@ class MainActivity : Activity() {
         }
     }
     private val wake by lazy { toggle(R.string.wake_by_name, settings.wakeByName, ::setWake) }
+    private val portrait by lazy { PetPortrait(this, brain.character, PetPortrait.SITTING) }
+    private val names by lazy { NamesForm(this, brain) }
     private val setup by lazy { card(R.string.setup) {} }
     private val mood by lazy { text("") }
     private val today by lazy { DayView(this) }
@@ -41,6 +44,7 @@ class MainActivity : Activity() {
             column {
                 addView(header())
                 addView(setup)
+                addView(card(R.string.your_pet) { addView(AnimalPicker(context, settings.animal, ::choose)) })
                 addView(card(R.string.reminders) {
                     addView(ReminderForm(context, brain) {})
                     addView(reminders)
@@ -77,7 +81,7 @@ class MainActivity : Activity() {
 
     private fun header() = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(FoxView(context, brain.character, FoxView.SITTING), LinearLayout.LayoutParams(dp(110), dp(92)))
+        addView(portrait, LinearLayout.LayoutParams(dp(110), dp(92)))
         addView(column {
             addView(text(getString(R.string.app_name), 24f, bold = true))
             addView(showPet)
@@ -111,7 +115,14 @@ class MainActivity : Activity() {
         }
         addView(row(getString(R.string.voice), style))
         addView(wake)
-        addView(NamesForm(context, brain))
+        addView(names)
+    }
+
+    private fun choose(animal: Animal) {
+        settings.animal = animal
+        portrait.character = brain.character
+        names.reload()
+        brain.say(getString(R.string.new_pet, getString(animal.label)))
     }
 
     private fun setWake(on: Boolean) {

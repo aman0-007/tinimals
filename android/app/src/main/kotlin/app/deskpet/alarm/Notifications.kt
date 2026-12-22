@@ -9,9 +9,10 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import app.deskpet.R
 import app.deskpet.core.Ring
+import app.deskpet.core.Settings
 import app.deskpet.ui.MainActivity
 
-class Notifications(private val context: Context) {
+class Notifications(private val context: Context, private val settings: Settings) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     init {
@@ -33,6 +34,9 @@ class Notifications(private val context: Context) {
         .setOngoing(true)
         .addAction(action(R.string.hide, ActionReceiver.HIDE))
         .build()
+
+    /** Shows another animal's face; only while the pet is running. */
+    fun refreshPet() = manager.notify(PET_ID, pet())
 
     fun showRing(ring: Ring) {
         val dismiss = ActionReceiver.intent(context, ActionReceiver.DISMISS)
@@ -59,7 +63,7 @@ class Notifications(private val context: Context) {
         NotificationChannel(id, context.getString(name), importance)
 
     private fun builder(channel: String) = Notification.Builder(context, channel)
-        .setSmallIcon(R.drawable.ic_fox)
+        .setSmallIcon(settings.animal.icon)
         .setColor(context.getColor(R.color.accent))
         .setContentIntent(activity(MainActivity::class.java))
 

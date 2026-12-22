@@ -27,6 +27,9 @@ pub enum Request {
     TellBattery,
 }
 
+/// Said before a request, as in "hey fox, flip a coin".
+const PETS: [&str; 5] = ["fox", "foxy", "panda", "lion", "stormy"];
+
 const PHRASES: [(&str, Request); 29] = [
     ("flip a coin", Request::FlipCoin),
     ("toss a coin", Request::FlipCoin),
@@ -153,7 +156,13 @@ fn tidy(text: &str) -> Vec<String> {
     let clean: String = text.chars().map(|c| if c.is_alphanumeric() || c == ':' { c } else if c == '\'' { '\0' } else { ' ' }).collect();
     let clean = clean.replace('\0', "").to_lowercase();
     let mut words: Vec<String> = clean.split_whitespace().map(str::to_owned).collect();
-    for polite in [&["hey", "fox"][..], &["hey", "foxy"], &["ok", "fox"], &["fox"], &["foxy"], &["please"], &["can", "you"], &["could", "you"]] {
+    let is_pet = |w: &String| PETS.contains(&w.as_str());
+    if words.len() > 2 && ["hey", "ok", "hi", "hello"].contains(&words[0].as_str()) && is_pet(&words[1]) {
+        words.drain(..2);
+    } else if words.len() > 1 && is_pet(&words[0]) {
+        words.remove(0);
+    }
+    for polite in [&["please"][..], &["can", "you"], &["could", "you"]] {
         if words.len() > polite.len() && words.iter().zip(polite).all(|(a, b)| a == b) {
             words.drain(..polite.len());
         }

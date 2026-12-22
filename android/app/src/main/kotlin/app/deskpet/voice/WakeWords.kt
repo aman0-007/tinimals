@@ -12,8 +12,14 @@ class WakeWords(table: String) {
 
     /** The model's spelling of all [names], or null if one of them cannot be used. */
     fun encode(names: String): String? {
-        val each = split(names).map { encodeName(it) ?: return null }
-        return each.joinToString("/").ifEmpty { null }
+        val each = split(names).flatMap { name -> listOf(encodeName(name) ?: return null) + alikes(name).mapNotNull(::encodeName) }
+        return each.distinct().joinToString("/").ifEmpty { null }
+    }
+
+    /** What the model often hears instead, measured with many voices. */
+    private fun alikes(name: String): List<String> = ALIKES.flatMap { (word, others) ->
+        val whole = Regex("\\b$word\\b", RegexOption.IGNORE_CASE)
+        if (whole.containsMatchIn(name)) others.map { whole.replace(name, it) } else emptyList()
     }
 
     private fun encodeName(name: String): String? {
@@ -42,6 +48,7 @@ class WakeWords(table: String) {
     companion object {
         private const val WORD_START = '▁'
         private const val MIN_LETTERS = 5
+        private val ALIKES = mapOf("panda" to listOf("pander", "pande"), "lion" to listOf("line"), "stormy" to listOf("stormi", "story"))
 
         fun split(names: String): List<String> =
             names.split(',', '\n').map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }

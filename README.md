@@ -3,10 +3,10 @@
 Tiny pixel animals that live on your Android screen. They walk over your other apps, keep your reminders,
 answer to their name, take your photos and have moods of their own.
 
-The first one is a **fox**. More animals are planned, and each is just a folder of drawings: see
-[Adding an animal](#adding-an-animal).
+Choose a **fox**, a **panda**, a **lion** or **Stormy**, a spark squirrel with a glowing tail. Each has every animation,
+a coin, a voice and a name of its own. You can also [add an animal](#adding-an-animal).
 
-![The fox flipping a coin, wearing a headlamp, listening, and printing a photo](docs/preview.png)
+![The four animals, each flipping its own coin](docs/preview.png)
 
 - **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
@@ -28,26 +28,29 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 | `crates/core` | The pet itself: behaviour, physics, moods, planner, reminder text. No platform code. |
 | `crates/android` | A thin bridge that lets the Kotlin app use the core. |
 | `android` | The Android app: floating window, alarms and screens. |
-| `characters` | One folder per animal, shared by every platform, and the coin. |
-| `tools` | Scripts that draw the fox and make the Android icons and chime. |
+| `characters` | One folder per animal, shared by every platform. |
+| `tools` | Scripts that draw the animals and make the Android icons and chime. |
 
 `Companion` in the core runs everything at once. An app calls `advance` whenever
 `next_wake` says so, draws the pet where it is told, and acts on the returned `News`.
 
 ## Using it
 
-- **Drag or throw** the fox. **Tap** it to pet it, or to stop an alarm. **Hold** it for the menu.
+- **Choose your pet** in the app. Your reminders and settings stay when you change it.
+- **Drag or throw** the pet. **Tap** it to pet it, or to stop an alarm. **Hold** it for the menu.
 - **Drop it at the side of the screen** and it peeks out from there. Tap it to call it back.
 - **Reminders** are typed the way you say them: `tea 10m`, `call mom at 5pm`,
   `drink water every hour`, `vitamins every day at 9am`, `exam 31 dec`.
-- **Double-tap** the fox (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
+- **Double-tap** the pet (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
-- Switch on *Wake up to its name* in the app to say "hey fox" instead of double-tapping. The names can be changed there.
-  A small model on the phone waits for them, only while the fox is on the screen. After a restart, double-tap once first.
+- Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion" or "hey stormy" instead of
+  double-tapping. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
+  also wakes it.
+  A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.
 - "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Tinimals,
-  with a small fox in the left corner unless that is switched off.
-- The fox talks in chirps, as a tiny robot, or not at all.
-- While the flashlight is on, however it was switched on, the fox wears a headlamp.
+  with your pet in the left corner unless that is switched off.
+- The pet talks in chirps, as a tiny robot, or not at all.
+- While the flashlight is on, however it was switched on, the pet wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
 
 ## Adding an animal
@@ -59,18 +62,22 @@ An animal is a folder in `characters` with:
 | `character.toml` | Its name, the size of a cell, and which cells make up each animation. |
 | `sheet.png` | All its poses in one picture, in cells of the same size. |
 | `lamp.png` | The same cells again with a headlamp, once for each of three brightnesses. |
+| `coin.png` | Its coin in seven cells, turning from heads over the edge to tails. |
 
 `idle`, `walk`, `sleep`, `drag`, `fall` and `land` are required. Any other animation falls back to one of those.
-The movement, moods, reminders and voice work the same for every animal. The app always shows the fox for now;
-a way to choose comes with the second animal.
+The movement, moods, reminders and voice work the same for every animal.
+
+`tools/make_animals.py` draws all of this. The poses are shared, so a new animal is a small class with its colours, tail,
+ears and markings, plus a coin. Then run `tools/make_android_assets.py` for its notification icon, and add a line to
+`Animal.kt`, which the app's picker is made from.
 
 ## Privacy
 
 - The app has no account, no ads and no tracking, and does not use the internet itself.
 - What you say after "Listening..." goes to the phone's own speech recognition, which may send it to its maker,
   such as Google.
-- With *Wake up to its name* on, the microphone is on while the fox is on the screen. That sound never leaves the
-  phone and is not kept. With it off, the microphone is on only while the fox says "Listening...".
+- With *Wake up to its name* on, the microphone is on while the pet is on the screen. That sound never leaves the
+  phone and is not kept. With it off, the microphone is on only while the pet says "Listening...".
 - Photos stay in the phone's gallery.
 
 ## Build

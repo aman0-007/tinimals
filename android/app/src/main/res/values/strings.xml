@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tinimals</string>
-    <string name="pet_description">Your pet fox. Hold for the menu.</string>
+    <string name="pet_description">Your pet. Hold for the menu.</string>
 
     <!-- Voice and flashlight -->
     <string name="stop_listening">Stop listening</string>
@@ -15,13 +15,13 @@
     <string name="deaf">Double-tap me once so I can hear my name again</string>
     <string name="talking">Talking</string>
     <string name="voice">Voice</string>
-    <string name="voice_chirps">Fox chirps</string>
+    <string name="voice_chirps">Chirps</string>
     <string name="voice_words">Tiny robot</string>
     <string name="voice_silent">Silent</string>
     <string name="voice_sample">Hello, it\'s me!</string>
     <string name="wake_by_name">Wake up to its name</string>
     <string name="names">Names, separated by commas</string>
-    <string name="names_help">Listens on the phone itself while the fox is on the screen. Uses some battery.</string>
+    <string name="names_help">Listens on the phone itself while your pet is on the screen. Uses some battery.</string>
     <string name="names_saved">Saved! I will listen for that</string>
     <string name="names_bad">Please use English letters, at least five in each name, such as: hey fox</string>
     <string name="save">Save</string>
@@ -35,6 +35,14 @@
     <string name="photo_not_saved">I couldn\'t save the photo</string>
     <string name="need_camera">I need the camera for that. Allow it in my app info</string>
     <string name="no_camera">The camera isn\'t available right now</string>
+
+    <!-- Animals -->
+    <string name="your_pet">Choose your pet</string>
+    <string name="new_pet">Hi, %1$s here!</string>
+    <string name="fox">Fox</string>
+    <string name="panda">Panda</string>
+    <string name="lion">Lion</string>
+    <string name="stormy">Stormy</string>
 
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>
@@ -56,15 +64,15 @@
     <!-- Notifications and alarms -->
     <string name="channel_pet">Pet on the screen</string>
     <string name="channel_reminders">Reminders and alarms</string>
-    <string name="pet_is_out">Your fox is out and about</string>
+    <string name="pet_is_out">Your pet is out and about</string>
     <string name="stop">Stop</string>
     <string name="snooze">Snooze 5 min</string>
 
     <!-- App -->
-    <string name="show_pet">Show the fox</string>
+    <string name="show_pet">Show my pet</string>
     <string name="setup">Please allow</string>
     <string name="allow">Allow</string>
-    <string name="allow_overlay">Show the fox over other apps</string>
+    <string name="allow_overlay">Show your pet over other apps</string>
     <string name="allow_notifications">Show reminders</string>
     <string name="allow_background">Keep running in the background</string>
     <string name="allow_full_screen">Show alarms on the lock screen</string>
@@ -74,7 +82,7 @@
     <string name="reminder_examples">Try: tea 10m · call mom at 5pm · drink water every hour · exam 31 dec</string>
     <string name="add">Add</string>
     <string name="remove">Remove %1$s</string>
-    <string name="day">Fox\'s day</string>
+    <string name="day">My pet\'s day</string>
     <string name="mood">Feeling %1$s\nNow: %2$s\nEnergy %3$d%%, joy %4$d%%</string>
     <string name="today">Today so far</string>
     <string name="usual_day">Usual day</string>
@@ -92,6 +100,6 @@
     <string name="pause_walking">Pause walking</string>
     <string name="sound">Sound</string>
     <string name="hide_in_landscape">Hide in landscape</string>
-    <string name="watermark">Small fox on photos</string>
+    <string name="watermark">Small pet on photos</string>
     <string name="start_on_boot">Start with the phone</string>
 </resources>

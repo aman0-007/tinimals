@@ -24,7 +24,8 @@ import app.deskpet.brain
 import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
 import app.deskpet.camera.watermark
-import app.deskpet.ui.FoxView
+import app.deskpet.ui.PetPortrait
+import app.deskpet.core.Animal
 import app.deskpet.core.Brain
 import app.deskpet.ui.MainActivity
 import app.deskpet.voice.ListenActivity
@@ -204,10 +205,51 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `every animal flips its own coin and does all the rest`() {
+        brain.obey("timer ten minutes")
+        for (animal in Animal.entries) {
+            brain.settings.animal = animal
+            pass(1700)
+            assertEquals(1, brain.status().entries.size)
+            brain.flipCoin()
+            pass(2600)
+            assertNotNull(window<CoinView>())
+            picture("${animal.id}-coin")
+            pass(3000)
+            brain.obey("turn on the flashlight")
+            pass(1500)
+            picture("${animal.id}-lamp")
+            brain.obey("turn off the flashlight")
+            pass(3000)
+            brain.aim()
+            pass(300)
+            brain.onPrint(Photo(Uri.parse("content://photo/1"), Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)))
+            pass(1500)
+            picture("${animal.id}-photo")
+            pass(12_000)
+        }
+    }
+
+    @Test
+    fun `each animal keeps its own names`() {
+        val settings = brain.settings
+        assertTrue(brain.rename("hey rusty"))
+        settings.animal = Animal.LION
+        settings.wakeByName = true
+        assertEquals("hey lion", settings.names)
+        assertEquals("▁HE Y ▁LI ON/▁HE Y ▁LI NE", brain.wakeWord)
+        assertTrue(brain.rename("hey king leo"))
+        settings.animal = Animal.FOX
+        assertEquals("hey rusty", settings.names)
+        settings.animal = Animal.LION
+        assertEquals("hey king leo", settings.names)
+    }
+
+    @Test
     fun `puts a small fox into the corner of a photo`() {
         val photo = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(90, 140, 190)) }
         val jpeg = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
-        val stamped = watermark(jpeg, brain.character.picture(FoxView.SITTING))
+        val stamped = watermark(jpeg, brain.character.picture(PetPortrait.SITTING))
         val result = BitmapFactory.decodeByteArray(stamped, 0, stamped.size)
         save(result, "watermark")
         assertEquals(1200 to 1600, result.width to result.height)
