@@ -40,7 +40,8 @@ pub enum Request {
 }
 
 /// Said before a request, as in "hey fox, flip a coin".
-const PETS: [&str; 7] = ["fox", "foxy", "panda", "lion", "stormy", "ember", "rusty"];
+const PETS: [&str; 13] =
+    ["fox", "foxy", "panda", "lion", "stormy", "ember", "rusty", "gizmo", "hooty", "owl", "tocky", "turtle", "pockets"];
 
 /// Only these exact words, because they can send a message.
 const YES: [&str; 6] = ["yes", "yeah", "yep", "yes send it", "yes please", "confirm"];

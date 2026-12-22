@@ -3,14 +3,15 @@
 Tiny pixel animals that live on your Android screen. They walk over your other apps, keep your reminders,
 answer to their name, take your photos and have moods of their own.
 
-Choose a **fox**, a **panda**, a **lion**, **Stormy** the spark squirrel, **Ember** the baby dragon or **Rusty** the robot puppy. Each has every animation,
+Choose a **fox**, a **panda**, a **lion**, **Stormy** the spark squirrel, **Ember** the baby dragon, **Rusty** the robot puppy, **Gizmo** the
+inventor owl, **Tocky** the time-travelling turtle or **Pockets** the magician raccoon. Each has every animation,
 a coin, a voice and a name of its own. You can also [add an animal](#adding-an-animal).
 
-![All six animals doing their tricks](docs/tricks.png)
+![All nine animals doing their tricks](docs/tricks.png)
 
 - **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
-- **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire and Rusty bounces
-  on springs. They also snack, play, jump, and dance when music plays,
+- **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire, Rusty bounces
+  on springs, Gizmo tries out gadgets, Tocky vanishes and turns up elsewhere, and Pockets does magic. They also snack, play, jump, and dance when music plays,
   all by themselves, more often in a good mood and seldom at night.
 - **Dressed for the season:** a nightcap at night, a Santa hat at Christmas, colours for Holi and lamps for Diwali.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
@@ -50,7 +51,8 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   `drink water every hour`, `vitamins every day at 9am`, `exam 31 dec`.
 - **Double-tap** the pet (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
-- Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion", "hey stormy", "hey ember" or "hey rusty" instead of
+- Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion", "hey stormy", "hey ember", "hey rusty", "hey hooty" (Gizmo),
+  "hello turtle" (Tocky) or "hey pockets" instead of
   double-tapping. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
   also wakes it.
   A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.

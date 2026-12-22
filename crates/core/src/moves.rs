@@ -17,13 +17,15 @@ pub enum Motion {
     Roll,
     Dash,
     Creep,
+    /// Gone at the end of it, and back somewhere else.
+    Vanish,
 }
 
 impl Motion {
     /// Speed over the ground in body widths per second.
     pub fn speed(self) -> f32 {
         match self {
-            Motion::Stay | Motion::Jump | Motion::Leap => 0.0,
+            Motion::Stay | Motion::Jump | Motion::Leap | Motion::Vanish => 0.0,
             Motion::Roll => 1.4,
             Motion::Dash => 2.6,
             Motion::Creep => 0.25,
@@ -68,8 +70,9 @@ moves! {
     Scratch = "scratch", 1.0;
     Shake = "shake", 0.7;
     Wave = "wave", 0.3;
-    // Only follows another one.
+    // Only follow another one.
     Dizzy = "dizzy", 0.0;
+    Appear = "appear", 0.0;
 }
 
 impl Move {
