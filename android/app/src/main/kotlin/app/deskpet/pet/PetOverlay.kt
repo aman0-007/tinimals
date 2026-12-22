@@ -1,11 +1,15 @@
 package app.deskpet.pet
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Choreographer
 import android.view.WindowInsets
 import android.view.WindowManager
+import app.deskpet.camera.Photo
 import app.deskpet.core.Area
 import app.deskpet.core.Brain
 import app.deskpet.voice.ListenActivity
@@ -19,6 +23,7 @@ class PetOverlay(
     private val window = OverlayWindow(context, view)
     private val bubble = Bubble(context) { brain.dismiss() }
     private val coin = CoinView(context, brain.coin)
+    private val print = PrintView(context, ::open)
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
@@ -37,6 +42,7 @@ class PetOverlay(
             brain.isVisible = true
             lastStep = clock()
             brain.addListener(refresh)
+            brain.onPrint = { print.show(it, petArea(), scale, brain.picture.flipped, screen) }
         }
         layout()
     }
@@ -49,6 +55,8 @@ class PetOverlay(
         menu.close()
         bubble.hide()
         coin.hide()
+        brain.onPrint = {}
+        print.hide()
         window.hide()
         brain.isVisible = false
         brain.save()
@@ -98,6 +106,17 @@ class PetOverlay(
         view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.lamp)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
         bubble.show(brain.speech, petAndCoin, screen)
+    }
+
+    private fun open(photo: Photo) {
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(photo.uri, "image/jpeg")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(view)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Deskpet", "No app shows photos", e)
+        }
     }
 
     private fun petArea() = Area(

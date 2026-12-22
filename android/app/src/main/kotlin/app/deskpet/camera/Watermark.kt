@@ -8,7 +8,7 @@ import android.graphics.Rect
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
-/** Draws [stamp] small into the bottom right corner of a photo, and returns the new JPEG. */
+/** Draws [stamp] small into the bottom left corner of a photo, and returns the new JPEG. */
 fun watermark(jpeg: ByteArray, stamp: Bitmap): ByteArray {
     // This also turns the photo upright, so the corner is the one people see.
     val photo = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg))) { decoder, _, _ ->
@@ -21,13 +21,12 @@ fun watermark(jpeg: ByteArray, stamp: Bitmap): ByteArray {
         val width = stamp.width * scale
         val height = stamp.height * scale
         val gap = height / 4
-        val right = photo.width - gap
         val bottom = photo.height - gap
         val paint = Paint().apply {
             isFilterBitmap = false
             alpha = OPACITY
         }
-        Canvas(photo).drawBitmap(stamp, null, Rect(right - width, bottom - height, right, bottom), paint)
+        Canvas(photo).drawBitmap(stamp, null, Rect(gap, bottom - height, gap + width, bottom), paint)
         return ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }.toByteArray()
     } finally {
         photo.recycle()

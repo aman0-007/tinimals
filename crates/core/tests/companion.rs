@@ -259,6 +259,10 @@ fn poses_with_a_camera_for_a_photo() {
     assert_eq!(c.pet.state(), State::Aim);
     c.snap();
     assert_eq!(c.pet.state(), State::Snap);
+    let (x, y) = (c.pet.x, c.pet.y);
+    c.advance(0.7, &later(2), true);
+    c.advance(5.0, &later(7), true);
+    assert_eq!((c.pet.state(), c.pet.x, c.pet.y), (State::Snap, x, y));
 }
 
 #[test]
