@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Deskpet</string>
+    <string name="app_name">Tinimals</string>
     <string name="pet_description">Your pet fox. Hold for the menu.</string>
 
     <!-- Voice and flashlight -->
@@ -50,7 +50,7 @@
     <string name="sleep">Sleep</string>
     <string name="wake_up">Wake up</string>
     <string name="peek">Peek from the edge</string>
-    <string name="open_app">Open Deskpet</string>
+    <string name="open_app">Open Tinimals</string>
     <string name="hide">Hide</string>
 
     <!-- Notifications and alarms -->

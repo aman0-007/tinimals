@@ -16,7 +16,7 @@ fun Context.saveToGallery(jpeg: ByteArray): Uri {
     val about = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Deskpet")
+        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Tinimals")
         put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis())
         put(MediaStore.Images.Media.IS_PENDING, 1)
     }
