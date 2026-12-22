@@ -26,6 +26,9 @@ interface Element {
     fun enter(): Boolean
     fun scroll(forward: Boolean): Boolean
 
+    /** Swipes it away, such as an app from the recent ones. */
+    fun dismiss(): Boolean
+
     /** Whether it is still where it was. */
     fun isStillThere(): Boolean
 }

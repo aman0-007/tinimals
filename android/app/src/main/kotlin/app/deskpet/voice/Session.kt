@@ -8,7 +8,7 @@ import androidx.annotation.StringRes
 import app.deskpet.R
 
 /** Listens to one sentence after the other until it is stopped, or nobody speaks for a while. */
-class Session(private val listener: Listener, private val events: Events) : Listener.Callback {
+class Session(private val listener: Listener, private val silencer: Silencer, private val events: Events) : Listener.Callback {
     interface Events {
         fun onWords(soFar: String)
         fun onSentence(texts: List<String>)
@@ -29,6 +29,7 @@ class Session(private val listener: Listener, private val events: Events) : List
         isHushed = false
         failures = 0
         heardAt = now()
+        silencer.start()
         next()
     }
 
@@ -36,6 +37,7 @@ class Session(private val listener: Listener, private val events: Events) : List
         isOn = false
         handler.removeCallbacksAndMessages(null)
         listener.cancel()
+        silencer.stop()
     }
 
     /** Closes the microphone while the pet speaks, so that it does not obey itself. */
@@ -43,7 +45,13 @@ class Session(private val listener: Listener, private val events: Events) : List
         if (!isOn || on == isHushed) return
         isHushed = on
         heardAt = now()
-        if (on) listener.cancel() else next()
+        if (on) {
+            listener.cancel()
+            silencer.stop()
+        } else {
+            silencer.start()
+            next()
+        }
     }
 
     override fun onWords(soFar: String) {

@@ -49,7 +49,7 @@ class HandsService : AccessibilityService(), Phone {
         when (key) {
             Touch.Key.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
             Touch.Key.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
-            Touch.Key.RECENTS, Touch.Key.LAST_APP -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            Touch.Key.RECENTS, Touch.Key.LAST_APP, Touch.Key.CLOSE_ALL -> performGlobalAction(GLOBAL_ACTION_RECENTS)
             Touch.Key.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
             Touch.Key.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
             Touch.Key.CLOSE_SHADE -> performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
@@ -140,6 +140,13 @@ private class Node(private val node: AccessibilityNodeInfo, override val parent:
     override fun scroll(forward: Boolean) = node.performAction(
         if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
     )
+
+    override fun dismiss(): Boolean {
+        val actions = node.actionList
+        val action = actions.firstOrNull { it.id == AccessibilityNodeInfo.ACTION_DISMISS }
+            ?: actions.firstOrNull { it.label?.toString().equals("close", ignoreCase = true) }
+        return action != null && node.performAction(action.id)
+    }
 
     override fun isStillThere() = node.refresh() && areaOf(node) == area && node.isVisibleToUser
 }

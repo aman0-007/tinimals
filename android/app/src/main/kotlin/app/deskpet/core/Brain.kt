@@ -22,7 +22,9 @@ import app.deskpet.hands.Step
 import app.deskpet.ui.PetPortrait
 import app.deskpet.voice.Listener
 import app.deskpet.voice.PetVoice
+import app.deskpet.voice.PhoneSound
 import app.deskpet.voice.Session
+import app.deskpet.voice.Silencer
 import app.deskpet.voice.VoiceStyle
 import app.deskpet.voice.WakeWords
 import java.io.File
@@ -58,7 +60,8 @@ class Brain(private val context: Context) {
     private val darkroom = Darkroom(context)
     private val voice = PetVoice(context)
     private val main = Handler(Looper.getMainLooper())
-    private val session = Session(listener, object : Session.Events {
+    private val silencer = Silencer(PhoneSound(context))
+    private val session = Session(listener, silencer, object : Session.Events {
         override fun onWords(soFar: String) = listen(soFar)
         override fun onSentence(texts: List<String>) = obey(texts)
         override fun onEnd(reason: Int) {
@@ -214,6 +217,7 @@ class Brain(private val context: Context) {
         isHearing = false
         val apps = apps.list()
         val deeds = act { engine.obey(texts, apps.map { it.name }) }
+        if (deeds.any { it is Deed.Use && it.touch in VOLUME }) silencer.pause()
         when (val only = deeds.singleOrNull()) {
             is Deed.Answer -> answer(only.yes)
             Deed.Stop -> stopErrands()
@@ -227,6 +231,7 @@ class Brain(private val context: Context) {
 
     private fun stepOf(deed: Deed, apps: List<Apps.App>): Step = when (deed) {
         is Deed.OpenApp -> apps[deed.index].let { Step.Do(opens = it.open.component?.packageName) { open(it) } }
+        is Deed.CloseApp -> deed.index?.let(apps::get).let { Step.Close(it?.open?.component?.packageName, it?.name) }
         is Deed.Flashlight -> Step.Do { if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight)) }
         is Deed.TakePhoto -> Step.Do { SnapActivity.open(context, deed.selfie) }
         Deed.Hide -> Step.Do { settings.enabled = false }
@@ -354,6 +359,7 @@ class Brain(private val context: Context) {
     }
 
     private companion object {
+        val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
         const val ANSWER_MILLIS = 60_000L
         const val MARKS_MILLIS = 30_000L
         const val LONGEST_SPEECH_MILLIS = 45_000L

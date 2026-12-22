@@ -9,7 +9,7 @@ class FakePhone(private vararg val people: String) : Phone {
         override var label: String, private val y: Int, override val id: String = "", override val parent: Element? = null,
         override val isClickable: Boolean = false, override val isEditable: Boolean = false,
         override val isPassword: Boolean = false, override val isScrollable: Boolean = false,
-        private val onClick: () -> Unit = {}, private val onWrite: (String) -> Unit = {}, override val typed: String = "",
+        private val onDismiss: (() -> Unit)? = null, private val onClick: () -> Unit = {}, private val onWrite: (String) -> Unit = {}, override val typed: String = "",
     ) : Element {
         override val area = Area(0, y, 1080, 90)
         override val isFocused = isEditable
@@ -17,10 +17,11 @@ class FakePhone(private vararg val people: String) : Phone {
         override fun write(text: String) = isEditable.also { if (it) onWrite(text) }
         override fun enter() = false
         override fun scroll(forward: Boolean) = false
+        override fun dismiss() = onDismiss != null && true.also { onDismiss() }
         override fun isStillThere() = true
     }
 
-    enum class Page { HOME, LIST, SEARCH, CHAT, BANK, PASSWORD, SHOP }
+    enum class Page { HOME, LIST, SEARCH, CHAT, BANK, PASSWORD, SHOP, RECENTS }
 
     var page = Page.HOME
     var person = ""
@@ -28,6 +29,12 @@ class FakePhone(private vararg val people: String) : Phone {
     private var query = ""
     val sent = mutableListOf<String>()
     val pressed = mutableListOf<String>()
+
+    /** Cards of the recent apps, and whether they can be closed without a swipe. */
+    val recent = mutableListOf("WhatsApp Business", "WhatsApp", "YouTube")
+    var isHelpful = true
+    var isStubborn = false
+    private var before = Page.HOME
 
     override val width = 1080
     override val height = 2400
@@ -41,12 +48,19 @@ class FakePhone(private vararg val people: String) : Phone {
                 rows(people.filter { query.isNotEmpty() && it.contains(query, ignoreCase = true) }),
         )
         Page.CHAT -> chat()
+        Page.RECENTS -> recents()
         Page.BANK -> Screen("com.phonepe.app", listOf(button("Search", 100) { pressed += "bank" }))
         Page.PASSWORD -> Screen(
             "com.example.mail", listOf(Item("Password", 100, isEditable = true, isPassword = true), button("Next", 300) { pressed += "next" }),
         )
         Page.SHOP -> Screen("com.example.shop", listOf(button("Pay ₹500", 100) { pressed += "pay" }, button("Cart", 300) { pressed += "cart" }))
     }
+
+    private fun recents() = Screen(
+        "com.sec.android.app.launcher",
+        recent.mapIndexed { i, name -> Item(name, 300 + i, onDismiss = if (isHelpful) ({ recent -= name }) else null) } +
+            if (recent.isEmpty()) emptyList() else listOf(button("Close all", 2200) { recent.clear(); page = Page.HOME }),
+    )
 
     private fun button(label: String, y: Int, onClick: () -> Unit) = Item(label, y, isClickable = true, onClick = onClick)
 
@@ -75,11 +89,16 @@ class FakePhone(private vararg val people: String) : Phone {
     override fun press(key: Touch.Key) {
         pressed += key.name
         when {
+            key == Touch.Key.RECENTS -> { before = page; page = Page.RECENTS }
+            key == Touch.Key.BACK && page == Page.RECENTS -> page = before
             key == Touch.Key.HOME -> page = Page.HOME
             key == Touch.Key.BACK && (page == Page.CHAT || page == Page.SEARCH) -> page = Page.LIST
         }
     }
 
     override fun tap(x: Int, y: Int) { pressed += "tap $x $y" }
-    override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int) { pressed += "swipe ${toY - fromY}" }
+    override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int) {
+        pressed += "swipe ${toY - fromY}"
+        if (page == Page.RECENTS && !isStubborn) recent -= "WhatsApp"
+    }
 }

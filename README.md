@@ -67,6 +67,7 @@ opening chats more reliable.
 |---|---|
 | "scroll up a little", "scroll down", "scroll to the top" | Scrolls. |
 | "go back" or "previous screen", "go home", "recent apps", "last app" | Moves between screens and apps. |
+| "close WhatsApp", "close this app", "close all apps" | Closes them, also in the recent apps. |
 | "open notifications", "close notifications", "open quick settings" | Opens and closes the panel at the top. |
 | "volume up", "volume down", "mute", "unmute" | For music and videos. |
 | "take a screenshot", "lock the phone" | Just that. |

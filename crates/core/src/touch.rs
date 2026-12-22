@@ -33,6 +33,7 @@ pub enum Key {
     Notifications,
     QuickSettings,
     CloseShade,
+    CloseAll,
     Lock,
     Screenshot,
     VolumeUp,
@@ -88,7 +89,7 @@ const PHRASES: [(&str, Touch); 22] = [
     ("click send", Touch::Send),
 ];
 
-const KEYS: [(Key, &[&str]); 13] = [
+const KEYS: [(Key, &[&str]); 14] = [
     (Key::Back, &[
         "go back", "back", "press back", "previous screen", "previous page", "last screen", "go to previous screen",
         "go to the previous screen", "go to previous page", "go to the previous page", "go to last screen", "go to the last screen",
@@ -104,6 +105,7 @@ const KEYS: [(Key, &[&str]); 13] = [
     (Key::Notifications, &["open notifications", "show notifications"]),
     (Key::QuickSettings, &["open quick settings", "show quick settings", "quick settings"]),
     (Key::CloseShade, &["close notifications", "hide notifications", "close quick settings"]),
+    (Key::CloseAll, &["close all", "close all apps", "close all the apps", "close everything", "close recent apps"]),
     (Key::Lock, &["lock the phone", "lock my phone", "lock phone", "lock the screen", "lock screen", "screen off"]),
     (Key::Screenshot, &["take a screenshot", "take screenshot", "screenshot", "capture the screen"]),
     (Key::VolumeUp, &["volume up", "increase the volume", "increase volume", "turn up the volume", "turn the volume up", "louder"]),

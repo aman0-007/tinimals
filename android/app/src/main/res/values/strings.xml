@@ -42,7 +42,7 @@
     <string name="hands_allow">See and touch other apps</string>
     <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
     <string name="hands_contacts">Find people in my contacts</string>
-    <string name="hands_examples">Say \"start listening\", then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · go back · stop listening</string>
+    <string name="hands_examples">Say \"start listening\", then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · go back · close WhatsApp · stop listening</string>
     <string name="app_info">App info</string>
     <string name="on">On</string>
     <string name="yes">Yes</string>
@@ -63,6 +63,10 @@
     <string name="nothing_to_send">There is nothing to send yet</string>
     <string name="changed">The screen has changed, so I stopped. Please say it again</string>
     <string name="cannot_find">I can\'t find \"%1$s\". Try \"show numbers\"</string>
+    <string name="no_app_open">No app is open here</string>
+    <string name="app_not_open">%1$s isn\'t open</string>
+    <string name="app_only_left">I left %1$s, but couldn\'t remove it from the recent apps</string>
+    <string name="nothing_to_close">I can\'t find anything to close</string>
     <string name="cannot_find_text">I can\'t find \"%1$s\" in the text</string>
     <string name="which_one">Which one? Say \"tap\" and the number</string>
     <string name="which_person">Which one: %1$s?</string>

@@ -70,6 +70,8 @@ pub struct News {
 pub enum Deed {
     /// Index into the names given to `obey`.
     OpenApp(usize),
+    /// The same, or whichever is in front.
+    CloseApp(Option<usize>),
     Flashlight(bool),
     TakePhoto { selfie: bool },
     Hide,
@@ -348,6 +350,7 @@ impl Companion {
                 self.say(format!("Opening {}!", apps[index]));
                 return vec![Deed::OpenApp(index)];
             }
+            Request::CloseApp(index) => return vec![Deed::CloseApp(index)],
             Request::Photo { selfie } => return vec![Deed::TakePhoto { selfie }],
             Request::Hide => return vec![Deed::Hide],
             Request::Touch(touches) => return touches.into_iter().map(Deed::Touch).collect(),

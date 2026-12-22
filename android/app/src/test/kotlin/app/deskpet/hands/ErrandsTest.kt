@@ -47,9 +47,14 @@ class ErrandsTest : Errands.Report {
     override fun onNotAllowed() { failure = "not allowed" }
     override fun onSent() { sentCount++ }
 
+    private val apps = mapOf("Maps" to "com.maps", "WhatsApp" to "com.whatsapp")
+
     private fun say(text: String) {
         failure = null
-        errands.start(engine.obey(listOf(text), emptyList()).map { Step.Use((it as Deed.Use).touch) })
+        errands.start(engine.obey(listOf(text), apps.keys.toList()).map { deed ->
+            if (deed is Deed.CloseApp) deed.index?.let { apps.entries.elementAt(it) }.let { Step.Close(it?.value, it?.key) }
+            else Step.Use((deed as Deed.Use).touch)
+        })
     }
 
     @Test
@@ -184,6 +189,41 @@ class ErrandsTest : Errands.Report {
         say("switch to the last app")
         assertEquals(listOf("BACK", "SCREENSHOT", "VOLUME_DOWN", "RECENTS", "RECENTS"), phone.pressed)
         for (key in Touch.Key.entries) phone.press(key)
+        assertNull(failure)
+    }
+
+    @Test
+    fun `closes an app, by its button or with a swipe`() {
+        for (helpful in listOf(true, false)) {
+            phone.recent.run { clear(); addAll(listOf("WhatsApp Business", "WhatsApp", "YouTube")) }
+            phone.isHelpful = helpful
+            phone.page = FakePhone.Page.CHAT
+            say("close WhatsApp")
+            assertNull(failure)
+            assertEquals(listOf("WhatsApp Business", "YouTube"), phone.recent)
+            assertEquals(FakePhone.Page.HOME, phone.page)
+        }
+        phone.page = FakePhone.Page.SHOP
+        say("close WhatsApp")
+        assertEquals("WhatsApp isn't open", failure)
+        assertEquals("the user stays where they were", FakePhone.Page.SHOP, phone.page)
+    }
+
+    @Test
+    fun `says so if an app does not close`() {
+        phone.isHelpful = false
+        phone.isStubborn = true
+        say("close WhatsApp")
+        assertEquals("I left WhatsApp, but couldn't remove it from the recent apps", failure)
+        assertEquals(FakePhone.Page.HOME, phone.page)
+        say("close this app")
+        assertEquals("No app is open here", failure)
+    }
+
+    @Test
+    fun `closes all apps`() {
+        say("close all apps")
+        assertEquals(emptyList<String>(), phone.recent)
         assertNull(failure)
     }
 

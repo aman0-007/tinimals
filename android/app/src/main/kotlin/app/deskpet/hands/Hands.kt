@@ -83,6 +83,50 @@ class Hands(
         }
     }
 
+    /** Closes [app], a package that the user calls [name], or whatever is in front. */
+    fun close(app: String?, name: String?) {
+        val front = phone.screen()?.app
+        val closing = app ?: front?.takeIf { context.packageManager.getLaunchIntentForPackage(it) != null } ?: cannot(R.string.no_app_open)
+        val called = name ?: nameOf(closing)
+        phone.press(Touch.Key.RECENTS)
+        pause(SETTLE)
+        val card = until(LOOKING) { cardOf(it, called) != null }?.let { cardOf(it, called) }
+        val isGone = card != null && dismiss(card, called)
+        // Back to where the user was, unless that was just closed.
+        phone.press(if (front == closing) Touch.Key.HOME else Touch.Key.BACK)
+        pause(SETTLE)
+        if (isGone) return
+        cannot(if (card == null && front != closing) R.string.app_not_open else R.string.app_only_left, called)
+    }
+
+    /** An app among the recent ones; "WhatsApp" must not find "WhatsApp Business". */
+    private fun cardOf(screen: Screen, name: String) = screen.elements.firstOrNull {
+        val rest = it.label.trim().lowercase().removePrefix(name.lowercase())
+        rest.length < it.label.trim().length && (rest.isEmpty() || rest[0] in ",.:")
+    }
+
+    private fun dismiss(card: Element, name: String): Boolean {
+        val isTaken = generateSequence(card) { it.parent }.any { it.dismiss() }
+        if (!isTaken) {
+            val x = (card.area.left + card.area.width / 2).coerceIn(phone.width / 10, phone.width * 9 / 10)
+            phone.swipe(x, phone.height * 6 / 10, x, phone.height / 10)
+        }
+        pause(SWIPING)
+        return until(LOOKING) { cardOf(it, name) == null } != null
+    }
+
+    private fun closeAll() {
+        phone.press(Touch.Key.RECENTS)
+        pause(SETTLE)
+        fun button(screen: Screen) = screen.elements.firstOrNull { it.label.trim().lowercase() in CLOSE_ALL }
+        val screen = until(LOOKING) { button(it) != null }
+        if (screen == null) {
+            phone.press(Touch.Key.HOME)
+            cannot(R.string.nothing_to_close)
+        }
+        click(screen.target(button(screen)!!))
+    }
+
     fun back() {
         phone.press(Touch.Key.BACK)
         pause(SETTLE)
@@ -168,6 +212,8 @@ class Hands(
             phone.press(Touch.Key.RECENTS)
             pause(BETWEEN_PRESSES)
             phone.press(Touch.Key.RECENTS)
+        } else if (key == Touch.Key.CLOSE_ALL) {
+            closeAll()
         } else {
             phone.press(key)
         }
@@ -232,6 +278,7 @@ class Hands(
         private const val LOOK_AGAIN = 200L
         private const val BETWEEN_PRESSES = 500L
         private const val SWIPING = 400L
+        private val CLOSE_ALL = setOf("close all", "clear all")
         private const val MOST_PAGES = 40
 
         /** Which of [names] was meant; several if it is not clear. */
