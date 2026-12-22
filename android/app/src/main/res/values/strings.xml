@@ -3,7 +3,20 @@
     <string name="app_name">Deskpet</string>
     <string name="pet_description">Your pet fox. Hold for the menu.</string>
 
+    <!-- Voice and flashlight -->
+    <string name="stop_listening">Stop listening</string>
+    <string name="need_microphone">I need the microphone to hear you. Allow it in my app info</string>
+    <string name="cannot_listen">I can\'t hear right now. Is another app using the microphone?</string>
+    <string name="need_internet">I need the internet to understand you</string>
+    <string name="no_speech_service">This phone has no speech recognition. The Google app adds it</string>
+    <string name="cannot_open">I can\'t open that</string>
+    <string name="no_flashlight">The flashlight isn\'t available right now</string>
+
     <!-- Pet menu -->
+    <string name="talk">Talk to me</string>
+    <string name="flip_coin">Flip a coin</string>
+    <string name="flashlight_on">Flashlight on</string>
+    <string name="flashlight_off">Flashlight off</string>
     <string name="new_reminder">New reminder…</string>
     <string name="timer_minutes">Timer %1$d min</string>
     <string name="start_pomodoro">Start Pomodoro</string>

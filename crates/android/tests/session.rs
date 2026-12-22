@@ -22,7 +22,7 @@ fn step(s: &mut Session, ms: i64, out: &mut Picture) -> Option<Value> {
 #[test]
 fn a_timer_from_typing_to_snoozing() {
     let mut s = session("").unwrap();
-    let mut out = [0.0; 5];
+    let mut out = Picture::default();
     assert_eq!(ask(&mut s, r#"{"do":"screen","x":0,"y":80,"w":1080,"h":2200,"scale":5}"#, MS), serde_json::json!({}));
     assert_eq!(ask(&mut s, r#"{"do":"preview","text":"tea 1m"}"#, MS)["text"], "tea in 1:00");
     assert_eq!(ask(&mut s, r#"{"do":"add","text":"tea 1m"}"#, MS)["text"], "tea in 1:00");

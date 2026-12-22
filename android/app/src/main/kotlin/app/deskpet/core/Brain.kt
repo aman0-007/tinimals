@@ -1,10 +1,15 @@
 package app.deskpet.core
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.util.Log
+import app.deskpet.R
 import app.deskpet.alarm.AlarmScheduler
 import app.deskpet.alarm.Notifications
 import app.deskpet.alarm.Ringer
+import app.deskpet.device.Apps
+import app.deskpet.device.Flashlight
+import app.deskpet.voice.Listener
 import java.io.File
 
 /**
@@ -12,9 +17,11 @@ import java.io.File
  * on screen; the overlay and the app's screens are views onto it.
  * Main thread only.
  */
-class Brain(context: Context) {
+class Brain(private val context: Context) {
     val settings = Settings(context)
     val character = Character(context.assets, "fox")
+    val coin = SpriteSheet(context.assets.read("coin/sheet.png"), COIN_SIZE, COIN_SIZE)
+    val listener = Listener(context)
     val picture = Picture()
     var speech: Speech? = null
         private set
@@ -27,6 +34,11 @@ class Brain(context: Context) {
     private val scheduler = AlarmScheduler(context)
     private val notifications = Notifications(context)
     private val ringer = Ringer(context, settings, notifications)
+    private val apps = Apps(context)
+    private val flashlight = Flashlight(context) {
+        engine.setFlashlight(it)
+        changed()
+    }
     private val listeners = LinkedHashSet<() -> Unit>()
 
     init {
@@ -83,6 +95,40 @@ class Brain(context: Context) {
     /** A tap on the pet: silences it if it rings, pets it otherwise. */
     fun poke() = if (ringer.isRinging) dismiss() else act { engine.poke() }
 
+    // Talking and playing.
+    val isFlashlightOn get() = flashlight.isOn
+
+    fun flipCoin() = act { engine.flipCoin() }
+    fun say(text: String) = act { engine.say(text) }
+
+    fun toggleFlashlight() {
+        if (!flashlight.set(!flashlight.isOn)) say(context.getString(R.string.no_flashlight))
+    }
+
+    fun listen(words: String?) {
+        engine.listen(words)
+        changed()
+    }
+
+    fun obey(text: String) {
+        val apps = apps.list()
+        when (val deed = act { engine.obey(text, apps.map { it.name }) }) {
+            is Deed.OpenApp -> open(apps[deed.index])
+            is Deed.Flashlight -> if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight))
+            Deed.Hide -> settings.enabled = false
+            null -> {}
+        }
+        // "Stop" silences the sound too.
+        if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
+    }
+
+    private fun open(app: Apps.App) = try {
+        context.startActivity(app.open)
+    } catch (e: ActivityNotFoundException) {
+        Log.w("Deskpet", "It was just uninstalled", e)
+        say(context.getString(R.string.cannot_open))
+    }
+
     // Reminders.
     fun preview(text: String) = engine.preview(text)
     fun add(text: String) = act { engine.add(text) }
@@ -121,5 +167,9 @@ class Brain(context: Context) {
         Log.e("Deskpet", "Starting fresh, the old memory is kept aside", e)
         file.setAside()
         Engine(character.manifest, character.sheet, "")
+    }
+
+    private companion object {
+        const val COIN_SIZE = 18
     }
 }

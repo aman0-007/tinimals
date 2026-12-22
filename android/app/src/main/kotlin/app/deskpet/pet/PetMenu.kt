@@ -18,6 +18,7 @@ import app.deskpet.ui.MainActivity
 import app.deskpet.ui.QuickAddActivity
 import app.deskpet.ui.dp
 import app.deskpet.ui.menuRow
+import app.deskpet.voice.ListenActivity
 
 /** The menu that opens when the pet is held. */
 class PetMenu(private val context: Context, private val brain: Brain) {
@@ -65,10 +66,13 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         )
         fun item(@StringRes label: Int, action: () -> Unit) = item(context.getString(label), action)
 
+        item(R.string.talk) { launch(ListenActivity::class.java) }
         item(R.string.new_reminder) { launch(QuickAddActivity::class.java) }
         for (minutes in TIMERS) item(context.getString(R.string.timer_minutes, minutes)) { brain.startTimer(minutes) }
         item(if (status.pomodoro == null) R.string.start_pomodoro else R.string.stop_pomodoro, brain::togglePomodoro)
         item(if (status.stopwatch) R.string.stop_stopwatch else R.string.start_stopwatch, brain::toggleStopwatch)
+        item(R.string.flip_coin, brain::flipCoin)
+        item(if (brain.isFlashlightOn) R.string.flashlight_off else R.string.flashlight_on, brain::toggleFlashlight)
         item(if (status.sleeping) R.string.wake_up else R.string.sleep, brain::toggleSleep)
         item(R.string.peek, brain::peek)
         item(R.string.open_app) { launch(MainActivity::class.java) }

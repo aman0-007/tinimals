@@ -2,7 +2,10 @@
 //! An app calls `advance` whenever `next_wake` says so, shows the pet where
 //! `pet` is, and acts on the returned `News`.
 
-use crate::{Activity, Character, Clock, Diary, Event, Mood, Pet, Phase, Planner, Power, State, World};
+use crate::since::Since;
+use crate::toss::Toss;
+use crate::voice::{understand, Request};
+use crate::{Activity, Coin, Character, Clock, Diary, Event, Mood, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -12,6 +15,11 @@ const MAX_AWAY: i64 = 2 * crate::DAY;
 const SLOT: i64 = 1800;
 const SNOOZE: i64 = 5 * 60;
 const LOW_BATTERY: u8 = 15;
+const LISTENING: f32 = 20.0;
+/// The headlamp glows brighter and dimmer at this pace, in seconds.
+const GLOW: f32 = 0.45;
+/// Brightness over time: it warms up, then breathes.
+const WARM_UP: [u8; 3] = [1, 3, 2];
 
 /// What the pet remembers between runs.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -53,6 +61,16 @@ pub struct News {
     pub save: bool,
 }
 
+/// Something only the app can do, asked for by voice.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Deed {
+    /// Index into the names given to `obey`.
+    OpenApp(usize),
+    Flashlight(bool),
+    Hide,
+}
+
 pub struct Companion {
     pub pet: Pet,
     pub planner: Planner,
@@ -61,6 +79,11 @@ pub struct Companion {
     world: World,
     said: Option<(String, f32)>,
     ringing: Option<Ring>,
+    /// What was heard so far, while the user talks to the pet.
+    hearing: Option<String>,
+    toss: Option<Toss>,
+    /// Seconds since the flashlight went on.
+    lamp: Option<Since>,
     battery: Option<(u8, bool)>,
     seen_at: i64,
     /// Where to put the pet once the screen is known.
@@ -80,6 +103,9 @@ impl Companion {
             world: World::new(Vec::new()),
             said: None,
             ringing: None,
+            hearing: None,
+            toss: None,
+            lamp: None,
             battery: None,
             seen_at: if memory.saved > 0 { memory.saved } else { now.unix },
             arriving: Some(memory),
@@ -208,6 +234,91 @@ impl Companion {
         }
     }
 
+    pub fn flip_coin(&mut self) {
+        let heads = self.pet.random() < 0.5;
+        self.said = None;
+        self.toss = Some(Toss::new(heads));
+        self.pet.watch(3.0);
+    }
+
+    /// The coin in the air or on the pet's head, if there is one.
+    pub fn coin(&self) -> Option<Coin> {
+        self.toss.as_ref().map(Toss::coin)
+    }
+
+    /// The device's flashlight went on or off; the pet wears a headlamp.
+    pub fn set_flashlight(&mut self, on: bool) {
+        if on == self.lamp.is_some() {
+            return;
+        }
+        self.lamp = on.then(Since::default);
+        if on && self.pet.state() != State::Peek {
+            self.pet.celebrate(1.2);
+        }
+    }
+
+    /// Brightness of the headlamp from 1 to 3, or 0 without one.
+    pub fn lamp(&self) -> u8 {
+        let Some(age) = self.lamp else { return 0 };
+        let step = (age.secs() / GLOW) as usize;
+        WARM_UP.get(step).copied().unwrap_or(2 + (step / 2 % 2) as u8)
+    }
+
+    /// Shows that the pet is listening, and the words understood so far.
+    /// None when the microphone is off again.
+    pub fn listen(&mut self, words: Option<String>) {
+        if words.is_some() && self.hearing.is_none() {
+            self.pet.watch(LISTENING);
+        }
+        self.hearing = words;
+    }
+
+    /// Does what was said, and returns what is left for the app to do.
+    pub fn obey(&mut self, text: &str, apps: &[String], now: &Clock) -> Option<Deed> {
+        self.hearing = None;
+        self.pet.celebrate(1.0);
+        if text.trim().is_empty() {
+            self.say("I didn't hear anything");
+            return None;
+        }
+        let Some(request) = understand(text, apps, now) else {
+            self.pet.watch(2.5);
+            self.say(format!("I heard \"{}\". Try \"open camera\"", text.trim()));
+            return None;
+        };
+        match request {
+            Request::Flashlight(on) => {
+                let on = on.unwrap_or(self.lamp.is_none());
+                self.say(if on { "Let there be light!" } else { "Lights out!" });
+                return Some(Deed::Flashlight(on));
+            }
+            Request::OpenApp(index) => {
+                self.say(format!("Opening {}!", apps[index]));
+                return Some(Deed::OpenApp(index));
+            }
+            Request::Hide => return Some(Deed::Hide),
+            Request::Remember(entry) => {
+                let words = entry.describe(now);
+                match self.planner.add(entry, now) {
+                    Ok(()) => self.say(format!("OK! {words}")),
+                    Err(e) => self.say(e),
+                }
+            }
+            Request::FlipCoin => self.flip_coin(),
+            Request::Pomodoro => self.toggle_pomodoro(now),
+            Request::Stopwatch => self.toggle_stopwatch(now),
+            Request::Sleep => self.pet.sleep(&self.world),
+            Request::Wake => self.say("I'm awake!"),
+            Request::Stop => self.dismiss(),
+            Request::TellTime => self.say(format!("It's {}", crate::format_time(now.local()))),
+            Request::TellBattery => match self.battery {
+                Some((percent, _)) => self.say(format!("Battery is at {percent}%")),
+                None => self.say("I can't tell"),
+            },
+        }
+        None
+    }
+
     pub fn set_battery(&mut self, percent: u8, charging: bool) {
         let before = self.battery.replace((percent, charging));
         let low = |(percent, charging): (u8, bool)| percent <= LOW_BATTERY && !charging;
@@ -231,6 +342,9 @@ impl Companion {
     pub fn speech(&self, now: &Clock) -> Option<Speech> {
         if let Some(ring) = &self.ringing {
             return Some(Speech::Say(ring.text.clone()));
+        }
+        if let Some(words) = &self.hearing {
+            return Some(Speech::Say(if words.is_empty() { "Listening...".into() } else { format!("{words}...") }));
         }
         if let Some((text, _)) = &self.said {
             return Some(Speech::Say(text.clone()));
@@ -258,6 +372,10 @@ impl Companion {
                 self.diary.naps += 1;
             }
             news.save |= self.diary.log(now, state.activity(), dt);
+            if let Some(age) = &mut self.lamp {
+                age.advance(dt);
+            }
+            self.advance_toss(dt);
             if let Some((_, left)) = &mut self.said {
                 *left -= dt;
                 if *left <= 0.0 {
@@ -267,6 +385,18 @@ impl Companion {
         }
         self.poll_planner(now, visible, &mut news);
         news
+    }
+
+    fn advance_toss(&mut self, dt: f32) {
+        let Some(toss) = &mut self.toss else { return };
+        let (landed, heads) = (toss.advance(dt), toss.heads);
+        if toss.is_over() {
+            self.toss = None;
+        }
+        if landed {
+            self.say(if heads { "Heads!" } else { "Tails!" });
+            self.pet.celebrate(2.0);
+        }
     }
 
     fn poll_planner(&mut self, now: &Clock, visible: bool, news: &mut News) {
@@ -315,6 +445,13 @@ impl Companion {
             return due;
         }
         let mut wait = self.pet.next_update().min(due);
+        if let Some(toss) = &self.toss {
+            let moving = Duration::from_secs_f32(1.0 / 30.0);
+            wait = wait.min(if toss.is_moving() { moving } else { Duration::from_secs_f32(toss.left().max(0.001)) });
+        }
+        if self.lamp.is_some() {
+            wait = wait.min(Duration::from_secs_f32(GLOW));
+        }
         if let Some((_, left)) = &self.said {
             wait = wait.min(Duration::from_secs_f32(left.max(0.001)));
         }

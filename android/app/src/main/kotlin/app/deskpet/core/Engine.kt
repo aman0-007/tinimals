@@ -6,12 +6,21 @@ import java.util.TimeZone
 
 /** Where to draw which sprite, and when to look again. Reused for every step. */
 class Picture {
-    internal val raw = FloatArray(5)
+    internal val raw = FloatArray(8)
     val left get() = raw[0]
     val top get() = raw[1]
     val sprite get() = raw[2].toInt()
     val flipped get() = raw[3] != 0f
     val waitMillis get() = raw[4].toLong()
+
+    /** Brightness of the headlamp from 1 to 3, or 0 without one. */
+    val lamp get() = raw[5].toInt()
+
+    /** Cell of the coin sheet, or -1 without a coin. */
+    val coin get() = raw[6].toInt()
+
+    /** How far the coin is above the pet, in sprite pixels. */
+    val coinHeight get() = raw[7]
 }
 
 /** What the bubble shows. A ticker is a running clock that touches pass through. */
@@ -40,6 +49,13 @@ data class Status(
     val dueMillis: Long?,
     val dueIsAlarm: Boolean,
 )
+
+/** Something spoken that only the app can do. */
+sealed interface Deed {
+    data class OpenApp(val index: Int) : Deed
+    data class Flashlight(val on: Boolean) : Deed
+    data object Hide : Deed
+}
 
 /** Either the words describing a reminder, or why it was not understood. */
 data class Answer(val text: String?, val error: String?)
@@ -75,6 +91,17 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun add(text: String) = answer("add", "text" to text)
     fun startTimer(minutes: Int) = answer("timer", "minutes" to minutes)
     fun remove(index: Int) = run("remove", "index" to index)
+    fun flipCoin() = run("flip_coin")
+    fun setFlashlight(on: Boolean) = run("flashlight", "on" to on)
+    fun say(text: String) = run("say", "text" to text)
+
+    /** Shows [words] as heard so far; null when the microphone is off. */
+    fun listen(words: String?) = run("listen", "words" to (words ?: JSONObject.NULL))
+
+    /** Does what [text] asks, and returns what is left for the app to do. */
+    fun obey(text: String, apps: List<String>): Deed? =
+        ask("obey", "text" to text, "apps" to JSONArray(apps)).opt("deed")?.let(::readDeed)
+
     fun togglePomodoro() = run("toggle_pomodoro")
     fun toggleStopwatch() = run("toggle_stopwatch")
     fun dismiss() = run("dismiss")
@@ -146,6 +173,14 @@ private fun readNews(json: JSONObject) = News(
     unseen = json.getJSONArray("unseen").strings(),
     save = json.getBoolean("save"),
 )
+
+/** Rust writes "hide" for a plain deed and {"open_app": 3} for one with a value. */
+private fun readDeed(json: Any): Deed? = when {
+    json == "hide" -> Deed.Hide
+    json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
+    json is JSONObject && json.has("flashlight") -> Deed.Flashlight(json.getBoolean("flashlight"))
+    else -> null
+}
 
 private fun readStatus(json: JSONObject) = Status(
     feeling = json.getString("feeling"),

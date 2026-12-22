@@ -176,3 +176,74 @@ fn naps_through_focus_time() {
     let ring = c.advance(0.1, &later(1500), true).ring.unwrap();
     assert!(!ring.alarm && ring.text.starts_with("Break time!"));
 }
+
+#[test]
+fn a_coin_flies_lands_and_is_fair() {
+    let (mut heads, mut c) = (0, companion());
+    c.pet.set_paused(true);
+    for round in 0..400 {
+        let start = round * 10;
+        c.flip_coin();
+        let (mut highest, mut last) = (0f32, None);
+        for i in 0..100 {
+            c.advance(0.05, &later(start + i / 20), true);
+            let Some(coin) = c.coin() else { break };
+            assert!(coin.height >= 0.0 && coin.sprite < 7);
+            highest = highest.max(coin.height);
+            if let Some(Speech::Say(text)) = c.speech(&later(start)) {
+                assert_eq!(text, if coin.sprite == 0 { "Heads!" } else { "Tails!" });
+                last = Some(coin.sprite);
+            }
+        }
+        assert!(highest > 40.0 && c.coin().is_none());
+        assert!(last == Some(0) || last == Some(6));
+        heads += usize::from(last == Some(0));
+    }
+    assert!((160..240).contains(&heads), "{heads} heads of 400");
+}
+
+#[test]
+fn wears_a_lamp_while_the_flashlight_is_on() {
+    let mut c = companion();
+    assert_eq!(c.lamp(), 0);
+    c.set_flashlight(true);
+    let mut seen = std::collections::BTreeSet::new();
+    for i in 0..100 {
+        seen.insert(c.lamp());
+        c.advance(0.1, &later(i / 10), true);
+        assert!(c.next_wake(&later(i / 10), true).as_millis() <= 450);
+    }
+    assert_eq!(seen.into_iter().collect::<Vec<_>>(), [1, 2, 3]);
+    c.set_flashlight(false);
+    assert_eq!(c.lamp(), 0);
+}
+
+#[test]
+fn listens_then_obeys() {
+    use deskpet_core::Deed;
+    let mut c = companion();
+    let apps = ["Camera".to_string(), "WhatsApp".to_string()];
+    c.listen(Some(String::new()));
+    assert_eq!((c.pet.state(), c.speech(&NOW)), (State::Watch, Some(Speech::Say("Listening...".into()))));
+    c.listen(Some("open what".into()));
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("open what...".into())));
+    assert_eq!(c.obey("open whats app", &apps, &NOW), Some(Deed::OpenApp(1)));
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("Opening WhatsApp!".into())));
+    assert_eq!(c.obey("flashlight", &apps, &NOW), Some(Deed::Flashlight(true)));
+    c.set_flashlight(true);
+    assert_eq!(c.obey("flashlight", &apps, &NOW), Some(Deed::Flashlight(false)));
+    assert_eq!(c.obey("timer ten minutes", &apps, &NOW), None);
+    assert_eq!(c.planner.entries().len(), 1);
+    assert_eq!(c.obey("bla bla", &apps, &NOW), None);
+}
+
+#[test]
+fn time_spent_resting_does_not_count_for_the_coin_or_lamp() {
+    let mut c = companion();
+    c.flip_coin();
+    c.set_flashlight(true);
+    c.advance(5.0, &later(5), true);
+    assert_eq!(c.lamp(), 1);
+    c.advance(0.3, &later(5), true);
+    assert!(c.coin().unwrap().height > 20.0);
+}
