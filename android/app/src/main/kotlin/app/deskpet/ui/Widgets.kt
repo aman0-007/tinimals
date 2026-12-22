@@ -106,6 +106,8 @@ fun Activity.showPage(content: ViewGroup) {
         setBackgroundColor(getColor(R.color.page))
         addView(content, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
+    // The same on every Android version: the page draws behind the bars.
+    window.setDecorFitsSystemWindows(false)
     val gap = dp(16)
     scroll.setOnApplyWindowInsetsListener { view, insets ->
         val bars = insets.getInsets(
