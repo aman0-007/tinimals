@@ -247,7 +247,7 @@ impl Pet {
             State::Run => self.walk(RUN_WIDTHS, dt.min(0.1), world),
             State::Do(m) => {
                 if self.left <= 0.0 {
-                    self.finish(m, c);
+                    self.finish(m, c, world);
                 } else if self.glide > 0.0 {
                     self.walk(self.glide, dt.min(0.1), world);
                 }
@@ -408,8 +408,13 @@ impl Pet {
         self.glide = if self.gravity { a.motion.speed() } else { 0.0 };
     }
 
-    fn finish(&mut self, m: Move, c: &Character) {
+    fn finish(&mut self, m: Move, c: &Character, world: &World) {
         let Some(a) = c.animations.get(m.name()) else { return self.rest() };
+        if a.motion == Motion::Vanish && self.gravity && !self.paused && !self.held {
+            let area = world.nearest(self.x, self.y);
+            self.x = area.x + self.w / 2.0 + self.random() * (area.w - self.w).max(0.0);
+            self.facing_left = self.random() < 0.5;
+        }
         match a.motion {
             Motion::Jump | Motion::Leap if self.gravity => {
                 self.hop(JUMP_HEIGHTS);

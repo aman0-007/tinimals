@@ -166,6 +166,9 @@
     <string name="stormy">Stormy</string>
     <string name="ember">Ember</string>
     <string name="rusty">Rusty</string>
+    <string name="gizmo">Gizmo</string>
+    <string name="tocky">Tocky</string>
+    <string name="pockets">Pockets</string>
     <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave. A quick swipe across your pet rolls it over.</string>
 
     <!-- Pet menu -->

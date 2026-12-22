@@ -79,6 +79,8 @@ class Fox:
     leg = fur        # the upper half of the legs
     cheek = P
     lash = N         # closed eyes
+    feet = ((13, 1), (23, 1), (10, 0), (20, 0))  # where the legs are, and which are the far ones
+    hand = None      # a raised paw, if it looks different from the feet
 
     def tail(self, c, y, sway=0, x=0):
         """Standing. sway moves the tip down (+) or up (-)."""
@@ -113,6 +115,7 @@ class Fox:
 
     def behind_head(self, c, x, y): pass
     def face(self, c, x, y): pass
+    def nose(self, c, x, y): c.box((x + 7, y + 7, x + 8, y + 7), N)
     def coat(self, c, shape):
         """Markings on the body. shape: the pose's name."""
 
@@ -315,12 +318,168 @@ class Rusty(Fox):
 
     def coat(self, c, shape):
         rivets = {"stand": ((12, 16), (12, 20)), "sit": ((12, 22), (15, 24)), "land": ((11, 20), (15, 20)),
-                  "sleep": ((10, 23), (14, 21)), "stretch": ((12, 17), (15, 19)), "dangle": ()}[shape]
+                  "sleep": ((10, 23), (14, 21)), "stretch": ((12, 17), (15, 19)), "dangle": ()}.get(shape, ())
         for x, y in rivets:
             c.box((x, y, x + 1, y + 1), self.shade); c.px(x, y, self.light)
 
 
-ANIMALS = {"fox": Fox(), "panda": Panda(), "lion": Lion(), "stormy": Stormy(), "ember": Ember(), "rusty": Rusty()}
+class Gizmo(Fox):
+    """An owl who invents things."""
+    name = "Gizmo"
+    fur, shade, light = (134, 92, 156, 255), (92, 58, 116, 255), (176, 134, 194, 255)
+    pale, paw = (250, 236, 208, 255), (238, 154, 62, 255)
+    leg = paw
+    feet = ((17, 1), (13, 0))
+    hand = shade
+    brass, glass, belt = (222, 172, 74, 255), (150, 226, 226, 255), (122, 76, 48, 255)
+    wings_up = 0
+
+    def fan(self, c, x, y, dy):
+        """Tail feathers, from the body at x, y to the left."""
+        c.poly([(x, y - 3), (x - 8, y - 4 + dy), (x - 9, y - 1 + dy), (x - 7, y + dy), (x - 8, y + 2 + dy), (x, y + 2)], self.shade)
+        c.d.line([(x - 7, y - 2 + dy), (x, y)], fill=self.light)
+
+    def tail(self, c, y, sway=0, x=0): self.fan(c, x + 11, y + 1, sway)
+    def tail_sitting(self, c, tip): self.fan(c, 11, 26, -tip)
+    def tail_asleep(self, c): c.poly([(4, 24), (2, 28), (9, 28), (10, 26)], self.shade)
+    def tail_hanging(self, c, s): c.poly([(14, 22), (10 - s, 24), (9 - s, 28), (14 - s, 28), (17, 24)], self.shade)
+
+    def ears(self, c, x, y, droop):
+        for ex, side in ((x + 2, -1), (x + 11, 1)):  # tufts
+            if droop:
+                c.poly([(ex, y), (ex + 4 * side, y + 2), (ex + 3 * side, y + 4), (ex, y + 4)], self.shade)
+            else:
+                c.poly([(ex + 2 * -side, y + 1), (ex + 2 * side, y - 4), (ex + 2 * side, y + 3)], self.shade)
+
+    def face(self, c, x, y):
+        for ex in (x + 1, x + 7):
+            c.oval((ex, y + 2, ex + 6, y + 8), self.pale)
+        c.d.line([(x, y + 1), (x + 13, y + 1)], fill=self.belt)  # goggles, pushed up
+        for ex in (x + 2, x + 8):
+            c.box((ex, y - 1, ex + 3, y + 2), self.brass)
+            c.box((ex + 1, y, ex + 2, y + 1), self.glass)
+
+    def nose(self, c, x, y):
+        c.poly([(x + 6, y + 6), (x + 9, y + 6), (x + 8, y + 9), (x + 7, y + 9)], self.paw)
+
+    def coat(self, c, shape):
+        """A folded wing, and the belt with its tools."""
+        up = self.wings_up
+        wing = {"stand": (10, 15), "sit": (11, 18), "land": (10, 18), "stretch": (10, 17), "sleep": (9, 20)}.get(shape)
+        belt = {"stand": (13, 21, 23), "sit": (13, 24, 24), "land": (12, 23, 23), "dangle": (13, 21, 22)}.get(shape)
+        if belt:
+            x, y, end = belt
+            c.box((x, y, end, y + 1), self.belt)
+            c.box((end - 3, y, end - 2, y + 1), self.brass)
+        if wing and up:
+            x, y = wing
+            c.poly([(x + 8, y + 1), (x + 5, y - up), (x - 4, y - 2 - up), (x - 3, y + 1 - up // 2), (x, y + 4)], self.shade)
+            c.d.line([(x + 6, y + 1), (x - 2, y - 1 - up)], fill=self.light)
+        elif wing:
+            x, y = wing
+            c.poly([(x, y), (x + 7, y + 1), (x + 7, y + 4), (x + 2, y + 7), (x - 2, y + 5)], self.shade)
+            c.d.line([(x + 1, y + 2), (x + 5, y + 3)], fill=self.light)
+
+
+class Tocky(Fox):
+    """A turtle whose shell is a clock."""
+    name = "Tocky"
+    fur, shade, light = (150, 214, 160, 255), (92, 160, 120, 255), (198, 240, 196, 255)
+    pale, paw = (240, 250, 220, 255), (84, 146, 112, 255)
+    leg = fur
+    shell, rim = (172, 88, 84, 255), (118, 54, 62, 255)
+    dial, bell = (252, 244, 222, 255), (236, 184, 72, 255)
+    hands = 0        # the time on its shell, in eighths of a turn
+
+    def nub(self, c, x, y): c.poly([(x + 4, y - 1), (x, y + 1), (x + 4, y + 3)], self.fur)
+    def tail(self, c, y, sway=0, x=0): self.nub(c, x + 3, y + 3 + sway // 2)
+    def tail_sitting(self, c, tip): self.nub(c, 2, 25 - tip)
+    def tail_asleep(self, c): c.box((14, 26, 20, 28), self.paw)
+    def tail_hanging(self, c, s): self.nub(c, 8 - s, 23)
+
+    def ears(self, c, x, y, droop):
+        for ex in (x + 1, x + 9):  # the bells of an alarm clock
+            top = y - 1 if droop else y - 3
+            c.oval((ex, top, ex + 4, top + 4), self.bell)
+            c.px(ex + 1, top + 1, PALE_GOLD)
+        c.d.line([(x + 7, y - 2), (x + 7, y)], fill=self.rim)
+
+    def clock(self, c, x, y, r):
+        """The shell: a rim, and a dial with two hands. x, y: its middle."""
+        c.oval((x - r, y - r, x + r, y + r), self.rim)
+        c.oval((x - r + 1, y - r, x + r - 1, y + r - 2), self.shell)
+        c.oval((x - r + 3, y - r + 2, x + r - 3, y + r - 3), self.dial)
+        for a in range(4):
+            c.px(round(x + (r - 4) * math.cos(a * math.pi / 2)), round(y - 0.5 + (r - 4) * math.sin(a * math.pi / 2)), self.rim)
+        for turn, length in ((self.hands, r - 4), (self.hands / 4 + 2, r - 5)):
+            a = turn * math.pi / 4 - math.pi / 2
+            c.d.line([(x, y), (round(x + length * math.cos(a)), round(y + length * math.sin(a)))], fill=N)
+
+    def coat(self, c, shape):
+        x, y, r = {"stand": (14, 15, 8), "sit": (11, 19, 8), "land": (14, 19, 8), "stretch": (12, 15, 7),
+                   "sleep": (13, 20, 8), "dangle": (17, 20, 6), "ball": (17, 17, 10)}[shape]
+        self.clock(c, x, y, r)
+
+
+class Pockets(Fox):
+    """A raccoon who does magic."""
+    name = "Pockets"
+    fur, shade, light = (150, 152, 166, 255), (106, 108, 124, 255), (190, 192, 204, 255)
+    pale, paw = (240, 238, 234, 255), (66, 62, 76, 255)
+    leg = fur
+    mask, lash = (98, 92, 114, 255), (236, 232, 226, 255)
+    cape, lining, gold = (150, 40, 72, 255), (100, 24, 54, 255), (240, 192, 74, 255)
+    cape_up = 0
+
+    def rings(self, c, points):
+        """A thick tail with dark rings."""
+        for i, (x, y) in enumerate(points):
+            c.oval((x - 3, y - 3, x + 2, y + 2), self.mask if i % 2 == 0 else self.light)
+
+    def tail(self, c, y, sway=0, x=0):
+        s = y + sway
+        self.rings(c, [(x + 3, s - 8), (x + 3, s - 5), (x + 4, s - 2), (x + 6, y + 1), (x + 9, y + 2)])
+
+    def tail_sitting(self, c, tip): self.rings(c, [(3, 16 - tip), (3, 19 - tip), (4, 22 - tip // 2), (6, 25), (10, 26)])
+    def tail_asleep(self, c): self.rings(c, [(21, 27), (18, 27), (15, 27), (12, 27), (9, 26), (6, 25)])
+    def tail_hanging(self, c, s): self.rings(c, [(4 - s, 27), (6 - s, 25), (8 - s, 23), (12, 22)])
+
+    def ears(self, c, x, y, droop):
+        for ex in (x - 1, x + 10):
+            top = y + 1 if droop else y - 3
+            c.oval((ex, top, ex + 4, top + 5), self.fur)
+            c.box((ex + 1, top + 1, ex + 3, top + 3), self.mask)
+
+    def face(self, c, x, y):
+        c.poly([(x + 6, y + 4), (x + 3, y + 2), (x, y + 5), (x + 1, y + 7), (x + 5, y + 7)], self.mask)
+        c.poly([(x + 8, y + 4), (x + 11, y + 2), (x + 13, y + 5), (x + 13, y + 7), (x + 9, y + 7)], self.mask)
+        c.box((x + 3, y + 2, x + 5, y + 2), self.pale); c.box((x + 9, y + 2, x + 11, y + 2), self.pale)
+
+    def coat(self, c, shape):
+        """The cape, fastened with a gold button."""
+        up = self.cape_up
+        if shape == "stand":
+            c.poly([(22, 13), (14, 12 - up), (6 - up, 15 - up), (5 - up, 21 - up), (11, 22 - up // 2), (18, 19)], self.cape)
+            c.d.line([(5 - up, 21 - up), (11, 22 - up // 2), (18, 19)], fill=self.gold)
+        if shape == "sit":
+            c.poly([(20, 14), (14, 14), (8 - up, 20 - up), (6 - up, 27 - up), (14, 27 - up // 2), (18, 21)], self.cape)
+            c.d.line([(6 - up, 27 - up), (14, 27 - up // 2)], fill=self.gold)
+            c.box((21, 18, 22, 19), self.gold)
+        if shape == "land":
+            c.poly([(22, 17), (13, 15), (6, 18), (5, 24), (12, 24), (19, 22)], self.cape); c.d.line([(5, 24), (12, 24)], fill=self.gold)
+        if shape == "sleep":
+            c.poly([(20, 19), (12, 18), (6, 22), (6, 27), (18, 27)], self.cape); c.d.line([(6, 27), (18, 27)], fill=self.gold)
+        if shape == "stretch":
+            c.poly([(21, 18), (13, 13), (7, 16), (7, 21), (14, 22)], self.cape); c.d.line([(7, 21), (14, 22)], fill=self.gold)
+        if shape == "dangle":
+            c.poly([(11, 14), (8, 25), (12, 26), (13, 15)], self.cape); c.poly([(23, 14), (26, 25), (22, 26), (21, 15)], self.cape)
+            c.box((16, 16, 17, 17), self.gold)
+        if shape == "ball":
+            c.d.arc((8, 8, 27, 27), 100, 260, fill=self.cape, width=5)
+
+
+ANIMALS = {"fox": Fox(), "panda": Panda(), "lion": Lion(), "stormy": Stormy(), "ember": Ember(), "rusty": Rusty(),
+           "gizmo": Gizmo(), "tocky": Tocky(), "pockets": Pockets()}
 A = ANIMALS["fox"]  # the one being drawn
 
 
@@ -337,9 +496,9 @@ def head(c, x, y, eye="open", mouth=False, droop=False):
     c.oval((x + 8, y + 6, x + 13, y + 10), A.pale)
     c.box((x + 5, y + 7, x + 10, y + 10), A.pale)
     A.face(c, x, y)
-    c.box((x + 7, y + 7, x + 8, y + 7), N)
     if mouth:
         c.box((x + 6, y + 8, x + 9, y + 10), N); c.box((x + 7, y + 10, x + 8, y + 10), P)
+    A.nose(c, x, y)
     c.px(x + 2, y + 8, A.cheek); c.px(x + 12, y + 8, A.cheek)
     for ex in (x + 4, x + 10):
         if eye == "open":
@@ -368,7 +527,7 @@ def leg(c, x, top, bottom, far=False, shift=0):
 def stand(bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0, mouth=False):
     c, b = Canvas(), bob
     A.tail(c, 18 + b, sway)
-    for (x, far), (shift, lift) in zip(((13, 1), (23, 1), (10, 0), (20, 0)), legs):
+    for (x, far), (shift, lift) in zip(A.feet, legs):
         leg(c, x, 21, 28 - lift, far, shift)
     c.oval((8, 14 + b, 25, 24 + b), A.fur)
     c.oval((12, 20 + b, 23, 24 + b), A.pale)
@@ -447,13 +606,14 @@ def sit(breath=0, eye="open", tip=0, paw=None, mouth=False, nod=0, droop=False):
     c.poly([(20, 16), (25, 16), (25, 23), (22, 24)], A.pale)
     c.d.arc((9, 19, 18, 28), 200, 330, fill=A.shade)
     A.coat(c, "sit")
-    c.box((13, 27, 18, 28), A.paw)                   # hind paw
+    if len(A.feet) == 4:
+        c.box((13, 27, 18, 28), A.paw)               # hind paw
     c.box((21, 21, 23, 25), A.fur); c.box((21, 26, 23, 28), A.paw)
     if paw is None:
         c.box((24, 21, 26, 25), A.shade); c.box((24, 26, 26, 28), A.paw)
     head(c, 17, 7 - breath + nod, eye, mouth, droop)
     if paw is not None:
-        c.box((26, 19 - paw, 28, 21), A.fur); c.box((26, 16 - paw, 28, 18 - paw), A.paw)
+        c.box((26, 19 - paw, 28, 21), A.fur); c.box((26, 16 - paw, 28, 18 - paw), A.hand or A.paw)
     return c.outline()
 
 
@@ -596,6 +756,37 @@ nnssnssnn
 .nsssssn.
 .nnsssnn.
 ...nnn...
+""", "Gizmo": """
+...nnn...
+.nneeenn.
+.needeen.
+neeeeeden
+nedeeeeen
+neeeedeen
+.needeen.
+.nneeenn.
+...nnn...
+""", "Tocky": """
+..nn.nn..
+.nggnggn.
+nglgglgln
+nggllgggn
+nglgllggn
+.ngglggn.
+.nlgglgn.
+..nlgln..
+...nnn...
+""", "Pockets": """
+..nn.nn..
+.nccnwcn.
+nccwccccn
+nwccccwcn
+nnnnnnnnn
+nrwrwrwrn
+.nwrwrwn.
+.nwrwrwn.
+.nwrwrwn.
+..nnnnn..
 """}
 NOTE = """
 ..nnn
@@ -627,6 +818,7 @@ def ball(turn):
     c = Canvas()
     c.oval((7, 7, 28, 28), A.fur)
     c.oval((9, 15, 21, 27), A.pale)
+    A.coat(c, "ball")
     c.box((8, 21, 11, 24), A.paw); c.box((14, 25, 17, 28), A.paw); c.box((21, 24, 24, 27), A.paw)
     head(c, 12, 9, "shut")
     c.head = None
@@ -707,7 +899,7 @@ def arm(c, x, y):
     """A front leg stretched out beside the face, with its paw at x, y."""
     c.d.line([(25, 21), (x + 1, y + 2)], fill=N, width=5)
     c.d.line([(25, 21), (x + 1, y + 2)], fill=A.fur, width=3)
-    c.box((x - 1, y - 1, x + 3, y + 3), N); c.box((x, y, x + 2, y + 2), A.paw)
+    c.box((x - 1, y - 1, x + 3, y + 3), N); c.box((x, y, x + 2, y + 2), A.hand or A.paw)
     return c
 
 
@@ -934,10 +1126,220 @@ def reboot(i):
     return c
 
 
+# Gizmo's gadgets
+
+def gadget(i):
+    """Reaches for its belt, then: an umbrella, a hand fan, a jetpack."""
+    if i == 0:
+        c = sit(0, "half", nod=2, tip=1)
+        c.box((20, 22, 24, 25), N); c.box((21, 23, 23, 24), A.hand)
+        return sparks(c, ((26, 20), (28, 23), (27, 17)), YELLOW)
+    if i == 1:
+        c = arm(sit(1, "glad", nod=1, tip=2).moved(-6, 1), 26, 12)
+        c.d.line([(27, 13), (27, 5)], fill=N)
+        c.d.pieslice((18, 0, 35, 15), 180, 360, fill=RED, outline=N)
+        c.d.pieslice((23, 0, 31, 15), 180, 360, fill=PALE_GOLD, outline=N)
+        return c
+    if i in (2, 3):
+        c = arm(sit(0, "shut", tip=2).moved(-6), 27, 15)
+        c.box((28, 14, 29, 18), STRAP)
+        c.d.ellipse((24, 5, 34, 14), fill=SILVER, outline=N)
+        for a in range(3):
+            turn = math.pi * (a / 1.5 + i / 3)
+            c.d.line([(29, 10), (round(29 + 3 * math.cos(turn)), round(10 + 3 * math.sin(turn)))], fill=BLUE, width=2)
+        return sparks(c, ((22, 7 + i), (20, 11 - i), (23, 3)), Z)
+    c = stand(0, "glad", 1, ((-1, 1), (1, 1))).moved(0, (-3, -4)[i - 4])
+    y = (10, 9)[i - 4]
+    c.box((3, y, 9, y + 9), N); c.box((4, y + 1, 8, y + 8), SILVER); c.box((4, y + 3, 8, y + 4), RED)
+    n = (3, 5)[i - 4]
+    c.poly([(4, y + 10), (8, y + 10), (6, y + 11 + n)], ORANGE); c.box((5, y + 10, 7, y + 10 + n // 2), YELLOW)
+    return c
+
+
+def repair(i):
+    """Turns a nut with a big spanner."""
+    c = arm(sit(i % 2, ("half", "glad")[i], nod=2).moved(-6), 25, (15, 18)[i])
+    x, y = 28, 23
+    c.d.line([(27, (16, 19)[i]), (x + 2, y)], fill=N, width=4); c.d.line([(27, (16, 19)[i]), (x + 2, y)], fill=SILVER, width=2)
+    c.oval((x - 1, y - 1, x + 6, y + 6), N); c.oval((x, y, x + 5, y + 5), A.brass); c.box((x + 2, y + 2, x + 3, y + 3), N)
+    return sparks(c, ((34, 19), (32, 17), (35, 22)) if i else (), YELLOW)
+
+
+def nap_standing(i):
+    c = stand(i, "shut", 1 + i, nod=1)
+    x, y = 31 + i, 5 - 3 * i
+    for dx, dy in ((0, 0), (1, 0), (2, 0), (1, 1), (0, 2), (1, 2), (2, 2)):
+        c.px(x + dx, y + dy, Z)
+    return c
+
+
+# Tocky's time
+
+def faded(c, share):
+    """Fewer and fewer of its dots, with the clock's sparkle in their place."""
+    for y in range(H):
+        for x in range(W):
+            if c.im.getpixel((x, y))[3] and (x * 7 + y * 11) % 10 >= share:
+                c.im.putpixel((x, y), CLEAR)
+    return c
+
+
+TWINKLE = """
+..y..
+..y..
+yywyy
+..y..
+..y..
+"""
+
+
+def time_hop(i):
+    """Its clock races, and it is gone."""
+    A.hands = i * 3
+    c = sit(i % 2, "glad" if i < 3 else "shut", tip=1)
+    A.hands = 0
+    if i < 3:
+        return sparks(c, ((2, 9), (22, 1), (31, 10)) if i % 2 else ((1, 13), (27, 1), (33, 7)), YELLOW)
+    c = faded(c, (7, 3, 0)[i - 3])
+    c.head = None
+    c.art((4, 20, 14)[i - 3], (6, 14, 16)[i - 3], TWINKLE, INK)
+    if i < 5:
+        c.art((24, 8)[i - 3], (4, 20)[i - 3], TWINKLE, INK)
+    return c
+
+
+def time_back(i):
+    if i < 2:
+        return time_hop(5 - i)
+    return c_with_stars(stand(-1, "wide", -1, mouth=True))
+
+
+def c_with_stars(c): return sparks(c, ((3, 4), (10, 1), (15, 4), (34, 5)), YELLOW)
+
+
+def in_shell(i):
+    """Gone inside: only the shell, then a pair of eyes, then half a head."""
+    c = Canvas()
+    if i == 2:
+        head(c, 19, 14, "wide")
+        c.head = None
+    c.oval((5, 23, 27, 28), A.pale)
+    A.clock(c, 16, 18, 10)
+    c.outline()
+    if i == 1:
+        c.box((21, 23, 29, 27), N)
+        for x in (23, 26):
+            c.box((x, 24, x + 1, 26), WHITE); c.px(x + 1, 25, N)
+    return c
+
+
+def slowly(i):
+    A.hands = i
+    c = stand(1, "half", nod=1, legs=(((0, 0), (1, 1), (1, 1), (0, 0)), ((-1, 1), (0, 0), (0, 0), (-1, 1)))[i])
+    A.hands = 0
+    return c
+
+
+def alarm(i):
+    A.hands = 6
+    c = sit(1, "wide", nod=-1, mouth=True, tip=i).moved((-1, 1)[i])
+    A.hands = 0
+    for x0, x1, y in ((13, 11, 1), (12, 10, 4), (33, 35, 1), (33, 35, 5)):
+        c.d.line([(x0 + (1, -1)[i], y), (x1 + (1, -1)[i], y - 1)], fill=YELLOW)
+    return c
+
+
+# Pockets' magic
+
+DUCK = """
+..nnn..
+.nyynn.
+.nyyyoo
+nnyynn.
+nyyyyyn
+nyyyyyn
+.nnnnn.
+"""
+FLOWERS = """
+.pp.vv.yy
+pywpvyvyo
+.pp.vv.yy
+..g..g.g.
+..gg.ggg.
+...gggg..
+...rrrr..
+....rr...
+"""
+FISH = """
+...nnnn..n
+..nbbbbnnb
+.nbnbbbbbb
+.nbbbbbbbb
+..nbbbbnnb
+...nnnn..n
+"""
+
+
+def from_cape(i):
+    """A swish of the cape, then a duck, flowers, a fish."""
+    A.cape_up = (4, 1)[i > 0]
+    c = sit(1, ("shut", "wide", "glad", "wide")[i], tip=i % 2, nod=-1 if i else 1).moved(-5)
+    A.cape_up = 0
+    if i == 0:
+        return sparks(c, ((26, 5), (30, 9), (28, 14), (33, 4), (32, 18)), YELLOW)
+    c = arm(c, 26, 16)
+    c.art(26, (9, 8, 9)[i - 1], (DUCK, FLOWERS, FISH)[i - 1], INK)
+    return sparks(c, ((25, 5), (34, 4), (32, 22)), YELLOW)
+
+
+def cards(i):
+    """Holds a fan of cards, and turns one round."""
+    c = arm(sit(i % 2, ("half", "glad", "glad")[i], tip=i).moved(-6), 25, 17)
+    for k in range(3 if i < 2 else 1):
+        x, y = 24 + 3 * k, 9 + (2, 0, 2)[k] - (3 if i == 1 and k == 1 else 0) - (2 if i == 2 else 0)
+        if i == 2:
+            x = 26
+        c.box((x, y, x + 6, y + 9), N)
+        front = i == 2 or i == 1 and k == 1
+        c.box((x + 1, y + 1, x + 5, y + 8), WHITE if front else A.cape)
+        if front:
+            c.art(x + 1, y + 2, "r.r.r\nrrrrr\n.rrr.\n..r..".replace("r.r.r", ".r.r."), INK)
+        else:
+            c.box((x + 3, y + 4, x + 3, y + 5), A.gold)
+    return c
+
+
+def puff(i):
+    """A cloud of smoke, with nobody behind it."""
+    c = sit(1, "glad", tip=1) if i == 0 else Canvas()
+    if i == 2:
+        head(c, 11, 12, "wide")
+        c.outline()
+    size = (1, 3, 1)[i]
+    for x, y, r in ((6, 25, 4), (13, 23, 5), (21, 24, 5), (28, 25, 4)):
+        c.oval((x - r, y - r - size, x + r, 28), N)
+    for x, y, r in ((6, 25, 4), (13, 23, 5), (21, 24, 5), (28, 25, 4)):
+        c.oval((x - r + 1, y - r - size + 1, x + r - 1, 27), DUST)
+        c.oval((x - r + 2, y - r - size + 2, x, y - size), WHITE)
+    if i == 1:
+        for x, y, r in ((11, 12, 4), (19, 10, 5), (25, 15, 3)):
+            c.oval((x - r, y - r, x + r, y + r), DUST); c.oval((x - r + 1, y - r + 1, x, y), WHITE)
+    return sparks(c, ((3, 9), (31, 7), (16, 2)), YELLOW)
+
+
+def juggle(i):
+    c = arm(sit(i % 2, "up", nod=-1 + i % 2, tip=i % 2).moved(-6), 26, (17, 15)[i % 2])
+    for k, colour in enumerate((RED, YELLOW, BLUE)):
+        a = math.pi * (k / 3 + i / 12) * 2
+        x, y = round(27 + 6 * math.cos(a)), round(8 + 6 * math.sin(a))
+        c.oval((x - 2, y - 2, x + 2, y + 2), N); c.box((x - 1, y - 1, x + 1, y + 1), colour)
+    return c
+
+
 class Move:
     """cells: what to draw. order: which of them, one after the other, each with its milliseconds.
 
-    motion: jump, leap, roll, dash or creep; otherwise it stays where it is. follow: the move after it.
+    motion: jump, leap, roll, dash, creep or vanish, which ends somewhere else; otherwise it stays where it is. follow: the move after it.
     called: what to say to see it. says: what it answers then.
     """
     def __init__(self, cells, order, called, says=None, motion=None, follow=None):
@@ -971,6 +1373,12 @@ def signature():
         "Ember": lambda: Move(draw(flame, 4), [(0, 450)] + [(1, 110), (2, 110)] * 5 + [(3, 700)],
                               trick + ["breathe fire", "fire", "flame", "spit fire"]),
         "Rusty": lambda: Move(draw(springs, 4), each(4, 110, 5), trick + ["bounce", "springs", "spring up"]),
+        "Gizmo": lambda: Move(draw(gadget, 6), [(0, 500), (1, 1100), (0, 400)] + [(2, 80), (3, 80)] * 7 + [(0, 400)] + [(4, 110), (5, 110)] * 7,
+                              trick + ["gadget", "show me a gadget", "use a gadget", "invent something", "jetpack"]),
+        "Tocky": lambda: Move(draw(time_hop, 6), [(0, 160), (1, 140), (2, 120)] * 3 + [(3, 170), (4, 170), (5, 300)],
+                              trick + ["time travel", "travel in time", "vanish"], motion="vanish", follow="appear"),
+        "Pockets": lambda: Move(draw(from_cape, 4), [(0, 450), (1, 900), (0, 450), (2, 900), (0, 450), (3, 1000)],
+                                trick + ["magic", "do some magic", "magic trick", "abracadabra"]),
     }[A.name]()
 
 
@@ -1005,6 +1413,22 @@ def own_tricks():
             Move(draw(bubbles, 3), [(0, 400), (1, 600), (2, 800)] * 2, ["bubbles", "blow bubbles", "make bubbles"]),
             Move(draw(reboot, 3), [(0, 900), (1, 500), (2, 900)], ["restart yourself", "reboot"], "Good as new!"),
         ],
+        "Gizmo": lambda: [
+            Move(draw(repair, 2), each(2, 240, 7), ["fix it", "fix something", "repair something"], "Good as new!"),
+            Move(draw(flutter, 2), each(2, 110, 10), ["hover", "fly", "flap your wings"], "Up we go!"),
+            Move(draw(nap_standing, 2), each(2, 1000, 4), ["nap standing up", "take a power nap", "power nap"]),
+        ],
+        "Tocky": lambda: [
+            Move(draw(in_shell, 3), [(2, 250), (0, 1100), (1, 900), (0, 700), (1, 900), (2, 700)],
+                 ["hide in your shell", "go in your shell", "shell"], "Nobody home!"),
+            Move(draw(slowly, 2), each(2, 700, 5), ["slow motion", "go slow", "slow down"], "Slooow motion...", motion="creep"),
+            Move(draw(alarm, 2), each(2, 70, 16), ["ring", "ring the bell", "ring your bells"], "Ring ring!"),
+        ],
+        "Pockets": lambda: [
+            Move(draw(cards, 3), [(0, 700), (1, 700), (0, 300), (1, 600), (2, 1400)], ["card trick", "pick a card", "show me a card"], "Is this your card?"),
+            Move(draw(puff, 3), [(0, 220), (1, 900), (2, 900), (1, 400), (0, 260)], ["disappear", "smoke", "smoke bomb"], "Now you see me..."),
+            Move(draw(juggle, 4), each(4, 130, 7), ["juggle", "juggle the balls", "can you juggle"], "Don't drop it..."),
+        ],
     }[A.name]()
 
 
@@ -1027,6 +1451,7 @@ def moves():
         "scratch": Move(draw(scratch, 2), each(2, 120, 8), ["scratch", "scratch your ear"]),
         "shake": Move(draw(shake, 2), each(2, 70, 9), ["shake", "shake it", "shake yourself"]),
         "wave": Move(draw(wave, 2), each(2, 200, 5), ["wave", "say hi", "say hello", "wave at me"], "Hi!"),
+        **({"appear": Move(draw(time_back, 3), [(0, 200), (1, 200), (2, 900)], [])} if A.name == "Tocky" else {}),
     }
 
 
@@ -1267,6 +1692,75 @@ xxxx....xxxx
 .xx.xxxx.xx.
 .....xx.....
 """, ((206, 214, 224, 255), (250, 252, 255, 255), (140, 150, 166, 255), (166, 88, 54, 255))),
+    "gizmo": ("""
+.x........x.
+.xxx....xxx.
+.xxxxxxxxxx.
+.x++++++++x.
+.+oo+++oo++.
+.+oo+++oo++.
+.x++++x+++x.
+.xx++xxx+xx.
+..xxxxxxxx..
+...xxxxxx...
+""", """
+...x....x...
+..xx....xx..
+..xx+..+xx..
+..xxxxxxxx..
+...xxxxxx...
+.....xx.....
+.....xx.....
+.....xx.....
+....xxxx....
+....xxxx....
+""", ((214, 168, 214, 255), (246, 222, 246, 255), (150, 104, 158, 255), (84, 50, 108, 255))),
+    "tocky": ("""
+..xx....xx..
+.xxxx..xxxx.
+..xxxxxxxx..
+.xx++++++xx.
+.x+++o++++x.
+.x+++o++++x.
+.x+++ooo++x.
+.x++++++++x.
+.xx++++++xx.
+..xxxxxxxx..
+""", """
+.xxxxxxxxxx.
+..x++++++x..
+..xx++++xx..
+...xx++xx...
+....x++x....
+....x++x....
+...xx+oxx...
+..xx+oo+xx..
+..xoooooox..
+.xxxxxxxxxx.
+""", ((156, 220, 176, 255), (222, 250, 226, 255), (92, 158, 116, 255), (118, 54, 62, 255))),
+    "pockets": ("""
+.xx......xx.
+.xxx....xxx.
+..xxxxxxxx..
+.xxxxxxxxxx.
+.oooo++oooo.
+.oo+o++o+oo.
+.+ooo++ooo+.
+..++++++++..
+...+++x++...
+....+++.....
+""", """
+.....xx.....
+.....xx.....
+....x++x....
+xxxxx++xxxxx
+.xx++++++xx.
+..xx++++xx..
+..x++++++x..
+.xx++xx++xx.
+.xxxx..xxxx.
+.x........x.
+""", ((228, 196, 110, 255), (255, 240, 180, 255), (120, 100, 90, 255), (126, 34, 62, 255))),
     "stormy": ("""
 ..+......+..
 ..xx....xx..

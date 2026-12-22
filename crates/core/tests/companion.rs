@@ -288,7 +288,7 @@ fn all_animals_have_every_animation() {
     let (fox, toml) = load("fox");
     let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
     assert_eq!(names.len(), 36);
-    for id in ["panda", "lion", "stormy", "ember", "rusty"] {
+    for id in ["panda", "lion", "stormy", "ember", "rusty", "gizmo", "tocky", "pockets"] {
         let (animal, toml) = load(id);
         assert_eq!((animal.width, animal.height), (fox.width, fox.height));
         for name in names.iter().filter(|n| **n != "trick3") {
@@ -410,4 +410,28 @@ fn listens_on_while_it_works() {
     assert!(c.means("scroll down", &["neeche karo".into()], &maps, &NOW));
     assert!(!c.means("scroll down", &["scroll up".into()], &maps, &NOW));
     assert!(!c.means("blah", &["blah".into()], &maps, &NOW));
+}
+
+#[test]
+fn the_turtle_vanishes_and_comes_back_elsewhere() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../characters/tocky");
+    let toml = std::fs::read_to_string(format!("{folder}/character.toml")).unwrap();
+    let turtle = Character::load(&toml, &std::fs::read(format!("{folder}/sheet.png")).unwrap()).unwrap();
+    let mut c = companion();
+    c.set_character(turtle);
+    let (mut places, mut appeared) = (Vec::new(), false);
+    for _ in 0..8 {
+        assert_eq!(c.obey(&["hey tocky time travel".to_string()], &[], &NOW), vec![]);
+        for _ in 0..40 {
+            c.advance(0.1, &NOW, true);
+            appeared |= c.pet.state() == State::Do(Move::Appear);
+        }
+        let area = c.world().nearest(c.pet.x, c.pet.y);
+        assert!(c.pet.x >= area.x && c.pet.x <= area.x + area.w, "still on the screen");
+        places.push(c.pet.x as i32);
+        c.pet.set_paused(true);
+        c.pet.set_paused(false);
+    }
+    places.dedup();
+    assert!(appeared && places.len() > 5, "{places:?}");
 }
