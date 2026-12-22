@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -18,6 +19,7 @@ import kotlin.math.hypot
 class PetView(context: Context, private val character: Character, private val gestures: Gestures) : View(context) {
     interface Gestures {
         fun onTap()
+        fun onDoubleTap()
         fun onHold()
         fun onGrab(x: Float, y: Float)
         fun onDrag(x: Float, y: Float)
@@ -35,18 +37,21 @@ class PetView(context: Context, private val character: Character, private val ge
         gestures.onHold()
     }
     private var touch = Touch.NONE
+    private var lastTap = 0L
     private var startX = 0f
     private var startY = 0f
     private var tracker: VelocityTracker? = null
     private var sprite = 0
     private var flipped = false
+    private var lamp = 0
 
     init {
         contentDescription = context.getString(R.string.pet_description)
     }
 
-    fun show(sprite: Int, flipped: Boolean) {
-        if (sprite == this.sprite && flipped == this.flipped) return
+    fun show(sprite: Int, flipped: Boolean, lamp: Int) {
+        if (sprite == this.sprite && flipped == this.flipped && lamp == this.lamp) return
+        this.lamp = lamp
         this.sprite = sprite
         this.flipped = flipped
         invalidate()
@@ -54,12 +59,15 @@ class PetView(context: Context, private val character: Character, private val ge
 
     override fun onDraw(canvas: Canvas) {
         bounds.set(0, 0, width, height)
-        character.draw(canvas, sprite, flipped, bounds)
+        character.draw(canvas, sprite, flipped, bounds, lamp)
     }
 
     override fun performClick(): Boolean {
         super.performClick()
-        gestures.onTap()
+        val now = SystemClock.uptimeMillis()
+        val isSecond = now - lastTap < ViewConfiguration.getDoubleTapTimeout()
+        lastTap = if (isSecond) 0 else now
+        if (isSecond) gestures.onDoubleTap() else gestures.onTap()
         return true
     }
 

@@ -1,0 +1,233 @@
+//! Works out what a spoken sentence asks for. Speech recognition mishears, so
+//! everything is compared by similarity rather than letter by letter.
+
+use crate::{parse, Clock, Entry};
+
+/// Similarity from 0 to 1 that counts as the same words.
+const SURE: f32 = 0.8;
+const LIKELY: f32 = 0.66;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// On, off, or whichever it is not now.
+    Flashlight(Option<bool>),
+    /// Index into the list of app names.
+    OpenApp(usize),
+    Remember(Entry),
+    FlipCoin,
+    Pomodoro,
+    Stopwatch,
+    Sleep,
+    Wake,
+    Hide,
+    /// Silence whatever is ringing.
+    Stop,
+    TellTime,
+    TellBattery,
+}
+
+const PHRASES: [(&str, Request); 29] = [
+    ("flip a coin", Request::FlipCoin),
+    ("toss a coin", Request::FlipCoin),
+    ("flip coin", Request::FlipCoin),
+    ("heads or tails", Request::FlipCoin),
+    ("start pomodoro", Request::Pomodoro),
+    ("stop pomodoro", Request::Pomodoro),
+    ("pomodoro", Request::Pomodoro),
+    ("start focus", Request::Pomodoro),
+    ("stop focus", Request::Pomodoro),
+    ("start stopwatch", Request::Stopwatch),
+    ("stop stopwatch", Request::Stopwatch),
+    ("stopwatch", Request::Stopwatch),
+    ("go to sleep", Request::Sleep),
+    ("sleep", Request::Sleep),
+    ("good night", Request::Sleep),
+    ("wake up", Request::Wake),
+    ("good morning", Request::Wake),
+    ("hide", Request::Hide),
+    ("go away", Request::Hide),
+    ("stop", Request::Stop),
+    ("be quiet", Request::Stop),
+    ("stop ringing", Request::Stop),
+    ("what time is it", Request::TellTime),
+    ("what is the time", Request::TellTime),
+    ("tell me the time", Request::TellTime),
+    ("how much battery is left", Request::TellBattery),
+    ("how much battery", Request::TellBattery),
+    ("battery level", Request::TellBattery),
+    ("battery", Request::TellBattery),
+];
+
+pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
+    let words = tidy(text);
+    if words.is_empty() {
+        return None;
+    }
+    let spoken = words.concat();
+    phrase(&spoken, SURE)
+        .or_else(|| flashlight(&words))
+        .or_else(|| open_app(&words, apps))
+        .or_else(|| parse(&reminder(&words), now).ok().map(Request::Remember))
+        .or_else(|| phrase(&spoken, LIKELY))
+        // Whatever came before it, a coin is for flipping.
+        .or_else(|| spoken.ends_with("coin").then_some(Request::FlipCoin))
+}
+
+fn phrase(spoken: &str, least: f32) -> Option<Request> {
+    let scored = PHRASES.iter().map(|(p, r)| (similarity(spoken, &p.replace(' ', "")), r));
+    let (score, request) = scored.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (score >= least).then(|| request.clone())
+}
+
+fn flashlight(words: &[String]) -> Option<Request> {
+    let small = ["turn", "switch", "put", "the", "my", "it", "a", "is"];
+    let mut on = None;
+    let mut rest = String::new();
+    for word in words {
+        match word.as_str() {
+            "on" => on = Some(true),
+            "off" | "of" => on = Some(false),
+            w if small.contains(&w) => {}
+            w => rest.push_str(w),
+        }
+    }
+    let is_light = |s: &str| ["flashlight", "flash", "torch", "light", "lights", "torchlight"].iter().any(|l| similarity(s, l) >= LIKELY);
+    if on.is_some() {
+        return is_light(&rest).then_some(Request::Flashlight(on));
+    }
+    // "torch on" often arrives as one word, such as "torchan".
+    match rest.as_str() {
+        r if similarity(r, "torchon") >= SURE => Some(Request::Flashlight(Some(true))),
+        r if similarity(r, "torchoff") >= SURE => Some(Request::Flashlight(Some(false))),
+        r if similarity(r, "flashlight") >= SURE || r == "torch" => Some(Request::Flashlight(None)),
+        _ => None,
+    }
+}
+
+fn open_app(words: &[String], apps: &[String]) -> Option<Request> {
+    let (verb, name) = words.split_first()?;
+    let name = if name.first().is_some_and(|w| w == "the" || w == "my") { &name[1..] } else { name };
+    if name.is_empty() || !["open", "launch", "start", "run"].iter().any(|v| similarity(verb, v) >= 0.75) {
+        return None;
+    }
+    let wanted = name.concat();
+    let score = |app: &String| {
+        let app = app.to_lowercase();
+        let whole: String = app.chars().filter(|c| c.is_alphanumeric()).collect();
+        let mut best = similarity(&wanted, &whole);
+        // "maps", "google maps" and "Maps" are all the same app.
+        for maker in ["google", "samsung"] {
+            for (a, b) in [(wanted.as_str(), whole.as_str()), (whole.as_str(), wanted.as_str())] {
+                if let Some(short) = a.strip_prefix(maker).filter(|s| !s.is_empty()) {
+                    best = best.max(similarity(short, b) * 0.98);
+                }
+            }
+        }
+        if app.split_whitespace().any(|w| w == wanted) {
+            best = best.max(0.85);
+        }
+        best
+    };
+    let scored = apps.iter().enumerate().map(|(i, app)| (score(app), i));
+    let (best, index) = scored.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))?;
+    (best >= 0.7).then_some(Request::OpenApp(index))
+}
+
+/// Lower-case words without politeness, and with numbers as digits.
+fn tidy(text: &str) -> Vec<String> {
+    let clean: String = text.chars().map(|c| if c.is_alphanumeric() || c == ':' { c } else if c == '\'' { '\0' } else { ' ' }).collect();
+    let clean = clean.replace('\0', "").to_lowercase();
+    let mut words: Vec<String> = clean.split_whitespace().map(str::to_owned).collect();
+    for polite in [&["hey", "fox"][..], &["ok", "fox"], &["fox"], &["please"], &["can", "you"], &["could", "you"]] {
+        if words.len() > polite.len() && words.iter().zip(polite).all(|(a, b)| a == b) {
+            words.drain(..polite.len());
+        }
+    }
+    while words.len() > 1 && words.last().is_some_and(|w| w == "please") {
+        words.pop();
+    }
+    numbers(&words)
+}
+
+fn number(word: &str) -> Option<u32> {
+    const SMALL: [&str; 20] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+    ];
+    const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    let small = SMALL.iter().position(|s| *s == word).map(|n| n as u32);
+    let tens = || TENS.iter().position(|s| *s == word).map(|n| n as u32 * 10 + 20);
+    small.or_else(tens).or_else(|| word.parse().ok().filter(|n| *n < 10_000))
+}
+
+/// "twenty five minutes" to "25 minutes", "five thirty p m" to "5:30 pm".
+fn numbers(words: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    let word = |i: usize| words.get(i).map(String::as_str);
+    while let Some(w) = word(i) {
+        i += 1;
+        if (w == "p" || w == "a") && word(i) == Some("m") {
+            out.push(format!("{w}m"));
+            i += 1;
+            continue;
+        }
+        let Some(mut n) = number(w) else {
+            out.push(w.to_owned());
+            continue;
+        };
+        let unit = |i: usize| word(i).and_then(number).filter(|u| (1..10).contains(u));
+        if n >= 20 && n % 10 == 0 && n < 100 {
+            if let Some(u) = unit(i) {
+                n += u;
+                i += 1;
+            }
+        }
+        // Two numbers in a row are a time of day.
+        let minutes = word(i).and_then(number).filter(|m| (1..=12).contains(&n) && (10..60).contains(m));
+        if let Some(mut m) = minutes {
+            i += 1;
+            if let Some(u) = unit(i).filter(|_| m >= 20 && m % 10 == 0) {
+                m += u;
+                i += 1;
+            }
+            out.push(format!("{n}:{m:02}"));
+        } else {
+            out.push(n.to_string());
+        }
+    }
+    out
+}
+
+/// "timer 25 minutes" is often heard as "time of 25 minutes".
+fn reminder(words: &[String]) -> String {
+    let mut words = words.to_vec();
+    let is_number = |w: Option<&String>| w.is_some_and(|w| w.parse::<u32>().is_ok());
+    if words[0].starts_with("timer") || similarity(&words[0], "timer") >= LIKELY {
+        words[0] = "timer".into();
+        if words.len() > 2 && !is_number(words.get(1)) && is_number(words.get(2)) {
+            words.remove(1);
+        }
+    }
+    words.join(" ")
+}
+
+/// 1 for equal words, 0 for entirely different ones.
+fn similarity(a: &str, b: &str) -> f32 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let longest = a.len().max(b.len());
+    if longest == 0 {
+        return 1.0;
+    }
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut corner = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let change = corner + usize::from(x != y);
+            corner = row[j + 1];
+            row[j + 1] = change.min(corner + 1).min(row[j] + 1);
+        }
+    }
+    1.0 - row[b.len()] as f32 / longest as f32
+}

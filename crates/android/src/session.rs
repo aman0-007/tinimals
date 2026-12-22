@@ -2,14 +2,16 @@
 //! JSON commands for everything that happens rarely.
 
 use deskpet_core::{
-    parse, Character, Clock, Companion, Diary, Memory, News, Phase, Rect, Routine, Speech, State, World, SLOTS,
+    parse, Character, Clock, Companion, Deed, Diary, Memory, News, Phase, Rect, Routine, Speech, State, World, SLOTS,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// Where and what to draw, as floats so it fits one reusable Java array:
-/// left, top, sprite cell, flipped (0 or 1), milliseconds until the next step.
-pub type Picture = [f32; 5];
+/// left, top, sprite cell, flipped (0 or 1), milliseconds until the next step,
+/// headlamp brightness (0 to 3), coin cell (-1 for none), and the coin's height
+/// above the pet in sprite pixels.
+pub type Picture = [f32; 8];
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -29,6 +31,13 @@ pub enum Command {
     Add { text: String },
     Timer { minutes: i64 },
     Remove { index: usize },
+    Say { text: String },
+    FlipCoin,
+    Flashlight { on: bool },
+    /// Words heard so far; null when the microphone is off.
+    Listen { words: Option<String> },
+    /// A finished sentence, and the names of the apps it may ask for.
+    Obey { text: String, apps: Vec<String> },
     TogglePomodoro,
     ToggleStopwatch,
     Dismiss,
@@ -45,6 +54,8 @@ struct Reply {
     text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<Status>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deed: Option<Deed>,
 }
 
 /// Everything the app's screens and menus show.
@@ -116,12 +127,16 @@ impl Session {
             // Lands on whole seconds, so the clock never skips one.
             wait = wait.min(Duration::from_millis(1000 - millis.rem_euclid(1000) as u64));
         }
+        let coin = self.companion.coin();
         *out = [
             pet.x - pet.w / 2.0,
             pet.y - pet.h,
             pet.sprite(self.companion.character()) as f32,
             f32::from(u8::from(pet.facing_left)),
             (wait.as_secs_f32() * 1000.0).ceil(),
+            f32::from(self.companion.lamp()),
+            coin.map_or(-1.0, |c| f32::from(c.sprite)),
+            coin.map_or(0.0, |c| c.height),
         ];
         if speech == self.speech && news == News::default() {
             return None;
@@ -168,6 +183,11 @@ impl Session {
             Command::Remove { index } => {
                 c.planner.remove(index);
             }
+            Command::Say { text } => c.say(text),
+            Command::FlipCoin => c.flip_coin(),
+            Command::Flashlight { on } => c.set_flashlight(on),
+            Command::Listen { words } => c.listen(words),
+            Command::Obey { text, apps } => reply.deed = c.obey(&text, &apps, now),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
             Command::ToggleStopwatch => c.toggle_stopwatch(now),
             Command::Dismiss => c.dismiss(),

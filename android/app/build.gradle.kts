@@ -55,6 +55,7 @@ android {
         }
     }
 
+    testOptions.unitTests.isIncludeAndroidResources = true
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -72,6 +73,7 @@ kotlin.compilerOptions.jvmTarget = JvmTarget.JVM_17
 dependencies {
     compileOnly("androidx.annotation:annotation:1.9.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("org.json:json:20250517")
 }
 
@@ -111,5 +113,8 @@ val buildRustForTests = tasks.register<Exec>("buildRustForTests") {
 tasks.withType<Test>().configureEach {
     dependsOn(buildRustForTests)
     systemProperty("java.library.path", File(root, "target/release"))
+    // A process can load the Rust library only once.
+    forkEvery = 1
     systemProperty("deskpet.characters", File(root, "characters"))
+    systemProperty("deskpet.pictures", layout.buildDirectory.dir("pictures").get().asFile)
 }

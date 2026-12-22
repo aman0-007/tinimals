@@ -8,20 +8,24 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import app.deskpet.core.Area
 import app.deskpet.core.Brain
+import app.deskpet.voice.ListenActivity
 import kotlin.math.roundToInt
 
-/** Keeps the pet animated on the screen while shown. */
-class PetOverlay(private val context: Context, private val brain: Brain) : PetView.Gestures {
+/** Keeps the pet animated on the screen while shown. [clock] must match the screen's frame times. */
+class PetOverlay(
+    private val context: Context, private val brain: Brain, private val clock: () -> Long = System::nanoTime,
+) : PetView.Gestures {
     private val view = PetView(context, brain.character, this)
     private val window = OverlayWindow(context, view)
     private val bubble = Bubble(context) { brain.dismiss() }
+    private val coin = CoinView(context, brain.coin)
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
     private val stepper = Runnable { step() }
     private val frameStepper = Choreographer.FrameCallback(::step)
     private val refresh = { layout() }
-    /** On the clock of [System.nanoTime], like the screen's frame times. */
+    /** In nanoseconds of [clock]. */
     private var lastStep = 0L
     private var screen = Area(0, 0, 0, 0)
     private var scale = 0
@@ -31,7 +35,7 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         if (!isShown) {
             isShown = true
             brain.isVisible = true
-            lastStep = System.nanoTime()
+            lastStep = clock()
             brain.addListener(refresh)
         }
         layout()
@@ -44,6 +48,7 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         cancelStep()
         menu.close()
         bubble.hide()
+        coin.hide()
         window.hide()
         brain.isVisible = false
         brain.save()
@@ -62,7 +67,7 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         step()
     }
 
-    private fun step(now: Long = System.nanoTime()) {
+    private fun step(now: Long = clock()) {
         cancelStep()
         if (!isShown) return
         // A frame's time can lie just before a touch that was handled first.
@@ -90,8 +95,9 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
     private fun draw() {
         val pet = petArea()
         window.show(pet.left, pet.top, pet.width, pet.height)
-        view.show(brain.picture.sprite, brain.picture.flipped)
-        bubble.show(brain.speech, pet, screen)
+        view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.lamp)
+        val petAndCoin = coin.show(brain.picture, scale, pet, screen)
+        bubble.show(brain.speech, petAndCoin, screen)
     }
 
     private fun petArea() = Area(
@@ -116,6 +122,8 @@ class PetOverlay(private val context: Context, private val brain: Brain) : PetVi
         menu.close()
         brain.poke()
     }
+
+    override fun onDoubleTap() = ListenActivity.open(context)
 
     override fun onHold() = menu.open(petArea(), screen)
 

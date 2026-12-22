@@ -21,6 +21,11 @@ Needs Android 12 or newer.
 - **Drop it at the side of the screen** and it peeks out from there. Tap it to call it back.
 - **Reminders** are typed the way you say them: `tea 10m`, `call mom at 5pm`,
   `drink water every hour`, `vitamins every day at 9am`, `exam 31 dec`.
+- **Double-tap** the fox (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
+  "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
+  This uses the phone's own speech recognition, which may send the sound to its maker, such as Google.
+  The microphone is on only while the fox says "Listening...".
+- While the flashlight is on, however it was switched on, the fox wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
 
 ### Build
@@ -53,6 +58,8 @@ Then add `deskpet.keystore=/path/to/deskpet.keystore` and `deskpet.password=...`
 |---|---|
 | `core` | `Engine` wraps the Rust pet. `Brain` is the one shared pet that everything else uses. |
 | `pet` | The floating window, bubble and menu. `PetService` decides when they show. |
+| `voice` | Listening to a sentence with the phone's speech recognition. What it means is decided in `crates/core/src/voice.rs`. |
+| `device` | The flashlight and the installed apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
 | `ui` | The app's own screens, made from the small building blocks in `Widgets.kt`. |
 

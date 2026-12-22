@@ -12,6 +12,7 @@ W, H, COLS = 36, 30, 8
 O, D, L = (232, 119, 46, 255), (190, 84, 32, 255), (250, 158, 84, 255)
 C, K, N = (255, 240, 220, 255), (62, 36, 38, 255), (30, 20, 28, 255)
 P, Z, WHITE = (244, 150, 150, 255), (150, 190, 255, 255), (255, 255, 255, 255)
+STRAP = (70, 84, 120, 255)
 GREEN, PALE = (92, 184, 92, 255), (168, 226, 150, 255)
 CLEAR = (0, 0, 0, 0)
 
@@ -20,6 +21,7 @@ class Canvas:
     def __init__(self):
         self.im = Image.new("RGBA", (W, H), CLEAR)
         self.d = ImageDraw.Draw(self.im)
+        self.head = None
 
     def poly(self, pts, c): self.d.polygon(pts, fill=c)
     def oval(self, box, c): self.d.ellipse(box, fill=c)
@@ -54,6 +56,7 @@ def sorted_box(x0, y0, x1, y1): return min(x0, x1), y0, max(x0, x1), y1
 
 def head(c, x, y, eye="open", mouth=False, droop=False):
     """x, y: top left of the 14 x 11 face."""
+    c.head = (x, y)
     for ex, side in ((x + 1, -1), (x + 12, 1)) if droop else ():  # ears out to the sides
         c.poly([(ex, y + 1), (ex + 4 * side, y + 1), (ex + 5 * side, y + 5), (ex, y + 5)], O)
         c.box(sorted_box(ex + 4 * side, y + 3, ex + 5 * side, y + 5), K)
@@ -220,13 +223,43 @@ FRAMES = [
     stand(eye="half", sway=3, nod=1), stand(1, "half", 3, nod=1),                   # 44-45 grumpy
     eat(0), eat(1),                                                                 # 46-47
     sit(eye="half", tip=-2, nod=3, droop=True), sit(1, "shut", -2, nod=4, droop=True),  # 48-49 tired
+    sit(1, nod=-1, tip=1), sit(1, nod=-2, tip=2),                                   # 50-51 watch
 ]
 
-sheet = Image.new("RGBA", (W * COLS, H * math.ceil(len(FRAMES) / COLS)), CLEAR)
-for i, f in enumerate(FRAMES):
-    sheet.paste(f.im, (i % COLS * W, i // COLS * H))
+
+
+def lamp(frame, level):
+    """A headlamp for this frame, in a glow that grows with the level."""
+    c, (x, y) = Canvas(), frame.head
+    mx, my = x + 6, y + 1
+    for r, alpha in ((4 + level, 70), (2 + level, 120)):
+        halo = Image.new("RGBA", (W, H), CLEAR)
+        ImageDraw.Draw(halo).ellipse((mx - r + 1, my - r + 1, mx + r, my + r), fill=(255, 226, 110, alpha))
+        c.im.alpha_composite(halo)
+    c.d = ImageDraw.Draw(c.im)
+    c.d.line([(x + 1, y + 2), (x + 12, y + 2)], fill=STRAP)
+    c.box((mx - 1, my - 1, mx + 2, my + 2), N)
+    c.box((mx, my, mx + 1, my + 1), (255, 244, 170, 255) if level < 3 else WHITE)
+    return c
+
+
+def lay_out(cells):
+    rows = math.ceil(len(cells) / COLS)
+    sheet = Image.new("RGBA", (W * COLS, H * rows), CLEAR)
+    for i, cell in enumerate(cells):
+        sheet.paste(cell.im, (i % COLS * W, i // COLS * H))
+    return sheet
+
+
+sheet = lay_out(FRAMES)
 root = Path(__file__).resolve().parent.parent
 sheet.quantize(64).save(root / "characters/fox/sheet.png", optimize=True)
+# The same cells again for each brightness, one block below the other.
+lamps = [lay_out([lamp(f, level) for f in FRAMES]) for level in (1, 2, 3)]
+glow = Image.new("RGBA", (sheet.width, sheet.height * 3), CLEAR)
+for i, block in enumerate(lamps):
+    glow.paste(block, (0, i * sheet.height))
+glow.save(root / "characters/fox/lamp.png", optimize=True)
 
 icon = Image.new("RGBA", (256, 256), CLEAR)
 big = FRAMES[0].im.resize((W * 7, H * 7), Image.NEAREST)

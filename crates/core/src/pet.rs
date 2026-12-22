@@ -45,6 +45,8 @@ pub enum State {
     Tired,
     /// Half hidden behind the side of the screen.
     Peek,
+    /// Looking up, all ears: at a coin in the air, or listening.
+    Watch,
     Sleep,
     Drag,
     Fall,
@@ -66,6 +68,7 @@ impl State {
             State::Eat => "eat",
             State::Tired => "tired",
             State::Peek => "peek",
+            State::Watch => "watch",
             State::Sleep => "sleep",
             State::Drag => "drag",
             State::Fall => "fall",
@@ -519,6 +522,20 @@ impl Pet {
         }
     }
 
+    /// Sits and pays attention for `secs`, unless it is in the air.
+    pub fn watch(&mut self, secs: f32) {
+        if !matches!(self.state, State::Drag | State::Fall) {
+            self.enter(State::Watch, secs);
+        }
+    }
+
+    /// Beams with joy for `secs`, unless it is in the air.
+    pub fn celebrate(&mut self, secs: f32) {
+        if !matches!(self.state, State::Drag | State::Fall) {
+            self.enter(State::Happy, secs);
+        }
+    }
+
     pub fn set_edge_peek(&mut self, on: bool) {
         self.edge_peek = on;
     }
@@ -607,7 +624,7 @@ impl Pet {
     }
 
     /// xorshift64*, plenty for picking what to do next.
-    fn random(&mut self) -> f32 {
+    pub(crate) fn random(&mut self) -> f32 {
         self.rng ^= self.rng >> 12;
         self.rng ^= self.rng << 25;
         self.rng ^= self.rng >> 27;

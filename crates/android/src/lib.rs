@@ -78,7 +78,7 @@ pub extern "system" fn Java_app_deskpet_core_Engine_step(
     visible: jboolean,
     out: JFloatArray,
 ) -> jstring {
-    let mut picture = [0.0; 5];
+    let mut picture = session::Picture::default();
     let news = unsafe { session(handle) }.step(dt, millis, offset, visible != 0, &mut picture);
     if env.set_float_array_region(&out, 0, &picture).is_err() {
         return std::ptr::null_mut();
