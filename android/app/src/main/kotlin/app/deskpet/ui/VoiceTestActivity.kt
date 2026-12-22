@@ -64,6 +64,7 @@ class VoiceTestActivity : Activity(), Listener.Callback {
         control.setText(R.string.test_pause)
         brain.stopListening()
         brain.listen("")
+        brain.silencer.start()
         listen()
     }
 
@@ -73,6 +74,7 @@ class VoiceTestActivity : Activity(), Listener.Callback {
         heard.setText(R.string.test_help)
         control.setText(if (at == sentences.size) R.string.test_again else R.string.test_start)
         brain.listener.cancel()
+        brain.silencer.stop()
         brain.listen(null)
     }
 

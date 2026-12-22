@@ -57,8 +57,7 @@ class Session(
         isHushed = false
         failures = 0
         heardAt = now()
-        // A single sentence keeps its chime, which tells when to speak.
-        if (!single) silencer.start()
+        silencer.start()
         next()
     }
 
@@ -79,7 +78,7 @@ class Session(
             listener.cancel()
             silencer.stop()
         } else {
-            if (!isSingle) silencer.start()
+            silencer.start()
             next()
         }
     }

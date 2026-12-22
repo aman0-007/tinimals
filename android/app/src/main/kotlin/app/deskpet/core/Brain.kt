@@ -27,7 +27,7 @@ import app.deskpet.hands.Step
 import app.deskpet.ui.PetPortrait
 import app.deskpet.voice.Listener
 import app.deskpet.voice.PetVoice
-import app.deskpet.voice.PhoneSound
+import app.deskpet.voice.AndroidSounds
 import app.deskpet.voice.Session
 import app.deskpet.voice.Silencer
 import app.deskpet.voice.VoiceStyle
@@ -78,7 +78,7 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
     private val darkroom = Darkroom(context)
     private val voice = PetVoice(context)
     private val main = Handler(Looper.getMainLooper())
-    private val silencer = Silencer(PhoneSound(context))
+    val silencer = Silencer(AndroidSounds(context))
     private val session = Session(listener, silencer, object : Session.Events {
         override fun onWords(soFar: String) = listen(soFar)
         override fun onVoiceEnd() = think()
@@ -159,7 +159,7 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
         news.unseen.forEach(notifications::showNote)
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
-            ?.let { voice.speak(it.text, settings.voice, animal.pitch) }
+            ?.let { silencer.whenHeard { voice.speak(it.text, settings.voice, animal.pitch) } }
         // Not while the microphone is on, nor over music.
         if (news.signature && settings.animalSounds && !isListening && !music.isPlaying) voice.play(character.signature)
         if (news.save) save()
@@ -317,7 +317,7 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
         if (isGuess) ask(null)
         val apps = apps.list()
         val deeds = act { engine.obey(texts, apps.map { it.name }) }
-        if (deeds.any { it is Deed.Use && it.touch in VOLUME }) silencer.pause()
+        if (deeds.any(::isAboutSound)) silencer.pause()
         when (val only = deeds.singleOrNull()) {
             is Deed.Answer -> answer(only.yes)
             is Deed.Ask -> {
@@ -333,6 +333,13 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
         }
         // "Stop" silences the sound too.
         if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
+    }
+
+    private fun isAboutSound(deed: Deed) = when (deed) {
+        is Deed.Use -> deed.touch in VOLUME
+        is Deed.Play -> deed.music != Music.PAUSE
+        is Deed.Open -> deed.launch is Launch.Play
+        else -> false
     }
 
     private fun stepsOf(deed: Deed, apps: List<Apps.App>): List<Step> {
@@ -449,9 +456,11 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
         session.hush(true)
         val listenAgain = Runnable { session.hush(false) }
         main.postDelayed(listenAgain, LONGEST_SPEECH_MILLIS)
-        voice.speak(text, VoiceStyle.WORDS, animal.pitch) {
-            main.removeCallbacks(listenAgain)
-            listenAgain.run()
+        silencer.whenHeard {
+            voice.speak(text, VoiceStyle.WORDS, animal.pitch) {
+                main.removeCallbacks(listenAgain)
+                listenAgain.run()
+            }
         }
     }
 

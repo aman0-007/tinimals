@@ -1,11 +1,15 @@
 package app.deskpet.voice
 
+import android.content.Context
+import android.media.AudioManager
 import android.os.Looper
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
@@ -13,65 +17,92 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SilencerTest {
-    private val sound = object : MediaSound {
-        override var isMuted = false
+    private val sounds = object : PhoneSounds {
         override var isPlaying = false
-        override fun mute(on: Boolean) { isMuted = on }
+        var isMuted = false
+        var isSmallMuted = false
+        override fun muteMedia(on: Boolean) { isMuted = on }
+        override fun muteSmall(on: Boolean) { isSmallMuted = on }
     }
-    private val silencer = Silencer(sound)
+    private val silencer = Silencer(sounds)
 
-    private fun pass(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    private fun pass(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
 
     @Test
-    fun `mutes after the first chime and gives the sound back`() {
+    fun `is silent from the first chime to the last`() {
         silencer.start()
-        assertFalse(sound.isMuted)
-        pass(1)
-        assertTrue(sound.isMuted)
+        assertTrue("before the microphone opens", sounds.isMuted && sounds.isSmallMuted)
         silencer.stop()
-        assertFalse(sound.isMuted)
-        pass(10)
-        assertFalse("nothing goes on after the end", sound.isMuted)
+        assertTrue("the last chime comes a little later", sounds.isMuted && sounds.isSmallMuted)
+        pass(1000)
+        assertFalse(sounds.isMuted || sounds.isSmallMuted)
+        pass(10_000)
+        assertFalse("nothing goes on after the end", sounds.isMuted)
+    }
+
+    @Test
+    fun `stays silent if it starts again at once`() {
+        silencer.start()
+        silencer.stop()
+        silencer.start()
+        pass(5000)
+        assertTrue(sounds.isMuted && sounds.isSmallMuted)
     }
 
     @Test
     fun `lets a video be heard, but not a chime`() {
+        sounds.isPlaying = true
         silencer.start()
-        pass(2)
-        sound.isPlaying = true
-        pass(2)
-        sound.isPlaying = false
-        pass(1)
-        assertTrue(sound.isMuted)
-        sound.isPlaying = true
-        pass(3)
-        assertFalse(sound.isMuted)
-        pass(60)
-        assertFalse(sound.isMuted)
-        sound.isPlaying = false
-        pass(3)
-        assertTrue(sound.isMuted)
+        assertFalse(sounds.isMuted)
+        assertTrue(sounds.isSmallMuted)
+        pass(60_000)
+        assertFalse(sounds.isMuted)
+        sounds.isPlaying = false
+        pass(3000)
+        assertTrue(sounds.isMuted)
+        sounds.isPlaying = true
+        pass(2000)
+        assertTrue("this may be a chime", sounds.isMuted)
+        pass(1000)
+        assertFalse(sounds.isMuted)
     }
 
     @Test
-    fun `keeps a mute of the user's own`() {
-        sound.isMuted = true
+    fun `the pet speaks when it can be heard`() {
+        val said = mutableListOf<String>()
+        silencer.whenHeard { said += "one" }
         silencer.start()
-        pass(5)
         silencer.stop()
-        assertTrue(sound.isMuted)
+        silencer.whenHeard { said += "two" }
+        assertEquals(listOf("one"), said)
+        pass(1000)
+        assertEquals(listOf("one", "two"), said)
     }
 
     @Test
-    fun `makes room for the pet's voice and the volume`() {
+    fun `makes room for the volume and for music`() {
         silencer.start()
-        pass(2)
         silencer.pause()
-        assertFalse(sound.isMuted)
-        // The user said "mute" meanwhile.
-        sound.isMuted = true
-        pass(10)
-        silencer.stop()
-        assertTrue(sound.isMuted)
+        assertFalse(sounds.isMuted)
+        pass(2000)
+        assertFalse(sounds.isMuted)
+        pass(1000)
+        assertTrue(sounds.isMuted)
+    }
+
+    @Test
+    fun `leaves the user's own mute and the ringing alone, and tidies up after a crash`() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val audio = context.getSystemService(AudioManager::class.java)
+        fun isMuted(stream: Int) = audio.isStreamMute(stream)
+        AndroidSounds(context).run { muteMedia(true); muteSmall(true) }
+        assertTrue(isMuted(AudioManager.STREAM_MUSIC) && isMuted(AudioManager.STREAM_NOTIFICATION) && isMuted(AudioManager.STREAM_SYSTEM))
+        assertFalse(isMuted(AudioManager.STREAM_RING) || isMuted(AudioManager.STREAM_ALARM))
+        val sounds = AndroidSounds(context)
+        assertFalse(isMuted(AudioManager.STREAM_MUSIC) || isMuted(AudioManager.STREAM_NOTIFICATION) || isMuted(AudioManager.STREAM_SYSTEM))
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+        sounds.muteMedia(true)
+        sounds.muteMedia(false)
+        assertTrue(isMuted(AudioManager.STREAM_MUSIC))
     }
 }
