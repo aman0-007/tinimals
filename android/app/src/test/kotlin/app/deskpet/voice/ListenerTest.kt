@@ -89,6 +89,21 @@ class ListenerTest : Listener.Callback {
         assertEquals(listOf("go...", "go back...", "go back", "go home...", "go home", "nothing 6"), heard)
     }
 
+    @Test
+    fun `keeps what was heard before the connection broke, if it was all`() {
+        start()
+        recognizer.triggerOnPartialResults(words("go back"))
+        recognizer.triggerOnEndOfSpeech()
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+        start()
+        recognizer.triggerOnPartialResults(words("yes"))
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+        start()
+        recognizer.triggerOnPartialResults(words("open maps"))
+        recognizer.triggerOnResults(words("open naps"))
+        assertEquals(listOf("go back...", "go back", "yes...", "failure", "open maps...", "open naps/open maps"), heard)
+    }
+
     private val brain get() = context.brain
     private val said get() = brain.speech?.text.orEmpty()
 

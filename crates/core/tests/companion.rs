@@ -1,4 +1,4 @@
-use deskpet_core::{Music, Scene, Weather, Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
+use deskpet_core::{Music, Scene, Touch, Weather, Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
 
 /// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
 const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
@@ -491,4 +491,35 @@ fn listens_to_music_with_a_headset() {
     c.set_music(false);
     assert!(!c.wears_headset());
     assert_eq!(c.obey(&["next song".to_string()], &[], &NOW), vec![Deed::Music(Music::Next)]);
+}
+
+/// What the companion does about each sentence, said some seconds apart.
+fn in_a_row(c: &mut Companion, sentences: &[(i64, &str)]) -> Vec<Vec<Deed>> {
+    let apps = ["WhatsApp".to_owned(), "YouTube".to_owned()];
+    sentences.iter().map(|(at, text)| c.obey(&[(*text).to_owned()], &apps, &later(*at))).collect()
+}
+
+#[test]
+fn waits_for_the_rest_after_a_pause() {
+    let c = &mut companion();
+    c.set_session(true);
+    let deeds = in_a_row(c, &[(0, "please open"), (3, "whatsapp"), (10, "message Rahul saying"), (12, "scroll down")]);
+    assert_eq!(deeds[..2], [vec![], vec![Deed::OpenApp(0)]]);
+    let say = Deed::Touch(Touch::Type { text: "scroll down".into() });
+    assert!(deeds[2].is_empty() && deeds[3].contains(&say), "{deeds:?}");
+    // Too late, or something else.
+    let deeds = in_a_row(c, &[(20, "open"), (40, "whatsapp"), (60, "open Rahul's chat and"), (62, "stop"), (64, "open"), (66, "scroll down")]);
+    assert!(deeds[1] != vec![Deed::OpenApp(0)], "{deeds:?}");
+    assert_eq!(deeds[3], [Deed::Stop]);
+    assert_eq!(deeds[5].len(), 1);
+}
+
+#[test]
+fn a_number_alone_taps_only_while_numbers_are_shown() {
+    let c = &mut companion();
+    c.set_session(true);
+    let tap = |n: &str| vec![Deed::Touch(Touch::Tap { name: n.into() })];
+    assert!(!in_a_row(c, &[(0, "three")]).contains(&tap("3")));
+    c.set_numbers(true);
+    assert_eq!(in_a_row(c, &[(20, "three"), (21, "the second one"), (22, "for")]), [tap("3"), tap("2"), tap("4")]);
 }

@@ -329,10 +329,19 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
             Deed.Stop -> stopErrands()
             // "Send it" also answers the question whether to send it.
             Deed.Use(Touch.Send) -> if (!errands.answer(true)) errands.start(listOf(Step.Use(Touch.Send)))
-            else -> if (deeds.isNotEmpty()) errands.start(deeds.map { stepOf(it, apps) })
+            else -> if (deeds.isNotEmpty()) errands.start(deeds.flatMap { stepsOf(it, apps) })
         }
         // "Stop" silences the sound too.
         if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
+    }
+
+    private fun stepsOf(deed: Deed, apps: List<Apps.App>): List<Step> {
+        val search = (deed as? Deed.Open)?.launch as? Launch.Search
+        val app = search?.app?.let(apps::get)
+        val name = app?.open?.component?.packageName
+        if (search == null || name == null || launcher.canSearch(name)) return listOf(stepOf(deed, apps))
+        // It has to be done by hand there.
+        return listOf(Step.Do(opens = name) { open(app) }, Step.Find(search.text))
     }
 
     private fun stepOf(deed: Deed, apps: List<Apps.App>): Step = when (deed) {
@@ -427,6 +436,7 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
 
     private fun showMarks(marks: List<Mark>) {
         this.marks = marks
+        engine.setNumbers(marks.isNotEmpty())
         main.removeCallbacks(unmark)
         if (marks.isNotEmpty()) main.postDelayed(unmark, MARKS_MILLIS)
         changed()

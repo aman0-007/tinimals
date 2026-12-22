@@ -55,6 +55,8 @@ pub enum Command {
     Obey { texts: Vec<String>, apps: Vec<String> },
     /// Still doing what was asked.
     Working { on: bool },
+    /// Whether there are numbers on the screen to choose from.
+    Numbers { on: bool },
     /// Whether `text` is a whole request that need not wait for more words.
     IsClear { text: String },
     /// Whether versions of a sentence were understood as `wanted`.
@@ -233,6 +235,7 @@ impl Session {
             Command::Session { on } => c.set_session(on),
             Command::Obey { texts, apps } => reply.deeds = c.obey(&texts, &apps, now),
             Command::Working { on } => c.set_working(on),
+            Command::Numbers { on } => c.set_numbers(on),
             Command::IsClear { text } => reply.yes = Some(is_clear(&text)),
             Command::Means { wanted, texts, apps } => reply.yes = Some(c.means(&wanted, &texts, &apps, now)),
             Command::Teach { heard, meant } => reply.yes = Some(c.lessons().teach(&heard, &meant)),

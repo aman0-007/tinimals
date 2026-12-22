@@ -339,4 +339,41 @@ class ErrandsTest : Errands.Report {
         assertNotNull(question)
         assertTrue(phone.sent.isEmpty())
     }
+
+    @Test
+    fun `waits for a page that is still opening`() {
+        phone.page = FakePhone.Page.HOME
+        var naps = 0
+        onSleep = { if (++naps == 5) { phone.page = FakePhone.Page.CHAT; phone.person = "Mom" } }
+        say("tap are you coming")
+        assertNull(failure)
+        phone.page = FakePhone.Page.HOME
+        naps = 0
+        say("type hello")
+        assertNull(failure)
+        assertEquals("hello", phone.draft)
+    }
+
+    @Test
+    fun `finds people who are spelled differently`() {
+        say("open Raahul Vermaa's chat")
+        assertNull(failure)
+        assertEquals("Rahul Verma", phone.person)
+    }
+
+    @Test
+    fun `searches in an app, and repeats what was asked`() {
+        errands.start(listOf(Step.Find("Mom")))
+        assertNull(failure)
+        assertEquals(FakePhone.Page.SEARCH, phone.page)
+        phone.page = FakePhone.Page.BANK
+        errands.start(listOf(Step.Find("Mom")))
+        assertNotNull("not in a bank", failure)
+        phone.pressed.clear()
+        say("scroll down three times")
+        assertEquals(emptyList<String>(), phone.pressed)
+        phone.page = FakePhone.Page.LIST
+        say("scroll down three times and go back twice")
+        assertEquals(listOf("swipe -1200", "swipe -1200", "swipe -1200", "BACK", "BACK"), phone.pressed)
+    }
 }

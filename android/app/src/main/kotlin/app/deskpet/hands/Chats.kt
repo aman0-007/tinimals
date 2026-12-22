@@ -79,18 +79,23 @@ class Chats(private val context: Context, private val hands: Hands) {
             ?: hands.cannot(R.string.chat_not_open, wanted)
         // Out of other chats and pages, until there is a search.
         var steps = 0
-        while (title(screen) != null || searchButton(screen) == null) {
+        while (title(screen) != null || screen.searchButton == null) {
             if (steps++ == MOST_BACK) hands.cannot(R.string.chat_not_open, wanted)
             hands.back()
             screen = hands.until(Hands.LOOKING) { it.elements.isNotEmpty() && isChat(it.app) }
                 ?: hands.cannot(R.string.chat_not_open, wanted)
         }
-        val button = searchButton(screen)!!
+        val button = screen.searchButton!!
         hands.press(screen, button)
         hands.until(Hands.LOOKING) { it.field != null } ?: hands.cannot(R.string.chat_not_open, wanted)
         hands.type(wanted, fresh = true)
-        val results = hands.until(Hands.LOOKING) { matches(it, wanted).isNotEmpty() }
-            ?: hands.cannot(R.string.no_chat, wanted)
+        var results = hands.until(Hands.LOOKING) { matches(it, wanted).isNotEmpty() }
+        if (results == null && wanted.length > BEGINNING) {
+            // It may be spelled in another way, which the first letters seldom are.
+            hands.type(wanted.take(BEGINNING), fresh = true)
+            results = hands.until(Hands.LOOKING) { matches(it, wanted).isNotEmpty() }
+        }
+        if (results == null) hands.cannot(R.string.no_chat, wanted)
         val found = matches(results, wanted)
         if (found.size > 1) which(found.map { it.label })
         hands.press(results, found.single())
@@ -101,10 +106,6 @@ class Chats(private val context: Context, private val hands: Hands) {
         val rows = screen.elements.filter { !it.isEditable && it.label.isNotBlank() }
         val names = rows.filter { it.id == "conversations_row_contact_name" }.ifEmpty { rows }
         return Hands.choose(wanted, names.map { it.label }).map { names[it] }.distinctBy { it.label }
-    }
-
-    private fun searchButton(screen: Screen) = screen.elements.firstOrNull {
-        "search" in it.id || it.label.startsWith("search", ignoreCase = true) || it.label.startsWith("ask meta ai or search", ignoreCase = true)
     }
 
     private fun start(intent: Intent) = try {
@@ -132,6 +133,7 @@ class Chats(private val context: Context, private val hands: Hands) {
         val APPS = setOf(WHATSAPP, "com.whatsapp.w4b")
         const val PROFILE = "vnd.android.cursor.item/vnd.com.whatsapp.profile"
         const val MOST_BACK = 4
+        const val BEGINNING = 2
         const val LONGEST = 300
     }
 }

@@ -62,6 +62,9 @@ class Listener(private val context: Context, private val language: () -> SpokenL
         private var soFar = ""
         private var heardSound = false
 
+        /** The user has finished, so that no word is missing. */
+        private var isOver = false
+
         override fun onPartialResults(results: Bundle) {
             if (events !== this) return
             soFar = all(results).firstOrNull() ?: return
@@ -75,13 +78,16 @@ class Listener(private val context: Context, private val language: () -> SpokenL
         }
 
         private fun finish(texts: List<String>, code: Int) = when {
-            texts.isNotEmpty() -> callback.onSentence(texts)
+            // What it showed on the way is one more version.
+            texts.isNotEmpty() -> callback.onSentence((texts + soFar).filter { it.isNotEmpty() }.distinct())
             soFar.isNotEmpty() -> callback.onSentence(listOf(soFar))
             else -> callback.onNothing(heardSound, code)
         }
 
         override fun onError(error: Int) = end {
             Log.i("Deskpet", "Speech recognition ended with $error")
+            // Whatever went wrong afterwards, these words were heard.
+            if (soFar.isNotEmpty() && isOver) return@end finish(emptyList(), error)
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> finish(emptyList(), error)
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
@@ -109,6 +115,7 @@ class Listener(private val context: Context, private val language: () -> SpokenL
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {
+            isOver = true
             if (events === this) callback.onVoiceEnd()
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}

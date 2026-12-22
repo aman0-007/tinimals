@@ -59,7 +59,7 @@ pub(crate) fn romanize(text: &str) -> String {
 }
 
 /// How a word sounds, whether it was written "neeche", "niche" or "नीचे".
-fn sound(word: &str) -> String {
+pub(crate) fn sound(word: &str) -> String {
     let word = norm(&romanize(word)).replace("ee", "i").replace("oo", "u").replace("ph", "f");
     let mut out = String::new();
     for c in word.chars() {

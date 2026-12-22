@@ -1,8 +1,9 @@
 //! Sentences that are about whatever is on the screen: scrolling, tapping,
 //! typing and chats. What to type is kept exactly as it was heard.
 
-use crate::hindi::romanize;
-use crate::voice::{norm, similarity, SURE};
+use crate::hindi::{romanize, sound};
+use crate::phrasing::contradict;
+use crate::voice::{norm, similarity, ALIKE, SURE};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -192,8 +193,9 @@ const FINGERS: [(&str, fn(String) -> Touch); 5] = [
 ];
 
 /// How well the words fit one of the fixed phrases, which, and what it asks for.
-pub(crate) fn phrase(spoken: &str) -> (f32, &'static str, Touch) {
-    let fit = |p: &str| similarity(spoken, &p.replace(' ', ""));
+pub(crate) fn phrase(words: &[String]) -> (f32, &'static str, Touch) {
+    let spoken = &words.concat();
+    let fit = |p: &str| if contradict(words, p) { 0.0 } else { similarity(spoken, &p.replace(' ', "")) };
     let touches = PHRASES.iter().map(|(p, t)| (fit(p), *p, t.clone()));
     let keys = KEYS.iter().flat_map(|(key, phrases)| phrases.iter().map(move |p| (fit(p), *p, Touch::Press { key: *key })));
     touches.chain(keys).max_by(|a, b| a.0.total_cmp(&b.0)).expect("there are phrases")
@@ -218,8 +220,10 @@ pub(crate) fn dictation(raw: &[&str]) -> Option<Vec<Touch>> {
             let to = if word(1) == "to" { 2 } else { 1 };
             to_person(&raw[to.min(raw.len())..], &words[to.min(raw.len())..])
         }
-        "tell" if word(1) != "me" => {
-            words.iter().take(5).any(|w| SAYING.contains(&w.as_str())).then(|| to_person(&raw[1..], &words[1..]))?
+        "tell" | "ask" if !["me", "him", "her", "them", "us"].contains(&word(1)) && raw.len() > 2 => {
+            let with_name = to_person(&raw[1..], &words[1..])?;
+            // "tell Mom to call me"
+            Some(with_name.into_iter().map(without_to).collect())
         }
         "send" => {
             // "send a message to Rahul saying hello"
@@ -233,13 +237,25 @@ pub(crate) fn dictation(raw: &[&str]) -> Option<Vec<Touch>> {
                 return write_to(name(&raw[1..end]), said(&raw[at + 2..]));
             }
             // "send hello to Rahul"
-            let to = words.iter().rposition(|w| w == "to").filter(|&to| to > 1 && raw.len() - to <= 4)?;
-            if what.is_some() || (to == 2 && ["it", "this", "that"].contains(&word(1))) {
+            let to = words.iter().rposition(|w| w == "to").filter(|&to| to > 1 && raw.len() - to <= 4);
+            // "send Rahul hello"
+            let Some(to) = to else {
+                let is_named = raw.len() > 2 && raw[1].starts_with(char::is_uppercase) && what.is_none();
+                return is_named.then(|| to_person(&raw[1..], &words[1..]))?;
+            };
+            if what.is_some() || word(1) == "the" || (to == 2 && ["it", "this", "that"].contains(&word(1))) {
                 return None;
             }
             write_to(name(&raw[to + 1..]), said(&raw[1..to]))
         }
         _ => None,
+    }
+}
+
+fn without_to(touch: Touch) -> Touch {
+    match touch {
+        Touch::Type { text } => Touch::Type { text: text.strip_prefix("to ").map(str::to_owned).unwrap_or(text) },
+        other => other,
     }
 }
 
@@ -363,7 +379,9 @@ pub fn choose(wanted: &str, names: &[&str]) -> Vec<usize> {
         let part = name.windows(wanted.len()).map(|w| similarity(&w.concat(), &whole)).fold(0.0, f32::max);
         // A part of a long text says less than a short label.
         let part = if part >= SURE { part * (0.9 + 0.05 * share) } else { 0.0 };
-        similarity(&all, &whole).max(part)
+        let alike = similarity(&sound(&all), &sound(&whole)).max(name.windows(wanted.len()).map(|w| similarity(&sound(&w.concat()), &sound(&whole))).fold(0.0, f32::max) * 0.95);
+        // "Preeya" and "Priya" sound the same.
+        similarity(&all, &whole).max(part).max(if alike >= 0.9 { alike * ALIKE } else { 0.0 })
     };
     let scores: Vec<f32> = names.iter().map(score).collect();
     let best = scores.iter().copied().fold(0.0, f32::max);

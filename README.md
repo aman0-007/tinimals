@@ -64,6 +64,8 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Music:** "play music", "pause", "next song", "play Morning Raga on Spotify", or the buttons in the menu.
 - **Looking things up:** "what's the weather", "search for pasta recipes", "navigate to India Gate", "open wifi settings". "Call Mom"
   finds the number, and you press call.
+- **In your own words:** "can you please open YouTube for me" works like "open YouTube". Pause in the middle, and it waits for the rest.
+  Say "scroll down three times" to repeat something, or just "three" while it shows numbers.
 - **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
   request after the other until you say "stop listening", tap it, or stay quiet for a minute. You can also join requests:
   "open WhatsApp, then open Rahul's chat, then type I'm on my way".

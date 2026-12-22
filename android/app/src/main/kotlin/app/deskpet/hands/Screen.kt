@@ -43,6 +43,12 @@ class Screen(val app: String, val elements: List<Element>) {
 
     val sendButton: Element? get() = elements.lastOrNull(::isSend)
 
+    /** Where a search begins. */
+    val searchButton: Element?
+        get() = elements.firstOrNull { part ->
+            "search" in part.id || SEARCH.any { part.label.startsWith(it, ignoreCase = true) }
+        }
+
     fun named(id: String) = elements.firstOrNull { it.id == id }
 
     /** What a tap on [element] really presses. */
@@ -55,6 +61,7 @@ class Screen(val app: String, val elements: List<Element>) {
         element.isClickable && (element.id == "send" || element.label.trim().lowercase() in SEND)
 
     private companion object {
+        val SEARCH = listOf("search", "ask meta ai or search")
         val SEND = setOf("send", "send message", "send now", "send sms", "send mms")
     }
 }
