@@ -266,18 +266,6 @@ fn poses_with_a_camera_for_a_photo() {
     assert_eq!((c.pet.state(), c.pet.x, c.pet.y), (State::Snap, x, y));
 }
 
-#[test]
-fn babbles_the_same_way_every_time() {
-    use deskpet_core::{babble, BABBLE_RATE};
-    let hello = babble("Hello!", 1.0);
-    assert_eq!(hello, babble("Hello!", 1.0));
-    assert_ne!(hello, babble("Hello?!no", 1.0));
-    assert!((0.3..0.7).contains(&(hello.len() as f32 / BABBLE_RATE as f32)));
-    assert!(hello.iter().any(|s| s.abs() > 8000) && hello.iter().all(|s| s.abs() < 26_000));
-    assert!(babble("", 1.0).is_empty() && babble("?!", 1.0).is_empty());
-    assert!(babble(&"long ".repeat(500), 1.0).len() < 4 * BABBLE_RATE as usize);
-}
-
 /// Every animal can do everything the fox can.
 #[test]
 fn all_animals_have_every_animation() {

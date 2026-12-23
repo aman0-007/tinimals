@@ -255,6 +255,10 @@ fn plays_searches_and_finds_the_way() {
         ("select all", Touch::Edit { how: Edit::SelectAll }),
         ("paste it here", Touch::Edit { how: Edit::Paste }),
         ("read the screen", Touch::ReadScreen),
+        ("which is current app", Touch::NameApp),
+        ("which app is this", Touch::NameApp),
+        ("what's the current app", Touch::NameApp),
+        ("what is on the screen", Touch::ReadScreen),
     ] {
         assert_eq!(one(text), vec![Request::Touch(vec![touch])], "{text}");
     }

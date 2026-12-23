@@ -7,10 +7,13 @@ and append it to ANIMALS. frames() gives the order that character.toml refers to
 moves() adds what the animals do for fun, and writes their part of that file.
 """
 import math
+import re
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
-W, H, COLS = 36, 30, 8
+# What a pose is drawn in, and the spare room above and beside it for hats, ears and tails.
+W, H, TOP, SIDE = 36, 30, 7, 7
+CELL_W, CELL_H, COLS = W + 2 * SIDE, TOP + H, 8
 N = (30, 20, 28, 255)
 P, Z, WHITE = (244, 150, 150, 255), (150, 190, 255, 255), (255, 255, 255, 255)
 SILVER, PALE_GOLD = (206, 212, 224, 255), (255, 240, 150, 255)
@@ -20,30 +23,66 @@ GREEN, PALE = (92, 184, 92, 255), (168, 226, 150, 255)
 CLEAR = (0, 0, 0, 0)
 
 
+class Pen:
+    """Draws on a cell, counting from the corner of the pose instead of that of the cell."""
+
+    def __init__(self, im): self.d = ImageDraw.Draw(im)
+
+    def __getattr__(self, shape):
+        draw = getattr(self.d, shape)
+        return lambda points, *args, **options: draw(in_cell(points), *args, **options)
+
+
+def in_cell(points):
+    """Moves (x0, y0, x1, y1) or a list of (x, y) from the pose into its cell."""
+    if isinstance(points, tuple):
+        return tuple(at + (TOP if i % 2 else SIDE) for i, at in enumerate(points))
+    return [(x + SIDE, y + TOP) for x, y in points]
+
+
 class Canvas:
     def __init__(self):
-        self.im = Image.new("RGBA", (W, H), CLEAR)
-        self.d = ImageDraw.Draw(self.im)
+        self.show(Image.new("RGBA", (CELL_W, CELL_H), CLEAR))
         self.head = None
+
+    def show(self, im):
+        self.im, self.d = im, Pen(im)
+        return self
 
     def poly(self, pts, c): self.d.polygon(pts, fill=c)
     def oval(self, box, c): self.d.ellipse(box, fill=c)
     def box(self, box, c): self.d.rectangle(box, fill=c)
     def px(self, x, y, c):
-        if 0 <= x < W and 0 <= y < H:
-            self.im.putpixel((x, y), c)
+        if self.has(x, y):
+            self.im.putpixel((x + SIDE, y + TOP), c)
+
+    def at(self, x, y): return self.im.getpixel((x + SIDE, y + TOP)) if self.has(x, y) else CLEAR
+
+    @staticmethod
+    def has(x, y): return -SIDE <= x < W + SIDE and -TOP <= y < H
+
+    @staticmethod
+    def dots(): return [(x, y) for y in range(-TOP, H) for x in range(-SIDE, W + SIDE)]
+
+    def glaze(self, shape, points, colour):
+        """Draws something see-through."""
+        layer = Canvas()
+        getattr(layer.d, shape)(points, fill=colour)
+        self.im.alpha_composite(layer.im)
 
     def outline(self):
-        src = self.im.copy()
-        for y in range(H):
-            for x in range(W):
-                if src.getpixel((x, y))[3] == 0 and any(
-                    0 <= x + a < W and 0 <= y + b < H and src.getpixel((x + a, y + b))[3]
-                    for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                ):
-                    self.im.putpixel((x, y), N)
+        solid = self.im.getchannel("A").point(lambda alpha: 255 if alpha else 0)
+        grown = solid.copy()
+        for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            near = Image.new("L", solid.size)
+            near.paste(solid, step)
+            grown = ImageChops.lighter(grown, near)
+        self.im.paste(N, mask=ImageChops.subtract(grown, solid))
         return self
 
+    def is_cut(self):
+        """Whether something coloured lies on an edge other than the floor, so that its rest may be missing."""
+        return any(max(self.at(x, y)[:3]) > 60 for x, y in self.dots() if x in (-SIDE, W + SIDE - 1) or y == -TOP)
 
     def art(self, x, y, rows, colours):
         """Small pictures typed as text. Keys of colours are letters; '.' is empty."""
@@ -54,16 +93,15 @@ class Canvas:
         return self
 
     def mirrored(self):
-        self.im = self.im.transpose(Image.FLIP_LEFT_RIGHT)
-        self.d = ImageDraw.Draw(self.im)
+        self.show(self.im.transpose(Image.FLIP_LEFT_RIGHT))
         if self.head:
             self.head = (W - 14 - self.head[0], self.head[1])
         return self
 
     def moved(self, dx, dy=0):
-        im = Image.new("RGBA", (W, H), CLEAR)
+        im = Image.new("RGBA", self.im.size, CLEAR)
         im.paste(self.im, (dx, dy))
-        self.im, self.d = im, ImageDraw.Draw(im)
+        self.show(im)
         if self.head:
             self.head = (self.head[0] + dx, self.head[1] + dy)
         return self
@@ -503,7 +541,7 @@ class Benny(Fox):
 
     def nose(self, c, x, y):
         c.box((x + 7, y + 7, x + 8, y + 7), self.shade)
-        if c.im.getpixel((x + 7, y + 9)) != N:
+        if c.at(x + 7, y + 9) != N:
             c.box((x + 6, y + 9, x + 8, y + 9), self.shade)  # a small smile
 
     def backpack(self, c, x, y):
@@ -972,9 +1010,9 @@ def ball(turn):
 def rolled(c, turn):
     c.head = None
     box = (3, 3, 33, 33)
-    c.im.paste(c.im.crop(box).rotate(-90 * turn), box[:2])
-    rows = [y for y in range(H) if any(c.im.getpixel((x, y))[3] for x in range(W))]
-    return c.moved(0, H - 2 - rows[-1]).outline()
+    c.im.paste(c.im.crop(in_cell(box)).rotate(-90 * turn), in_cell(box)[:2])
+    lowest = max(y for x, y in c.dots() if c.at(x, y)[3])
+    return c.moved(0, H - 2 - lowest).outline()
 
 
 def dizzy(i):
@@ -1066,8 +1104,7 @@ def leap(down):
     """In the air: up nose first, or down nose first."""
     c = stand(-2, "glad", 1, ((-3, 1), (3, 1), (-3, 1), (3, 1)))
     angle = -28 if down else 24
-    c.im = c.im.rotate(angle, Image.NEAREST, center=(18, 17))
-    c.d, c.head = ImageDraw.Draw(c.im), None
+    c.show(c.im.rotate(angle, Image.NEAREST, center=in_cell((18, 17)))).head = None
     return c
 
 
@@ -1236,7 +1273,7 @@ def springs(i):
     """Its legs are springs."""
     up = (0, 4, 7, 4)[i]
     c = stand(0, "glad", 0, nod=0).moved(0, -up)
-    c.box((0, 29 - up, W, H), CLEAR)
+    c.box((-SIDE, 29 - up, W + SIDE, H), CLEAR)
     for x in (10, 13, 20, 23):
         for y in range(29 - up, 29):
             c.box((x + y % 2, y, x + 1 + y % 2, y), SILVER if y % 2 else A.shade)
@@ -1249,10 +1286,8 @@ def springs(i):
 def scan(i):
     """A beam from its eyes looks over the floor."""
     c = stand(0, "half", nod=1).moved(-5)
-    beam = Image.new("RGBA", (W, H), CLEAR)
     x = (24, 27, 30)[i]
-    ImageDraw.Draw(beam).polygon([(26, 14), (x, 28), (x + 5, 28)], fill=(140, 236, 120, 130))
-    c.im.alpha_composite(beam)
+    c.glaze("polygon", [(26, 14), (x, 28), (x + 5, 28)], (140, 236, 120, 130))
     return c
 
 
@@ -1327,10 +1362,9 @@ def nap_standing(i):
 
 def faded(c, share):
     """Fewer and fewer of its dots, with the clock's sparkle in their place."""
-    for y in range(H):
-        for x in range(W):
-            if c.im.getpixel((x, y))[3] and (x * 7 + y * 11) % 10 >= share:
-                c.im.putpixel((x, y), CLEAR)
+    for x, y in c.dots():
+        if (x * 7 + y * 11) % 10 >= share:
+            c.px(x, y, CLEAR)
     return c
 
 
@@ -1678,8 +1712,9 @@ def moves():
 def nightcap(c, x, y):
     c.poly([(x + 1, y + 1), (x + 12, y + 1), (x + 7, y - 6), (x + 2, y - 5)], BLUE)
     c.poly([(x + 6, y - 6), (x - 3, y - 4), (x - 2, y - 1), (x + 3, y - 2)], BLUE)
+    c.oval((x - 5, y - 2, x - 2, y + 1), WHITE)
     c.outline()
-    c.box((x + 1, y, x + 12, y + 1), WHITE); c.oval((x - 5, y - 2, x - 2, y + 1), WHITE)
+    c.box((x + 1, y, x + 12, y + 1), WHITE)
     for dx, dy in ((5, -3), (9, -2), (1, -4)):
         c.px(x + dx, y + dy, YELLOW)
 
@@ -1687,8 +1722,9 @@ def nightcap(c, x, y):
 def santa_hat(c, x, y):
     c.poly([(x + 1, y + 1), (x + 12, y + 1), (x + 8, y - 5), (x + 3, y - 5)], RED)
     c.poly([(x + 7, y - 5), (x + 15, y - 4), (x + 14, y - 1), (x + 9, y - 2)], RED)
+    c.oval((x + 13, y - 2, x + 16, y + 1), WHITE)
     c.outline()
-    c.box((x, y, x + 13, y + 2), WHITE); c.oval((x + 13, y - 2, x + 16, y + 1), WHITE)
+    c.box((x, y, x + 13, y + 2), WHITE)
 
 
 def colours(c, x, y):
@@ -1762,10 +1798,7 @@ def lamp(frame, level):
     x, y = frame.head
     mx, my = x + 6, y + 1
     for r, alpha in ((4 + level, 70), (2 + level, 120)):
-        halo = Image.new("RGBA", (W, H), CLEAR)
-        ImageDraw.Draw(halo).ellipse((mx - r + 1, my - r + 1, mx + r, my + r), fill=(255, 226, 110, alpha))
-        c.im.alpha_composite(halo)
-    c.d = ImageDraw.Draw(c.im)
+        c.glaze("ellipse", (mx - r + 1, my - r + 1, mx + r, my + r), (255, 226, 110, alpha))
     c.d.line([(x + 1, y + 2), (x + 12, y + 2)], fill=STRAP)
     c.box((mx - 1, my - 1, mx + 2, my + 2), N)
     c.box((mx, my, mx + 1, my + 1), (255, 244, 170, 255) if level < 3 else WHITE)
@@ -1790,9 +1823,10 @@ def headset(frame):
 
 def lay_out(cells):
     rows = math.ceil(len(cells) / COLS)
-    sheet = Image.new("RGBA", (W * COLS, H * rows), CLEAR)
+    sheet = Image.new("RGBA", (CELL_W * COLS, CELL_H * rows), CLEAR)
     for i, cell in enumerate(cells):
-        sheet.paste(cell.im, (i % COLS * W, i // COLS * H))
+        assert not cell.is_cut(), f"{A.name}: cell {i} needs more room"
+        sheet.paste(cell.im, (i % COLS * CELL_W, i // COLS * CELL_H))
     return sheet
 
 
@@ -2061,6 +2095,8 @@ xxxxx++xxxxx
 root = Path(__file__).resolve().parent.parent
 MARK = "# What it does for fun. Written by tools/make_animals.py; the lines above are not."
 manifest = (root / "characters/fox/character.toml").read_text().split(MARK)[0].rstrip()
+for key, size in (("frame_width", CELL_W), ("frame_height", CELL_H), ("room_above", TOP), ("room_beside", SIDE)):
+    manifest = re.sub(rf"(?m)^{key} = .*$", f"{key} = {size}", manifest)
 for folder, A in ANIMALS.items():
     out = root / "characters" / folder
     out.mkdir(exist_ok=True)
@@ -2089,6 +2125,6 @@ for folder, A in ANIMALS.items():
 
 A = ANIMALS["fox"]
 icon = Image.new("RGBA", (256, 256), CLEAR)
-big = stand().im.resize((W * 7, H * 7), Image.NEAREST)
+big = stand().im.crop(in_cell((0, 0, W, H))).resize((W * 7, H * 7), Image.NEAREST)
 icon.paste(big, ((256 - W * 7) // 2, (256 - H * 7) // 2))
 icon.save(root / "packaging/deskpet.png", optimize=True)

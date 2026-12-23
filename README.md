@@ -6,7 +6,7 @@ answer to their name, take your photos and have moods of their own.
 Choose a **fox**, a **panda**, a **lion**, **Stormy** the spark squirrel, **Ember** the baby dragon, **Rusty** the robot puppy, **Gizmo** the
 inventor owl, **Tocky** the time-travelling turtle, **Pockets** the magician raccoon
 or **Benny**, a child who explores the world. Each has every animation,
-a coin, a voice and a name of its own. You can also [add an animal](#adding-an-animal).
+a coin, a sound and a name of its own. You can also [add an animal](#adding-an-animal).
 
 ![All ten pets doing their tricks](docs/tricks.png)
 
@@ -83,7 +83,8 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   Hindi under *I speak* if you mostly speak it.
 - **When it is unsure** it asks "Did you mean ...?", and remembers your yes. You can also teach it words it mishears, and
   *Test how well I hear you* has you read 20 sentences and shows how each was understood.
-- The pet talks in chirps, as a tiny robot, or not at all.
+- The pet talks with a natural voice, such as a calm butler, or not at all. The voices are those of Google's speech on the
+  phone, work without internet, and are chosen under *Talking* in the app.
 - While the flashlight is on, however it was switched on, the pet wears a headlamp.
 - Timers and alarms repeat until stopped and also ring on the lock screen. Other reminders chime once.
 
@@ -122,7 +123,7 @@ An animal is a folder in `characters` with:
 
 | File | What it is |
 |---|---|
-| `character.toml` | Its name, the size of a cell, and which cells make up each animation. |
+| `character.toml` | Its name, the size of a cell and of the spare room in it for hats and tails, and which cells make up each animation. |
 | `sheet.png` | All its poses in one picture, in cells of the same size. |
 | `lamp.png` | The same cells again with a headlamp, once for each of three brightnesses. |
 | `headset.png` | The same cells again with a headset. |

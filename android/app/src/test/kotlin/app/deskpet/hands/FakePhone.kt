@@ -9,7 +9,7 @@ class FakePhone(private vararg val people: String) : Phone {
         override var label: String, private val y: Int, override val id: String = "", override val parent: Element? = null,
         override val isClickable: Boolean = false, override val isEditable: Boolean = false,
         override val isPassword: Boolean = false, override val isScrollable: Boolean = false,
-        private val onDismiss: (() -> Unit)? = null, private val onClick: () -> Unit = {}, private val onWrite: (String) -> Unit = {}, override val typed: String = "",
+        private val onDismiss: (() -> Unit)? = null, private val onClick: () -> Unit = {}, private val onWrite: (String) -> Unit = {}, override val typed: String = "", override val isText: Boolean = true,
     ) : Element {
         override val area = Area(0, y, 1080, 90)
         override val isFocused = isEditable

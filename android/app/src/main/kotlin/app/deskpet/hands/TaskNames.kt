@@ -21,7 +21,7 @@ class TaskNames(private val context: Context) {
         is Touch.Tap -> text(R.string.task_tap, touch.name)
         is Touch.DoubleTap -> text(R.string.task_tap, touch.name)
         is Touch.Hold -> text(R.string.task_tap, touch.name)
-        Touch.ReadLast, Touch.ReadScreen -> text(R.string.task_read)
+        Touch.ReadLast, Touch.ReadScreen, Touch.NameApp -> text(R.string.task_read)
         Touch.Send -> text(R.string.task_send)
         else -> text(R.string.task)
     }

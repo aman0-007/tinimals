@@ -200,7 +200,7 @@ class Brain(
         news.unseen.forEach(notifications::showNote)
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
-            ?.let { silencer.whenHeard { voice.speak(it.text, settings.voice, animal.pitch) } }
+            ?.let { silencer.whenHeard { voice.speak(it.text, settings.voice) } }
         // Not while the microphone is on, nor over music.
         if (news.signature && settings.animalSounds && !isListening && !music.isPlaying) voice.play(character.signature)
         if (news.save) save()
@@ -623,15 +623,23 @@ class Brain(
         changed()
     }
 
-    /** In real words even if the pet usually chirps, unless it is silent. */
+    /** Lets the user hear a [style] of voice before choosing it. */
+    fun tryVoice(style: VoiceStyle, onDone: () -> Unit) = voice.speak(context.getString(R.string.voice_sample), style, onDone)
+
+    /** Whether the voice heard last was only a stand-in, as the chosen one is not on the phone. */
+    val isVoiceMissing get() = voice.isMissing
+
+    /** Aloud too, unless the pet is silent. The microphone waits meanwhile. */
     private fun readOut(text: String) {
         say(text)
         if (settings.voice == VoiceStyle.SILENT) return
+        // What it was still reading would otherwise open the microphone when it ends.
+        voice.stop()
         session.hush(true)
         val listenAgain = Runnable { session.hush(false) }
         main.postDelayed(listenAgain, LONGEST_SPEECH_MILLIS)
         silencer.whenHeard {
-            voice.speak(text, VoiceStyle.WORDS, animal.pitch) {
+            voice.speak(text, settings.voice) {
                 main.removeCallbacks(listenAgain)
                 listenAgain.run()
             }

@@ -43,6 +43,7 @@ import app.deskpet.device.Place
 import android.media.AudioManager
 import android.view.KeyEvent
 import app.deskpet.voice.ListenActivity
+import kotlin.math.roundToInt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,10 +101,10 @@ class PetOverlayTest {
         brain.flipCoin()
         pass(600)
         val flying = window<CoinView>()!!
-        assertTrue(top(flying) + flying.layoutParams.height < top(window<PetView>()!!) - 100)
+        assertTrue(top(flying) + flying.layoutParams.height < petTop - 100)
         picture("coin-flying")
         pass(1500)
-        assertEquals(top(window<PetView>()!!), top(window<CoinView>()!!) + window<CoinView>()!!.layoutParams.height)
+        assertEquals(petTop, top(window<CoinView>()!!) + window<CoinView>()!!.layoutParams.height)
         assertTrue(window<TextView>()!!.text.toString() in listOf("Heads!", "Tails!"))
         picture("coin-landed")
         pass(3500)
@@ -516,6 +517,9 @@ class PetOverlayTest {
     private fun top(view: View) = (view.layoutParams as LayoutParams).y
 
     /** Saves what the screen would show, to look at after a test run. */
+    /** Of the pet itself; its window also has room for hats. */
+    private val petTop get() = brain.picture.top.roundToInt()
+
     private fun picture(name: String) {
         val screen = Bitmap.createBitmap(1080, 2408, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(screen).apply { drawColor(Color.rgb(96, 110, 128)) }

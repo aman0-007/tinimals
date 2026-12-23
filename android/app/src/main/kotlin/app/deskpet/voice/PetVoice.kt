@@ -5,67 +5,63 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
-import androidx.annotation.StringRes
-import app.deskpet.R
-import app.deskpet.core.Engine
-import java.util.Locale
 
-enum class VoiceStyle(@param:StringRes val label: Int) {
-    CHIRPS(R.string.voice_chirps),
-    WORDS(R.string.voice_words),
-    SILENT(R.string.voice_silent);
-
-    fun next() = entries[(ordinal + 1) % entries.size]
-}
-
-/** Says things aloud, unless the phone is on silent or vibrate. */
+/** Says things aloud, unless the phone is on silent or vibrate. Use from the main thread. */
 class PetVoice(private val context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
-    private val main = context.mainExecutor
-    private var chirps: AudioTrack? = null
-    private var words: TextToSpeech? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val rest = Runnable(::unload)
+    private var sound: AudioTrack? = null
 
-    /** [onDone] runs once words were said, or at once if they cannot be. */
-    fun speak(text: String, style: VoiceStyle, height: Float, onDone: () -> Unit = {}) {
+    private var speech: TextToSpeech? = null
+    private var isLoaded = false
+
+    /** What is being said, its number, and what waits for its end. */
+    private var saying: String? = null
+    private var turn = 0
+    private val waiting = mutableListOf<() -> Unit>()
+
+    /** Whether the voice heard last was only a stand-in for the wanted one. */
+    var isMissing = false
+        private set
+
+    /** [onDone] runs once it was said, was cut short, or at once if it cannot be said. */
+    fun speak(text: String, style: VoiceStyle, onDone: () -> Unit = {}) {
+        val words = speakable(text)
+        if (words == saying) {
+            waiting += onDone
+            return
+        }
         stop()
-        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || style != VoiceStyle.WORDS) onDone()
-        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        when (style) {
-            VoiceStyle.CHIRPS -> chirp(Engine.babble(text, height))
-            VoiceStyle.WORDS -> talk(text, onDone)
-            VoiceStyle.SILENT -> {}
+        if (style == VoiceStyle.SILENT || words.isEmpty() || isPhoneSilent()) {
+            onDone()
+            return
+        }
+        saying = words
+        waiting += onDone
+        val mine = ++turn
+        load {
+            if (turn == mine && saying != null) say(it, words, style)
         }
     }
 
     /** Plays [samples], such as a roar. */
     fun play(samples: ShortArray) {
         stop()
-        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) chirp(samples)
-    }
-
-    fun stop() {
-        chirps?.release()
-        chirps = null
-        words?.stop()
-    }
-
-    private fun chirp(samples: ShortArray) {
-        if (samples.isEmpty()) return
+        if (samples.isEmpty() || isPhoneSilent()) return
         val format = AudioFormat.Builder()
-            .setSampleRate(BABBLE_RATE)
+            .setSampleRate(SAMPLE_RATE)
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
         try {
-            chirps = AudioTrack.Builder()
-                .setAudioAttributes(attributes)
+            sound = AudioTrack.Builder()
+                .setAudioAttributes(attributes(AudioAttributes.CONTENT_TYPE_SONIFICATION))
                 .setAudioFormat(format)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .setBufferSizeInBytes(samples.size * 2)
@@ -81,45 +77,95 @@ class PetVoice(private val context: Context) {
         }
     }
 
-    /** The phone's own speech, raised to the voice of a tiny robot. */
-    private fun talk(text: String, onDone: () -> Unit) {
-        val ready = words
-        if (ready != null) {
-            say(ready, text, onDone)
-            return
-        }
-        words = TextToSpeech(context) { status ->
-            val speech = words
-            if (status != TextToSpeech.SUCCESS || speech == null) {
-                onDone()
-                return@TextToSpeech
+    fun stop() {
+        sound?.release()
+        sound = null
+        if (saying == null) return
+        speech?.stop()
+        finish(turn)
+    }
+
+    private fun isPhoneSilent() = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+
+    private fun attributes(content: Int) = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+        .setContentType(content)
+        .build()
+
+    /** Google's speech, or the phone's own where that is not installed. */
+    private fun load(use: (TextToSpeech) -> Unit) {
+        main.removeCallbacks(rest)
+        speech?.takeIf { isLoaded }?.let { return use(it) }
+        speech?.shutdown()
+        lateinit var loading: TextToSpeech
+        loading = TextToSpeech(context, { status ->
+            main.post {
+                if (loading !== speech) return@post
+                if (status == TextToSpeech.SUCCESS) {
+                    isLoaded = true
+                    loading.setAudioAttributes(attributes(AudioAttributes.CONTENT_TYPE_SPEECH))
+                    loading.setOnUtteranceProgressListener(progress)
+                    use(loading)
+                } else {
+                    Log.w("Deskpet", "No speech on this phone")
+                    unload()
+                    finish(turn)
+                }
             }
-            speech.setLanguage(Locale.forLanguageTag("en-IN"))
-            speech.setAudioAttributes(attributes)
-            speech.setPitch(1.9f)
-            speech.setSpeechRate(1.15f)
-            say(speech, text, onDone)
+        }, GOOGLE)
+        speech = loading
+    }
+
+    /** It takes memory, so not for longer than needed. */
+    private fun unload() {
+        speech?.shutdown()
+        speech = null
+        isLoaded = false
+    }
+
+    private fun say(speech: TextToSpeech, words: String, style: VoiceStyle) {
+        val installed = speech.voices.orEmpty().filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }.associateBy { it.name }
+        val voice = style.voicesFor(words).firstNotNullOfOrNull(installed::get)
+        isMissing = voice == null
+        if (voice != null) speech.voice = voice else speech.language = style.languageFor(words)
+        speech.setPitch(style.pitch)
+        speech.setSpeechRate(style.rate)
+        if (speech.speak(words, TextToSpeech.QUEUE_FLUSH, null, "$turn") != TextToSpeech.SUCCESS) finish(turn)
+    }
+
+    private val progress = object : UtteranceProgressListener() {
+        override fun onStart(id: String) {}
+        override fun onDone(id: String) = end(id)
+        override fun onStop(id: String, interrupted: Boolean) = end(id)
+
+        @Deprecated("Android still calls it")
+        override fun onError(id: String) = end(id)
+
+        private fun end(id: String) {
+            main.post { finish(id.toInt()) }
         }
     }
 
-    private fun say(speech: TextToSpeech, text: String, onDone: () -> Unit) {
-        speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String) {}
-            override fun onDone(id: String) = end()
-            override fun onStop(id: String, interrupted: Boolean) = end()
-
-            @Deprecated("Android still calls it")
-            override fun onError(id: String) = end()
-
-            private fun end() {
-                main.execute(onDone)
-            }
-        })
-        if (speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pet") != TextToSpeech.SUCCESS) onDone()
+    private fun finish(ended: Int) {
+        if (ended != turn || saying == null) return
+        saying = null
+        main.postDelayed(rest, REST_MILLIS)
+        val done = waiting.toList()
+        waiting.clear()
+        done.forEach { it() }
     }
 
-    private companion object {
-        /** BABBLE_RATE in the Rust core. */
-        const val BABBLE_RATE = 22_050
+    companion object {
+        /** Google's speech, which has the natural voices. */
+        const val GOOGLE = "com.google.android.tts"
+
+        /** Of the signature sounds in characters/. */
+        private const val SAMPLE_RATE = 22_050
+        private const val REST_MILLIS = 60_000L
+
+        /** Pictures such as 🎉 would be read out by their names. */
+        private val PICTURES = Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D&&[^°]]+")
+
+        fun speakable(text: String) = text.replace(PICTURES, " ").replace(Regex("\\s+"), " ").trim()
     }
 }

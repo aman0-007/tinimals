@@ -83,9 +83,11 @@ class Settings(context: Context) {
     private val namesKey get() = if (animal == Animal.FOX) "names" else "names ${animal.id}"
 
     var voice: VoiceStyle
-        get() = VoiceStyle.entries.getOrElse(prefs.getInt("voice", 0)) { VoiceStyle.CHIRPS }
+        get() = VoiceStyle.entries.find { it.name == prefs.getString("speaker", null) }
+            // Earlier versions had other voices, but could be silent too.
+            ?: if (prefs.getInt("voice", 0) == 2) VoiceStyle.SILENT else VoiceStyle.BUTLER
         set(value) {
-            prefs.edit().putInt("voice", value.ordinal).apply()
+            prefs.edit().putString("speaker", value.name).apply()
             onChange()
         }
 
