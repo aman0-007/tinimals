@@ -14,6 +14,7 @@ class ActionReceiver : BroadcastReceiver() {
             WAKE -> brain.wake()
             DISMISS -> brain.dismiss()
             SNOOZE -> brain.snooze()
+            END_ROUTE -> brain.guide.end()
             HIDE -> brain.settings.enabled = false
         }
     }
@@ -22,6 +23,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val WAKE = "app.deskpet.WAKE"
         const val DISMISS = "app.deskpet.DISMISS"
         const val SNOOZE = "app.deskpet.SNOOZE"
+        const val END_ROUTE = "app.deskpet.END_ROUTE"
         const val HIDE = "app.deskpet.HIDE"
 
         fun intent(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(

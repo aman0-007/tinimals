@@ -162,6 +162,12 @@ const RULES: &[(&str, &str)] = &[
     ("google search (for) ...", "search for ..."),
     ("look for ...", "search for ..."),
     ("find ... on youtube/google/amazon/flipkart/spotify", "search for ... on +"),
+    ("find/search/get/show/tell (me) (for) (the) location/way/route/path/road/direction/directions to/of/for ... and start/begin/do (the) navigating/navigation (to) (it/there/this)", "navigate to ..."),
+    ("find/search/locate (me) (for) ... and start/begin (the) navigating/navigation (to) (it/there)", "navigate to ..."),
+    ("find/search/locate ... and navigate/take/guide (me) (to) (it/there)", "navigate to ..."),
+    ("find/get/show/tell (me) (the) location/way/route/path/road to ...", "navigate to ..."),
+    ("start/begin (the) navigating/navigation to/for ...", "navigate to ..."),
+    ("lead/bring me to ...", "navigate to ..."),
     ("navigate/direct/guide me to ...", "navigate to ..."),
     ("give/show/get (me) (the) directions/direction/way/route to/for ...", "navigate to ..."),
     ("how to/do/can (i) go/get/reach to ...", "navigate to ..."),
@@ -265,9 +271,18 @@ pub(crate) fn times(words: &[String]) -> Option<(usize, usize)> {
     }
 }
 
+/// "Find India Gate and start navigating" is one request, though it sounds like two.
+pub(crate) fn way(raw: &[&str]) -> Option<String> {
+    const ENDS: [&str; 6] = ["navigating", "navigation", "navigate", "there", "it", "this"];
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let is_one = words.last().is_some_and(|w| ENDS.contains(&w.as_str())) && words.iter().any(|w| w == "and");
+    is_one.then(|| plain(raw)).filter(|way| way.starts_with("navigate to ") && !way.contains(" and "))
+}
+
 /// Words that turn a request into its opposite.
-const OPPOSITES: [(&[&str], &[&str]); 9] = [
+const OPPOSITES: [(&[&str], &[&str]); 10] = [
     (&["stop", "pause", "dont"], &["play", "start", "resume", "continue"]),
+    (&["stop", "end", "cancel", "exit"], &["start", "begin"]),
     (&["on"], &["off"]),
     (&["up", "increase", "raise", "louder", "brighter"], &["down", "decrease", "reduce", "lower", "quieter", "darker"]),
     (&["next"], &["previous", "last"]),

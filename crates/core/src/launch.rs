@@ -35,8 +35,8 @@ pub enum Launch {
     Search { text: String, app: Option<usize> },
     /// A song or video, in that app if one was named.
     Play { text: String, app: Option<usize> },
-    /// By the vehicle that was named, if any.
-    Directions { text: String, by: Option<Vehicle> },
+    /// By the vehicle that was named, if any. `maps`: with the map app rather than the pet.
+    Directions { text: String, by: Option<Vehicle>, maps: bool },
     /// Fills in the number; the user presses call.
     Call { text: String },
     Settings { page: Page },
@@ -77,6 +77,20 @@ pub(crate) fn settings(words: &[String]) -> Option<Launch> {
     (has(&["settings", "setting"]) || is_switch).then_some(Launch::Settings { page: *page })
 }
 
+/// "India Gate in Google Maps" to "India Gate", and that it is for the map app.
+fn in_maps(place: String) -> (String, bool) {
+    let words: Vec<&str> = place.split_whitespace().collect();
+    let ends = [&["google", "maps"][..], &["google", "map"], &["maps"]];
+    let end = ends.iter().find(|end| {
+        let rest = words.len().saturating_sub(end.len());
+        rest > 1 && words[rest..].iter().zip(**end).all(|(a, b)| norm(a) == *b) && ["on", "in", "with", "using"].contains(&norm(words[rest - 1]).as_str())
+    });
+    match end {
+        Some(end) => (words[..words.len() - end.len() - 1].join(" "), true),
+        None => (place, false),
+    }
+}
+
 /// Requests that carry words of the user's own.
 pub(crate) fn launch(raw: &[&str], apps: &[String]) -> Option<Launch> {
     let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
@@ -85,10 +99,13 @@ pub(crate) fn launch(raw: &[&str], apps: &[String]) -> Option<Launch> {
         let fits = words.len() > count && start.split(' ').zip(&words).all(|(a, b)| a == b);
         fits.then(|| said(&raw[count..]))
     });
-    let directions = ["navigate to", "directions to", "show me the way to", "take me to", "show the way to", "how do i get to"];
+    let directions = ["navigate to", "directions to", "show me the way to", "take me to", "show the way to", "how do i get to", "start navigating to", "start navigation to", "start the navigation to"];
     if let Some(text) = after(&directions) {
+        // "to Goa by car in Google Maps", or the other way round.
         let (text, by) = Vehicle::after(&text);
-        return Some(Launch::Directions { text, by });
+        let (text, maps) = in_maps(text);
+        let (text, by) = if by.is_none() { Vehicle::after(&text) } else { (text, by) };
+        return Some(Launch::Directions { text, by, maps });
     }
     if let Some(text) = after(&["search for", "search", "google", "look up"]) {
         let (text, app) = inside(&text, apps);

@@ -97,6 +97,7 @@ sealed interface Deed {
     data object Brief : Deed
     /** Bring another pet. */
     data object Invite : Deed
+    data object EndRoute : Deed
     data class Agenda(val tomorrow: Boolean) : Deed
     /** Answer [question], or say what it is, from what the camera sees. */
     data class LookAt(val question: String) : Deed
@@ -119,8 +120,8 @@ sealed interface Launch {
 
     data class Search(val text: String, override val app: Int?) : Launch
     data class Play(val text: String, override val app: Int?) : Launch
-    /** [by] is null if the user did not say how. */
-    data class Directions(val text: String, val by: Vehicle?) : Launch
+    /** [by] is null if the user did not say how. [maps]: with the map app rather than the pet. */
+    data class Directions(val text: String, val by: Vehicle?, val maps: Boolean) : Launch
     data class Call(val text: String) : Launch
     data class Settings(val page: Page) : Launch
 }
@@ -385,6 +386,7 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("call") -> Deed.Call(json.getJSONObject("call").getBoolean("pick_up"))
     json == "brief" -> Deed.Brief
     json == "invite" -> Deed.Invite
+    json == "end_route" -> Deed.EndRoute
     json is JSONObject && json.has("do") -> Deed.Do(json.getString("do"))
     json is JSONObject && json.has("agenda") -> Deed.Agenda(json.getJSONObject("agenda").getBoolean("tomorrow"))
     json is JSONObject && json.has("look_at") -> Deed.LookAt(json.getString("look_at"))
@@ -403,7 +405,7 @@ private fun readLaunch(json: JSONObject): Launch {
     return when (val what = json.getString("what")) {
         "search" -> Launch.Search(json.getString("text"), app())
         "play" -> Launch.Play(json.getString("text"), app())
-        "directions" -> Launch.Directions(json.getString("text"), json.text("by")?.let { Vehicle.valueOf(it.uppercase()) })
+        "directions" -> Launch.Directions(json.getString("text"), json.text("by")?.let { Vehicle.valueOf(it.uppercase()) }, json.getBoolean("maps"))
         "call" -> Launch.Call(json.getString("text"))
         "settings" -> Launch.Settings(Launch.Page.valueOf(json.getString("page").uppercase()))
         else -> error("unknown launch: $what")

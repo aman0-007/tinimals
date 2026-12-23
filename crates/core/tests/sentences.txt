@@ -134,8 +134,8 @@ Launch(Call { text: "Mom" }) | can you call Mom
 Launch(Call { text: "Mom" }) | make a call to Mom
 Launch(Call { text: "Mom" }) | give Mom a call
 Launch(Call { text: "Mom" }) | call Mom please
-Launch(Directions { text: "India Gate", by: None }) | navigate me to India Gate
-Launch(Directions { text: "India Gate", by: None }) | how to go to India Gate
+Launch(Directions { text: "India Gate", by: None, maps: false }) | navigate me to India Gate
+Launch(Directions { text: "India Gate", by: None, maps: false }) | how to go to India Gate
 Launch(Settings { page: Wifi }) | turn wifi on
 Launch(Settings { page: Wifi }) | turn on the wi-fi
 Launch(Settings { page: Bluetooth }) | switch bluetooth off please
@@ -252,7 +252,7 @@ Launch(Search { text: "cooking", app: Some(10) }) | look for cooking on youtube
 Launch(Call { text: "Papa" }) | please call Papa
 Launch(Call { text: "Papa" }) | i want to call Papa
 Launch(Call { text: "Papa" }) | place a call to Papa
-Launch(Directions { text: "the railway station", by: None }) | give me directions to the railway station
+Launch(Directions { text: "the railway station", by: None, maps: false }) | give me directions to the railway station
 Launch(Settings { page: Bluetooth }) | turn bluetooth off
 Launch(Settings { page: Bluetooth }) | can you turn on the bluetooth please
 Launch(Settings { page: Hotspot }) | switch on my hotspot
@@ -354,7 +354,7 @@ erase last | delete that please
 Launch(Search { text: "gold price today", app: None }) | search gold price today
 Launch(Search { text: "gold price today", app: None }) | can you google gold price today
 Launch(Call { text: "Neha" }) | dial Neha
-Launch(Directions { text: "the airport", by: None }) | take me to the airport
+Launch(Directions { text: "the airport", by: None, maps: false }) | take me to the airport
 Launch(Settings { page: Wifi }) | open the wifi settings please
 Timer in 15:00 | timer for fifteen minutes please
 Timer in 15:00 | remind me in 15 minutes
@@ -423,7 +423,7 @@ Launch(Search { text: "best phones", app: None }) | search the web for best phon
 Launch(Search { text: "yoga", app: Some(10) }) | find yoga on youtube
 Launch(Call { text: "Arjun" }) | give a call to Arjun
 Launch(Call { text: "Arjun" }) | phone Arjun
-Launch(Directions { text: "the nearest hospital", by: None }) | directions to the nearest hospital
+Launch(Directions { text: "the nearest hospital", by: None, maps: false }) | directions to the nearest hospital
 Launch(Settings { page: Location }) | turn on location
 Timer in 20:00 | set timer twenty minutes
 Down Page|Down Page | scroll down 2 times
@@ -439,3 +439,20 @@ open WhatsApp|chat Arjun|type hi|Send | open whatsapp and send hi to Arjun
 ? | hey what happened yesterday
 ? | your phone is ringing
 ? | i am at home now
+Launch(Directions { text: "India Gate", by: None, maps: false }) | find the location of India Gate and start navigating
+Launch(Directions { text: "India Gate", by: None, maps: false }) | find location to India Gate and start navigation
+Launch(Directions { text: "India Gate", by: None, maps: false }) | find India Gate and start navigating
+Launch(Directions { text: "India Gate", by: None, maps: false }) | find India Gate and take me there
+Launch(Directions { text: "India Gate", by: None, maps: false }) | find the way to India Gate
+Launch(Directions { text: "India Gate", by: None, maps: false }) | start navigating to India Gate
+Launch(Directions { text: "India Gate", by: None, maps: false }) | start navigation to India Gate
+Launch(Directions { text: "India Gate", by: None, maps: false }) | show me the route to India Gate
+Launch(Directions { text: "India Gate", by: None, maps: false }) | lead me to India Gate
+Launch(Directions { text: "India Gate", by: Some(Car), maps: true }) | navigate to India Gate by car in Google Maps
+Launch(Directions { text: "India Gate", by: Some(Foot), maps: true }) | navigate to India Gate with Google Maps on foot
+EndRoute | stop navigation
+EndRoute | please stop navigating
+EndRoute | cancel the navigation
+TellRoute | how far is it
+TellRoute | where do i turn
+TellRoute | are we there yet

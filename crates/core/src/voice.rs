@@ -49,6 +49,10 @@ pub enum Request {
     Again,
     /// Bring another pet to play with.
     Invite,
+    /// Stop leading the way.
+    EndRoute,
+    /// Tell how far it still is, and what comes next.
+    TellRoute,
     /// The user had a glass of water.
     Drank,
     TellWater,
@@ -180,6 +184,28 @@ const PHRASES: &[(&str, Request)] = &[
     ("invite your friend", Request::Invite),
     ("call your friend", Request::Invite),
     ("bring a friend", Request::Invite),
+    ("stop navigation", Request::EndRoute),
+    ("stop the navigation", Request::EndRoute),
+    ("stop navigating", Request::EndRoute),
+    ("end navigation", Request::EndRoute),
+    ("end the navigation", Request::EndRoute),
+    ("cancel navigation", Request::EndRoute),
+    ("cancel the navigation", Request::EndRoute),
+    ("exit navigation", Request::EndRoute),
+    ("stop directions", Request::EndRoute),
+    ("stop the directions", Request::EndRoute),
+    ("how far is it", Request::TellRoute),
+    ("how far is it now", Request::TellRoute),
+    ("how far do we have to go", Request::TellRoute),
+    ("how much time is left", Request::TellRoute),
+    ("how long will it take", Request::TellRoute),
+    ("when will we reach", Request::TellRoute),
+    ("when do we arrive", Request::TellRoute),
+    ("are we there yet", Request::TellRoute),
+    ("what is the next turn", Request::TellRoute),
+    ("where do i turn", Request::TellRoute),
+    ("where do i have to turn", Request::TellRoute),
+    ("where should i turn", Request::TellRoute),
     ("i drank water", Request::Drank),
     ("i drank some water", Request::Drank),
     ("i drank a glass of water", Request::Drank),
@@ -283,6 +309,9 @@ pub fn understand_all(text: &str, apps: &[String], now: &Clock) -> Option<Vec<Re
         return Some(vec![Request::Note(note)]);
     }
     let raw = spoken_words(text);
+    if let Some(way) = crate::phrasing::way(&raw) {
+        return understand(&way, apps, now).map(|way| vec![way]);
+    }
     let parts = clauses(&raw, apps, now);
     let all = parts.iter().map(|part| understand_repeated(part, apps, now)).collect::<Option<Vec<_>>>();
     let mut all = all.map(|all| all.concat()).or_else(|| run_together(&raw, apps, now))?;

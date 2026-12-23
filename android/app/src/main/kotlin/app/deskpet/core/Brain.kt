@@ -54,6 +54,9 @@ import app.deskpet.voice.Session
 import app.deskpet.voice.Silencer
 import app.deskpet.inbox.Way
 import app.deskpet.pet.HomeView
+import app.deskpet.road.Atlas
+import app.deskpet.road.Guide
+import app.deskpet.road.RoadActivity
 import app.deskpet.voice.SpokenLanguage
 import app.deskpet.voice.VoiceStyle
 import app.deskpet.voice.WakeWords
@@ -80,6 +83,7 @@ class Brain(
     ),
     /** The phone to touch, or null without Android's permission. */
     private val phone: () -> Phone? = { HandsService.connected },
+    atlas: Atlas = Atlas(),
 ) {
     val settings = Settings(context)
     private var animal = settings.animal
@@ -203,6 +207,21 @@ class Brain(
         changed()
     }
     private val listeners = LinkedHashSet<() -> Unit>()
+
+    /** Leads the way without a map app. */
+    val guide = Guide(object : Guide.Events {
+        override fun onWay(lines: List<String>) = follow(Way(lines, null))
+        override fun onFound(place: String, summary: String) {
+            engine.setTask(null)
+            readOut(context.getString(R.string.road_found, place, summary.replace(" · ", ", ")))
+        }
+        override fun onNewWay() = readOut(context.getString(R.string.road_new_way))
+        override fun onTrouble(reason: Int, place: String) = readOut(context.getString(reason, place))
+        override fun onEnd() {
+            engine.setTask(null)
+            follow(null)
+        }
+    }, Executors.newSingleThreadExecutor(), { main.post(it) }, atlas)
 
     init {
         applyOptions()
@@ -398,24 +417,45 @@ class Brain(
     /** How the map app draws the next turn. */
     val turn get() = way?.turn?.takeIf { speech?.isWay == true }
 
+    /** Looks for [place] and leads there, once it knows where the phone is. */
+    fun depart(place: String, vehicle: Vehicle) {
+        guide.depart(place, vehicle)
+        settings.vehicle = vehicle
+        engine.setTask(context.getString(R.string.road_looking, place))
+        changed()
+    }
+
     /** What the map app says about the way, or null once that is over. */
     fun onWay(way: Way?) {
-        if (way == null && this.way == null) return
+        if (!guide.isOn) follow(way)
+    }
+
+    private fun follow(way: Way?) {
+        if (way == null && this.way == null) return changed()
         this.way = way
         showWay()
         changed()
     }
 
     private fun showWay() {
-        val shown = way?.takeIf { settings.ridesAlong }
-        engine.setRoute(shown?.lines.orEmpty(), settings.vehicle, settings.saysTurns && isVisible, shown?.turn != null)
+        val shown = way?.takeIf { settings.ridesAlong || guide.isOn }
+        // The user may have put the phone into a pocket.
+        engine.setRoute(shown?.lines.orEmpty(), settings.vehicle, settings.saysTurns && (isVisible || guide.isOn), shown?.turn != null)
     }
 
-    /** Shows the way in Maps, and how the pet gets to know it if it does not yet. */
+    /** Leads to a place, or has Maps do it and says how the pet gets to know the way if it does not yet. */
     private fun lead(way: Launch.Directions): Int? {
-        way.by?.let { settings.vehicle = it }
-        return launcher.lead(way.text, settings.vehicle) ?: R.string.road_needs_access.takeIf { settings.ridesAlong && !InboxService.isAllowed(context) }
+        val vehicle = way.by ?: settings.vehicle
+        if (settings.leads && !way.maps) {
+            RoadActivity.open(context, way.text, vehicle)
+            return null
+        }
+        guide.end()
+        settings.vehicle = vehicle
+        return launcher.lead(way.text, vehicle) ?: R.string.road_needs_access.takeIf { settings.ridesAlong && !InboxService.isAllowed(context) }
     }
+
+    private fun endRoute() = say(context.getString(if (guide.isOn) R.string.road_ended else if (way != null) R.string.road_ends_in_maps else R.string.road_none)).also { guide.end() }
 
     // Talking and playing.
     val isFlashlightOn get() = flashlight.isOn
@@ -777,6 +817,7 @@ class Brain(
         is Deed.Reply -> reply(deed.text)
         is Deed.Do -> Step.Do { obey(deed.text) }
         Deed.Invite -> Step.Do(act = ::invite)
+        Deed.EndRoute -> Step.Do(act = ::endRoute)
         Deed.Brief -> Step.Do(act = ::brief)
         is Deed.Agenda -> Step.Do { tellAgenda(deed.tomorrow) }
         is Deed.LookAt -> Step.Do { lookAt(deed.question) }

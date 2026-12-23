@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// After about this many seconds on the screen it would like to have a guest.
-const LONELY: f32 = 1200.0;
-const LONELY_MORE: f32 = 2400.0;
+const LONELY: f32 = 480.0;
+const LONELY_MORE: f32 = 720.0;
 /// Shaken again within this many seconds, it gets sick.
 const SHAKEN_AGAIN: f32 = 8.0;
 /// A longer gap means the device or the app was asleep, and so was the pet.
@@ -125,6 +125,8 @@ pub enum Deed {
     LookUp(String),
     /// Bring another pet.
     Invite,
+    /// Stop leading the way.
+    EndRoute,
 }
 
 /// Worth offering again at the same time of the day.
@@ -432,8 +434,8 @@ impl Companion {
         self.has_turn_picture = has_picture;
         self.pet.set_vehicle(route.as_ref().map(|_| vehicle));
         let before = std::mem::replace(&mut self.route, route);
-        let Some(route) = &self.route else { return };
-        let Some(words) = route.news(before.as_ref()) else { return };
+        let Some(route) = &mut self.route else { return };
+        let Some(words) = route.news(before.as_ref(), vehicle.near()) else { return };
         match route.turn {
             Some(Turn::Left) => self.pet.turn(true),
             Some(Turn::Right) => self.pet.turn(false),
@@ -970,6 +972,11 @@ impl Companion {
                 true => self.say("But we have a guest already!"),
                 false => return vec![Deed::Invite],
             },
+            Request::EndRoute => return vec![Deed::EndRoute],
+            Request::TellRoute => {
+                let words = self.route.as_ref().map_or("We are not on the road. Say navigate to, and a place".into(), Route::tell);
+                self.tell(words);
+            }
             Request::Drank => self.count_glass(),
             Request::TellWater => {
                 let count = self.water.today(now);

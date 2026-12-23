@@ -35,6 +35,13 @@ class Notifications(private val context: Context, private val settings: Settings
         .addAction(action(R.string.hide, ActionReceiver.HIDE))
         .build()
 
+    /** While the pet leads the way. */
+    fun road(place: String): Notification = builder(PET)
+        .setContentTitle(context.getString(R.string.road_on, place))
+        .setOngoing(true)
+        .addAction(action(R.string.stop, ActionReceiver.END_ROUTE))
+        .build()
+
     /** Shows another animal's face; only while the pet is running. */
     fun refreshPet() = manager.notify(PET_ID, pet())
 
@@ -77,6 +84,7 @@ class Notifications(private val context: Context, private val settings: Settings
     companion object {
         const val PET_ID = 1
         private const val RING_ID = 2
+        const val ROAD_ID = 3
         private const val PET = "pet"
         private const val REMINDERS = "reminders"
     }
