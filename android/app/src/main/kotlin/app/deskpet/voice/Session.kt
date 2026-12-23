@@ -3,14 +3,12 @@ package app.deskpet.voice
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import androidx.annotation.StringRes
 import app.deskpet.R
 
 /**
- * Listens to one sentence, or to one after the other until it is stopped or
- * nobody speaks for a while. It listens on at once, whatever is being done
- * about the last sentence.
+ * Listens to one sentence, or to one after the other until it is stopped. It
+ * listens on at once, whatever is being done about the last sentence.
  */
 class Session(
     private val listener: Listener,
@@ -31,7 +29,6 @@ class Session(
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var heardAt = 0L
     private var failures = 0
     private var isHushed = false
 
@@ -56,7 +53,6 @@ class Session(
         isSingle = single
         isHushed = false
         failures = 0
-        heardAt = now()
         silencer.start()
         next()
     }
@@ -73,7 +69,6 @@ class Session(
     fun hush(on: Boolean) {
         if (!isOn || on == isHushed) return
         isHushed = on
-        heardAt = now()
         if (on) {
             listener.cancel()
             silencer.stop()
@@ -84,7 +79,6 @@ class Session(
     }
 
     override fun onWords(soFar: String) {
-        heardAt = now()
         events.onWords(soFar)
         if (soFar == clear) return
         handler.removeCallbacks(hurry)
@@ -96,7 +90,6 @@ class Session(
 
     override fun onSentence(texts: List<String>) {
         failures = 0
-        heardAt = now()
         // First of all, so that nothing said in the meantime is missed.
         if (isSingle) stop() else listen()
         events.onSentence(texts)
@@ -114,12 +107,11 @@ class Session(
     }
 
     override fun onFailure(reason: Int) =
-        if (++failures >= MOST_FAILURES || isSingle) end(reason) else next(RETRY_MILLIS * failures)
+        if (++failures >= MOST_FAILURES || isSingle) end(reason) else next((RETRY_MILLIS * failures).coerceAtMost(LONGEST_RETRY_MILLIS))
 
     private fun next(delay: Long = 0) {
         handler.removeCallbacksAndMessages(null)
         if (!isOn || isHushed) return
-        if (now() - heardAt > QUIET_MILLIS) return end(R.string.session_quiet)
         handler.postDelayed(::listen, delay)
     }
 
@@ -135,13 +127,12 @@ class Session(
         events.onEnd(explain(reason, code))
     }
 
-    private fun now() = SystemClock.elapsedRealtime()
-
     private companion object {
-        const val QUIET_MILLIS = 60_000L
         /** How long to wait for more words after a clear request. */
         const val HURRY_MILLIS = 600L
         const val RETRY_MILLIS = 500L
-        const val MOST_FAILURES = 4
+        const val LONGEST_RETRY_MILLIS = 5_000L
+        /** About a minute, for a connection that comes and goes. */
+        const val MOST_FAILURES = 16
     }
 }

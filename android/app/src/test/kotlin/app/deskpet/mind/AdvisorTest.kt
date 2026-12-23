@@ -1,0 +1,158 @@
+package app.deskpet.mind
+
+import android.content.Context
+import app.deskpet.core.Brain
+import app.deskpet.device.Forecast
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.IOException
+import java.time.Duration
+
+/** Gemini's part, played by [answer]. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AdvisorTest {
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val sent = mutableListOf<JSONObject>()
+    private var answer: (model: String) -> Reply = { suggest() }
+    private val advisor = Advisor("Be a pet.") { key, body ->
+        assertEquals("secret", key)
+        val request = JSONObject(body)
+        synchronized(sent) { sent += request }
+        answer(request.getString("model"))
+    }
+
+    private fun suggest(vararg commands: String, say: String = ""): Reply {
+        val content = JSONObject().put("do", JSONArray(commands.toList())).put("say", say).toString()
+        val choice = JSONObject().put("message", JSONObject().put("content", content))
+        return Reply(200, JSONObject().put("choices", JSONArray().put(choice)).toString())
+    }
+
+    private fun ask(text: String, at: Long = 0) = advisor.ask("secret", listOf(text), "English", "Monday", at)
+
+    @Test
+    fun `tries another model when one is busy`() {
+        answer = { if (it == "gemini-3.5-flash-lite") Reply(429, "") else suggest("go home") }
+        assertEquals(listOf("go home"), ask("take me away").commands)
+        assertEquals(2, sent.size)
+        answer = { Reply(503, "") }
+        assertEquals(Trouble.BUSY, assertThrows(NoAdvice::class.java) { ask("hi") }.trouble)
+        answer = { throw IOException("offline") }
+        assertEquals(Trouble.OFFLINE, assertThrows(NoAdvice::class.java) { ask("hi") }.trouble)
+        answer = { Reply(200, "nonsense") }
+        assertEquals(Trouble.BUSY, assertThrows(NoAdvice::class.java) { ask("hi") }.trouble)
+        sent.clear()
+        answer = { if (it == "gemini-3.5-flash-lite") Reply(400, "Not supported for this model") else suggest("go home") }
+        assertEquals(listOf("go home"), ask("take me away").commands)
+        sent.clear()
+        answer = { Reply(400, "API key not valid.") }
+        assertEquals(Trouble.KEY, assertThrows(NoAdvice::class.java) { ask("hi") }.trouble)
+        assertEquals("no use in trying the others", 1, sent.size)
+        assertThrows(NoAdvice::class.java) { advisor.ask("two words", listOf("hi"), "English", "Monday", 0) }
+    }
+
+    @Test
+    fun `remembers the last sentences for a while`() {
+        fun messages() = sent.last().getJSONArray("messages").length()
+        ask("send a message")
+        ask("to Mom", at = 5_000)
+        assertEquals("instructions, a question, an answer and a question", 4, messages())
+        ask("hello", at = 500_000)
+        assertEquals(2, messages())
+    }
+
+    private val brain by lazy {
+        Brain(context, Forecast { throw IOException() }, advisor).apply { settings.mindKey = "secret" }
+    }
+
+    /** Says [text] and waits for whatever Gemini thinks about it. */
+    private fun say(text: String) {
+        val before = sent.size
+        brain.obey(text)
+        repeat(50) {
+            Thread.sleep(4)
+            shadowOf(context.mainLooper).idleFor(Duration.ofMillis(5))
+        }
+        asked = sent.size > before
+    }
+    private var asked = false
+    private val bubble get() = brain.speech?.text.orEmpty()
+
+    @Test
+    fun `asks only about what the pet does not know`() {
+        say("what time is it")
+        assertFalse(asked)
+        assertTrue(bubble, bubble.startsWith("It's"))
+        answer = { suggest("start stopwatch") }
+        say("I wonder how long I can hold my breath")
+        assertTrue(asked)
+        assertTrue(brain.status().stopwatch)
+        answer = { suggest(say = "Canberra!") }
+        say("what is the capital of Australia")
+        assertEquals("Canberra!", bubble)
+        val request = sent.last().toString()
+        assertFalse("tells nothing about the phone", request.contains("com.") || request.contains("apps"))
+        brain.settings.mindKey = ""
+        say("what is the capital of Australia")
+        assertFalse(asked)
+    }
+
+    @Test
+    fun `an answer to its question goes back to it`() {
+        answer = { suggest(say = "Shall I dance?") }
+        say("I am a little sad today my friend")
+        answer = { suggest("dance") }
+        say("yes")
+        assertTrue(asked)
+        say("yes")
+        assertFalse("nothing was asked this time", asked)
+    }
+
+    @Test
+    fun `never says yes for the user, and stop means stop`() {
+        answer = { suggest("yes", "blah blah blah") }
+        say("whatever you think is best for him")
+        assertNull(brain.question)
+        answer = { Thread.sleep(40); suggest("start stopwatch") }
+        brain.obey("I wonder how long I can hold my breath")
+        say("stop")
+        assertFalse(brain.status().stopwatch)
+    }
+
+    @Test
+    fun `does what it can by itself when Gemini is away`() {
+        answer = { throw IOException("offline") }
+        say("show number plate")
+        assertEquals("Did you mean \"show numbers\"?", brain.question)
+        answer = { Reply(403, "") }
+        say("it is so dark in here my dear")
+        assertTrue(bubble, bubble.contains("key"))
+    }
+
+    @Test
+    fun `keeps only a key that works`() {
+        var trouble: Trouble? = Trouble.BUSY
+        brain.settings.mindKey = ""
+        fun save() {
+            brain.setMindKey(" secret ") { trouble = it }
+            repeat(20) { Thread.sleep(5); shadowOf(context.mainLooper).idle() }
+        }
+        answer = { Reply(401, "") }
+        save()
+        assertEquals(Trouble.KEY to "", trouble to brain.settings.mindKey)
+        answer = { suggest(say = "Hi!") }
+        save()
+        assertEquals(null to "secret", trouble to brain.settings.mindKey)
+    }
+}

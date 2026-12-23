@@ -21,7 +21,7 @@
     <string name="voice_words">Tiny robot</string>
     <string name="voice_silent">Silent</string>
     <string name="voice_sample">Hello, it\'s me!</string>
-    <string name="wake_by_name">Wake up to its name</string>
+    <string name="wake_by_name">Start listening when I say its name</string>
     <string name="names">Names, separated by commas</string>
     <string name="names_help">Listens on the phone itself while your pet is on the screen. Uses some battery.</string>
     <string name="names_saved">Saved! I will listen for that</string>
@@ -100,8 +100,18 @@
 
     <!-- Listening session -->
     <string name="start_listening">Start listening</string>
+    <string name="mind">Smart mind (Gemini AI)</string>
+    <string name="mind_help">With your own free Gemini key, your pet also understands unusual sentences, plans several steps and answers questions. What it doesn\'t understand by itself is sent to Google as text, and so may be talk nearby while it listens. With a free key, Google may use that text to improve its products. Your screen, contacts and list of apps are never sent.</string>
+    <string name="mind_get_key">1. Get a free key (opens Google AI Studio)</string>
+    <string name="mind_key">2. Paste your Gemini key</string>
+    <string name="mind_off">Off. Your pet uses only its own rules. The key is kept on this phone only.</string>
+    <string name="mind_on">On! To switch it off, empty the field and save.</string>
+    <string name="mind_trying">Trying the key…</string>
+    <string name="mind_wrong_key">Gemini doesn\'t accept this key. Copy it once more from Google AI Studio</string>
+    <string name="mind_busy">Gemini is busy, or today\'s free share is used up. Your pet uses its own rules until then</string>
+    <string name="mind_offline">I couldn\'t reach Gemini. Is the internet on?</string>
+    <string name="mind_thinking">Let me think…</string>
     <string name="session_over">OK, I stopped listening</string>
-    <string name="session_quiet">It\'s quiet, so I stopped listening</string>
 
     <!-- Using other apps -->
     <string name="hands">Use my phone by voice</string>
@@ -112,7 +122,7 @@
     <string name="hands_allow">See and touch other apps</string>
     <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
     <string name="hands_contacts">Find people in my contacts</string>
-    <string name="hands_examples">Say \"start listening\", then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · long press photos · zoom in · copy that · paste · read the screen · brightness up · split screen · call Mom · navigate to India Gate · search for pasta recipes · open wifi settings · go back · close WhatsApp · stop listening</string>
+    <string name="hands_examples">Say its name, then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · long press photos · zoom in · copy that · paste · read the screen · brightness up · split screen · call Mom · navigate to India Gate · search for pasta recipes · open wifi settings · go back · close WhatsApp · stop listening</string>
     <string name="app_info">App info</string>
     <string name="on">On</string>
     <string name="yes">Yes</string>

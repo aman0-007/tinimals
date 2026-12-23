@@ -25,14 +25,23 @@ import app.deskpet.hands.HandsService
 import app.deskpet.hands.Mark
 import app.deskpet.hands.Step
 import app.deskpet.ui.PetPortrait
+import app.deskpet.mind.Advice
+import app.deskpet.mind.Advisor
+import app.deskpet.mind.NoAdvice
+import app.deskpet.mind.Trouble
+import app.deskpet.ui.MindForm
 import app.deskpet.voice.Listener
 import app.deskpet.voice.PetVoice
 import app.deskpet.voice.AndroidSounds
 import app.deskpet.voice.Session
 import app.deskpet.voice.Silencer
+import app.deskpet.voice.SpokenLanguage
 import app.deskpet.voice.VoiceStyle
 import app.deskpet.voice.WakeWords
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -40,7 +49,11 @@ import java.util.concurrent.Executors
  * on screen; the overlay and the app's screens are views onto it.
  * Main thread only.
  */
-class Brain(private val context: Context, private val forecast: Forecast = Forecast()) {
+class Brain(
+    private val context: Context,
+    private val forecast: Forecast = Forecast(),
+    private val advisor: Advisor = Advisor(context.assets.read("advisor.txt").decodeToString()),
+) {
     val settings = Settings(context)
     private var animal = settings.animal
     var character = Character(context.assets, animal.id)
@@ -311,9 +324,91 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
 
     fun obey(text: String) = obey(listOf(text))
 
-    /** Does what was said. [texts] are versions of the same sentence, the likeliest first. */
+    /**
+     * Does what was said. [texts] are versions of the same sentence, the
+     * likeliest first. Gemini helps with what the pet does not know, if the
+     * user wants that.
+     */
     fun obey(texts: List<String>) {
         isHearing = false
+        // An answer to a question of Gemini's own is for Gemini, unless it is as clear as "stop".
+        val isReply = isAdvisorAsking && question == null && texts.none(engine::isClear)
+        isAdvisorAsking = false
+        if (settings.mindKey.isNotEmpty() && (isReply || !engine.isSure(texts, appNames()))) consult(texts) else obeyAlone(texts)
+    }
+
+    /** Uses one thread, and never two sentences at once. */
+    private val thinker = Executors.newSingleThreadExecutor()
+    private var isAdvisorAsking = false
+
+    /** Goes up when the user says stop, so that late advice is not followed. */
+    private var consultation = 0
+
+    private fun consult(texts: List<String>) {
+        if (isGuess) ask(null)
+        say(context.getString(R.string.mind_thinking))
+        val (key, asked) = settings.mindKey to consultation
+        val language = if (settings.language == SpokenLanguage.HINDI) "Hinglish in Latin letters" else "English"
+        thinker.execute {
+            val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime()) }
+            main.post {
+                if (asked != consultation) return@post
+                advice.onSuccess { follow(it, texts) }.onFailure {
+                    val trouble = (it as? NoAdvice ?: throw it).trouble
+                    // The pet does what it can by itself.
+                    obeyAlone(texts)
+                    if (trouble == Trouble.KEY) say(context.getString(MindForm.messageOf(trouble)))
+                }
+            }
+        }
+    }
+
+    /**
+     * Carries out what Gemini suggests, as if the user had said it, but never
+     * takes it for the user's yes: sending always asks.
+     */
+    private fun follow(advice: Advice, texts: List<String>) {
+        if (advice.commands.isEmpty()) {
+            isAdvisorAsking = advice.say.endsWith("?")
+            if (advice.say.isEmpty()) say(QUIET) else readOut(advice.say)
+            return
+        }
+        val apps = apps.list()
+        val names = apps.map { it.name }
+        val known = advice.commands.filter { engine.isSure(listOf(it), names) }
+        if (known.isEmpty()) return obeyAlone(texts)
+        val deeds = act { known.flatMap { engine.obey(listOf(it), names) } }.filterNot { it is Deed.Answer || it is Deed.Ask }
+        if (deeds.any(::isAboutSound)) silencer.pause()
+        if (deeds.isNotEmpty()) errands.start(deeds.flatMap { stepsOf(it, apps) })
+    }
+
+    private fun timeNow() = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(Date())
+
+    /** Saves [key] if Gemini takes it, or forgets it if that is empty. [onAnswer] gets null if all is well. */
+    fun setMindKey(key: String, onAnswer: (Trouble?) -> Unit) {
+        val wanted = key.trim()
+        if (wanted.isEmpty()) {
+            settings.mindKey = ""
+            return onAnswer(null)
+        }
+        thinker.execute {
+            val trouble = try {
+                advisor.ask(wanted, listOf("hello"), "English", timeNow(), SystemClock.elapsedRealtime())
+                null
+            } catch (e: NoAdvice) {
+                e.trouble
+            }
+            advisor.forget()
+            main.post {
+                // Busy still means that the key is right.
+                if (trouble == null || trouble == Trouble.BUSY) settings.mindKey = wanted
+                onAnswer(trouble)
+            }
+        }
+    }
+
+    /** Does what was said as well as the pet understands it by itself. */
+    private fun obeyAlone(texts: List<String>) {
         if (isGuess) ask(null)
         val apps = apps.list()
         val deeds = act { engine.obey(texts, apps.map { it.name }) }
@@ -423,11 +518,13 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
 
     /** Answers the [question]. */
     fun answer(yes: Boolean) {
-        if (isGuess) return obey(if (yes) "yes" else "no")
+        if (isGuess) return obeyAlone(listOf(if (yes) "yes" else "no"))
         if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
     }
 
     private fun stopErrands() {
+        consultation++
+        isAdvisorAsking = false
         errands.stop()
     }
 
@@ -520,6 +617,7 @@ class Brain(private val context: Context, private val forecast: Forecast = Forec
 
     private companion object {
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
+        const val QUIET = "\u2026"
         const val MUSIC_MILLIS = 5_000L
         const val MUSIC_STARTS_MILLIS = 2_000L
         const val WEATHER_MILLIS = 30 * 60_000L

@@ -41,6 +41,14 @@ class Settings(context: Context) {
     /** Whether to wait for one of the [names] to be said. */
     var wakeByName by flag(false)
 
+    /** The user's own key to Gemini, or empty to do without. Never leaves this phone but to Google. */
+    var mindKey: String
+        get() = prefs.getString("mind key", null).orEmpty()
+        set(value) {
+            prefs.edit().putString("mind key", value.trim()).apply()
+            onChange()
+        }
+
     /** Where to look at the weather, or null to leave it. */
     var place: Place?
         get() = prefs.getString("place", null)?.let(Place::parse)

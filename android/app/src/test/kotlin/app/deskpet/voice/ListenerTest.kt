@@ -147,6 +147,20 @@ class ListenerTest : Listener.Callback {
     }
 
     @Test
+    fun `listens until it is told to stop`() {
+        listen(single = false)
+        repeat(60) {
+            pass(10_000)
+            recognizer.triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
+        }
+        pass()
+        assertTrue("ten quiet minutes later", brain.inSession)
+        recognizer.triggerOnResults(words("stop listening"))
+        pass()
+        assertFalse(brain.isListening)
+    }
+
+    @Test
     fun `hurries with a clear request, but not with the beginning of another`() {
         listen(single = false)
         recognizer.triggerOnPartialResults(words("stop"))

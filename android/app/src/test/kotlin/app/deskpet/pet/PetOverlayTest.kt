@@ -399,6 +399,8 @@ class PetOverlayTest {
         shadowOf(audio).setIsMusicActive(true)
         pass(6000)
         assertTrue(brain.hasMusic)
+        // It may be asleep or peeking from the edge just now, and wears none then.
+        for (second in 1..60) if (!brain.picture.wears.headset) pass(1000)
         assertTrue(brain.picture.wears.headset)
         assertTrue("notes float above it", brain.picture.sky >= 32)
         picture("music")

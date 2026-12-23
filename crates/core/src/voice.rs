@@ -410,6 +410,26 @@ pub(crate) fn closest_app(name: &[String], apps: &[String]) -> Option<(f32, usiz
     scored.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
 }
 
+/// Whether it was understood only because it is somewhat like a request, which
+/// a better listener should have a look at.
+pub(crate) fn is_vague(texts: &[String], apps: &[String], now: &Clock) -> bool {
+    let Some(all) = understand_any(texts, apps, now) else { return true };
+    let [request] = &all[..] else { return false };
+    let is_exact = |text: &String| {
+        let words = tidy(&plain(&spoken_words(text)));
+        let ways = |least: f32| [phrase(&words, least), open_app(&words, apps, least), close_app(&words, apps, least)];
+        let fits = |least: f32| ways(least).iter().flatten().any(|r| r == request);
+        !words.is_empty() && (fits(SURE) || !fits(LIKELY) && !words.concat().ends_with("coin"))
+    };
+    !texts.iter().any(|text| understand_all(text, apps, now).as_deref() == Some(&all) && is_exact(text))
+}
+
+/// Whether it only calls the pet, as in "hey fox".
+pub(crate) fn is_name(text: &str) -> bool {
+    let words = tidy(text);
+    words.last().is_some_and(|w| PETS.contains(&w.as_str())) && words.iter().all(|w| PETS.contains(&w.as_str()) || ["hey", "hi", "hello", "ok"].contains(&w.as_str()))
+}
+
 /// The request that something unclear may have meant, in words to ask about.
 /// Never one that sends or pays.
 pub fn guess(texts: &[String], apps: &[String]) -> Option<String> {

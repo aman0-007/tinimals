@@ -523,3 +523,34 @@ fn a_number_alone_taps_only_while_numbers_are_shown() {
     c.set_numbers(true);
     assert_eq!(in_a_row(c, &[(20, "three"), (21, "the second one"), (22, "for")]), [tap("3"), tap("2"), tap("4")]);
 }
+
+/// Everything that Gemini is told it may ask for.
+#[test]
+fn knows_every_command_of_the_advisor() {
+    let text = include_str!("../../../android/app/src/main/assets/advisor.txt");
+    let forms = text.split("own words.").nth(1).unwrap().split("Rules:").next().unwrap();
+    let apps = ["WhatsApp".to_owned(), "YouTube".to_owned()];
+    let c = &mut companion();
+    for form in forms.lines().flat_map(|line| line.split(" / ")).filter(|f| !f.trim().is_empty()) {
+        let mut said = form.trim().to_owned();
+        for (sign, words) in [("APP", "WhatsApp"), ("LABEL", "Settings"), ("OLD", "tea"), ("NEW", "milk"), ("PERSON", "Rahul"), ("PLACE", "India Gate"),
+            ("SONG", "Morning Raga"), ("TIME", "09:00"), ("TEXT", "buy fruit"), ("N", "8")] {
+            said = said.split(' ').map(|w| if w == sign { words.to_owned() } else { w.replace(&format!("{sign}'s"), &format!("{words}'s")) }).collect::<Vec<_>>().join(" ");
+        }
+        assert!(c.is_sure(&[said.clone()], &apps, &NOW), "{said:?}");
+        let deeds = c.obey(&[said.clone()], &apps, &NOW);
+        assert!(!deeds.iter().any(|d| matches!(d, Deed::Ask(_) | Deed::Answer(_))), "{said:?} -> {deeds:?}");
+    }
+}
+
+#[test]
+fn knows_what_it_does_not_know() {
+    let apps = ["WhatsApp".to_owned(), "YouTube".to_owned()];
+    let c = &mut companion();
+    c.set_session(true);
+    for (sure, text) in [(true, "open whatsapp"), (true, "hey fox"), (true, "message Rahul saying"), (true, "scroll down three times"), (true, "yes"),
+        (false, "it is so dark in here"), (false, "tell me the wider"), (false, "what is the capital of Australia"), (false, "open watt sap up")] {
+        assert_eq!(c.is_sure(&[text.to_owned()], &apps, &NOW), sure, "{text:?}");
+    }
+    assert!(c.obey(&["hey fox".to_owned()], &apps, &NOW).is_empty());
+}

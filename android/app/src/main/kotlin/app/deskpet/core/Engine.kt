@@ -190,6 +190,10 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     /** There are numbers on the screen, so that a number alone means a tap. */
     fun setNumbers(on: Boolean) = run("numbers", "on" to on)
 
+    /** Whether [obey] would know what to do with [texts]. */
+    fun isSure(texts: List<String>, apps: List<String>) =
+        ask("is_sure", "texts" to JSONArray(texts), "apps" to JSONArray(apps)).getBoolean("yes")
+
     /** Whether [text] is a whole, harmless request that need not wait for more words. */
     fun isClear(text: String) = ask("is_clear", "text" to text).getBoolean("yes")
 
