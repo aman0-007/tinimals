@@ -374,26 +374,25 @@ impl Companion {
         self.is_pondering = on;
     }
 
-    /// What the pet does for the user now.
-    fn activity(&self) -> Option<Scene> {
+    /// How it carries itself while it does something for the user.
+    fn activity(&self) -> Option<State> {
         if self.is_thinking || self.is_pondering {
-            Some(Scene::Thinking)
+            Some(State::Think)
         } else if self.task.is_some() {
-            Some(Scene::Working)
+            Some(State::Work)
         } else {
-            (self.hearing.is_some() || self.in_session).then_some(Scene::Listening)
+            (self.hearing.is_some() || self.in_session).then_some(State::Watch)
         }
     }
 
     /// Lets its body show what it is doing for the user.
     fn act_out(&mut self) {
         let state = self.pet.state();
-        let wanted = match self.activity() {
-            Some(Scene::Thinking) => State::Think,
-            Some(Scene::Working) => State::Work,
-            Some(_) => State::Watch,
-            None if matches!(state, State::Think | State::Work) => return self.pet.pose(State::Happy, 1.0),
-            None => return,
+        let Some(wanted) = self.activity() else {
+            if matches!(state, State::Think | State::Work) {
+                self.pet.pose(State::Happy, 1.0);
+            }
+            return;
         };
         let is_free = matches!(state, State::Idle | State::Walk | State::Run | State::Sit | State::Watch | State::Think | State::Work)
             || state == State::Sleep && !self.may_nap;
@@ -420,7 +419,7 @@ impl Companion {
 
     /// To hear the user better, or the music.
     pub fn wears_headset(&self) -> bool {
-        self.in_session || self.hears_music()
+        self.in_session || self.hearing.is_some() || self.hears_music()
     }
 
     fn hears_music(&self) -> bool {
@@ -453,10 +452,13 @@ impl Companion {
 
     /// The cell of sky.png to show above the pet.
     pub fn sky(&self, now: &Clock) -> Option<usize> {
-        let activity = self.activity().filter(|_| self.pet.state() != State::Peek);
-        // The headset is enough to show that it listens on.
-        let is_quiet = activity == Some(Scene::Listening) && self.in_session && self.sky.shown(now.unix).is_some();
-        if let Some(scene) = activity.filter(|_| !is_quiet) {
+        let sign = match self.activity() {
+            Some(State::Think) => Some(Scene::Thinking),
+            Some(State::Work) => Some(Scene::Working),
+            // The headset shows that it listens.
+            _ => None,
+        };
+        if let Some(scene) = sign.filter(|_| self.pet.state() != State::Peek) {
             return Some(self.sky.cell(scene));
         }
         let is_seen = self.pet.state() != State::Peek && (self.hears_music() || !self.sky.has_music);

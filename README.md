@@ -68,9 +68,9 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **A smart mind, if you like:** with your own free Gemini key, it also understands "it is so dark in here", plans several steps and
   answers questions. Only what it does not understand by itself is sent to Google, as text; with a free key, Google may use that to
   improve its products. The key stays on your phone.
-- **Pictures instead of words:** a microphone while it listens, a cloud of thought while it thinks, and a gear while it works. The text
+- **Pictures instead of words:** a headset while it listens, a cloud of thought while it thinks, and a gear while it works. The text
   above its head is for your timer, or for what it is doing.
-- **The weather anywhere:** "what's the weather in the Amazon rainforest" puts it there for a moment, with an umbrella if it rains.
+- **The weather anywhere:** "what's the weather in the Amazon rainforest" puts it there for a moment, under a pouring cloud if it rains.
 - **In your own words:** "can you please open YouTube for me" works like "open YouTube". Pause in the middle, and it waits for the rest.
   Say "scroll down three times" to repeat something, or just "three" while it shows numbers.
 - **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
