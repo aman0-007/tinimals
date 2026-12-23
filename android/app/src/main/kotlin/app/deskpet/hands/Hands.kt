@@ -8,11 +8,11 @@ import app.deskpet.core.Area
 import app.deskpet.core.Engine
 import app.deskpet.core.Touch
 
-/** Why something was not done, in words for the user. */
-class CannotDo(message: String) : Exception(message)
+/** Why something was not done, in words for the user. If it [isFinal], no other way may be tried. */
+class CannotDo(message: String, val isFinal: Boolean = false) : Exception(message)
 
-/** Something is about to be sent to [to], by [act], unless the user stops it. */
-class Question(val to: String, val act: () -> Unit)
+/** What is about to happen by [act], such as "Sending to Mom", unless the user stops it. */
+class Question(val about: String, val isMessage: Boolean = true, val act: () -> Unit)
 
 /** A numbered thing that can be tapped. */
 class Mark(val number: Int, val area: Area)
@@ -74,10 +74,27 @@ class Hands(
     /** What is on the screen, unless it is none of the pet's business. */
     fun look(): Screen {
         val screen = until(LOOKING) { it.elements.isNotEmpty() } ?: cannot(R.string.cannot_see)
-        if (Safety.isPrivateApp(screen.app, nameOf(screen.app))) cannot(R.string.private_app)
-        if (Safety.asksForSecret(screen)) cannot(R.string.private_screen)
+        if (Safety.isPrivateApp(screen.app, nameOf(screen.app))) refuse(R.string.private_app)
+        if (Safety.asksForSecret(screen)) refuse(R.string.private_screen)
         return screen
     }
+
+    /** [look], or null if there is nothing to read. */
+    fun glance(): Screen? = try {
+        look()
+    } catch (e: CannotDo) {
+        if (e.isFinal) throw e
+        null
+    }
+
+    /** A photo of the screen, unless that is none of the pet's business. */
+    fun picture(): ByteArray? {
+        glance()
+        return phone.photograph()
+    }
+
+    /** Gives a page time to load. */
+    fun rest() = pause(LOADING)
 
     /** Waits until the user's app is in front again, which back and home would miss. */
     private fun uncover() {
@@ -152,15 +169,43 @@ class Hands(
         val target = screen.target(element)
         if (screen.isSend(target)) return askToSend(screen)
         val words = screen.inside(target).map { it.label } + element.label
-        if (words.any(Safety::spendsMoney)) cannot(R.string.spends_money)
+        if (words.any(Safety::spendsMoney)) refuse(R.string.spends_money)
         act(target)
         return null
     }
 
+    /** Like the other, but asks before anything that cannot be undone, and refuses what the user's [words] did not ask for. */
+    fun press(screen: Screen, element: Element, words: String, act: (Element) -> Unit = ::click): Question? {
+        val target = screen.target(element)
+        val serious = screen.inside(target).map { it.label.trim() }.filter { it.isNotEmpty() }.distinct()
+            .takeIf { it.size <= 2 }?.firstOrNull(Safety::isSerious)
+        if (serious == null || screen.isSend(target)) return press(screen, element, act)
+        if (Safety.isUnasked(serious, words)) throw CannotDo("the owner did not ask for \"$serious\"")
+        return Question(context.getString(R.string.pressing, serious), isMessage = false) {
+            if (!target.isStillThere()) cannot(R.string.changed)
+            press(look(), target, act)
+        }
+    }
+
+    fun hold(screen: Screen, element: Element, words: String) = press(screen, element, words) { if (!it.hold()) it.middle(phone::hold) }
+
+    /** Touches a spot that shows no element, as in games and pictures. */
+    fun point(x: Int, y: Int, words: String): Question? {
+        val screen = look()
+        val there = screen.elements.filter { it.isClickable && it.area.has(x, y) }.minByOrNull { it.area.width * it.area.height }
+        if (there != null && there.area.height < phone.height / 3) return press(screen, there, words)
+        // What the spot does cannot be known, so not where it might cost something.
+        if (screen.elements.any { Safety.spendsMoney(it.label) }) refuse(R.string.spends_money)
+        phone.tap(x, y)
+        return null
+    }
+
+    private fun Area.has(x: Int, y: Int) = x in left until left + width && y in top until top + height
+
     /** Adds to what is there already, or replaces it if it should be [fresh]. */
-    fun type(text: String, fresh: Boolean = false) {
+    fun type(text: String, fresh: Boolean = false, into: Element? = null) {
         val screen = lookForField()
-        val field = fieldOf(screen)
+        val field = into ?: fieldOf(screen)
         val before = if (fresh) "" else typedIn(screen, field)
         val all = if (before.isEmpty() || before.endsWith(" ")) before + text else "$before $text"
         if (!field.write(all)) cannot(R.string.cannot_type)
@@ -182,6 +227,8 @@ class Hands(
     }
 
     fun cannot(@StringRes reason: Int, vararg values: Any): Nothing = throw CannotDo(context.getString(reason, *values))
+
+    private fun refuse(@StringRes reason: Int): Nothing = throw CannotDo(context.getString(reason), isFinal = true)
 
     /** [look], but for a page to write on, which may still be opening. */
     private fun lookForField(): Screen {
@@ -227,7 +274,7 @@ class Hands(
         val app = screen.app
         val to = chats.title(screen)
         if (chats.isChat(app) && text.isBlank()) cannot(R.string.nothing_to_send)
-        return Question(to ?: nameOf(app)) {
+        return Question(context.getString(R.string.sending_to, to ?: nameOf(app))) {
             // Only what was agreed to: the same words to the same person.
             val now = until(LOOKING) { it.app == app && it.sendButton != null }
             if (now == null || now.field?.typed.orEmpty() != text || chats.title(now) != to) cannot(R.string.changed)
@@ -247,7 +294,7 @@ class Hands(
         } else if (key == Touch.Key.CLOSE_ALL) {
             closeAll()
         } else if (key == Touch.Key.BRIGHTNESS_UP || key == Touch.Key.BRIGHTNESS_DOWN) {
-            if (!phone.brighten(key == Touch.Key.BRIGHTNESS_UP)) cannot(R.string.cannot_brighten)
+            if (!phone.brighten(key == Touch.Key.BRIGHTNESS_UP)) refuse(R.string.cannot_brighten)
         } else {
             phone.press(key)
         }
@@ -311,16 +358,20 @@ class Hands(
             while (list != null && pages++ < MOST_PAGES && list.scroll(forward)) pause(LOOK_AGAIN)
             return
         }
-        // Like a finger: to see what is further down, it moves up.
-        val part = if (touch.far == Touch.Far.LITTLE) 0.2f else 0.5f
-        val isUpright = touch.toward == Touch.Toward.UP || touch.toward == Touch.Toward.DOWN
+        swipe(touch.toward, if (touch.far == Touch.Far.LITTLE) 0.2f else 0.5f)
+    }
+
+    /** Like a finger: to see what is further down, it moves up. */
+    fun swipe(toward: Touch.Toward, part: Float = 0.5f) {
+        val forward = toward == Touch.Toward.DOWN || toward == Touch.Toward.LEFT
+        val isUpright = toward == Touch.Toward.UP || toward == Touch.Toward.DOWN
         val length = ((if (isUpright) phone.height else phone.width) * part * if (forward) -1 else 1).toInt()
         val (x, y) = phone.width / 2 to phone.height / 2
         if (isUpright) phone.swipe(x, y - length / 2, x, y + length / 2) else phone.swipe(x - length / 2, y, x + length / 2, y)
         pause(SWIPING)
     }
 
-    private fun nameOf(app: String): String = try {
+    fun nameOf(app: String): String = try {
         context.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() }
     } catch (_: PackageManager.NameNotFoundException) {
         app
@@ -332,6 +383,7 @@ class Hands(
         const val OPENING = 5_000L
         private const val LOOK_AGAIN = 200L
         private const val BETWEEN_PRESSES = 500L
+        private const val LOADING = 1_500L
         private const val SWIPING = 400L
         private val CLOSE_ALL = setOf("close all", "clear all")
         private const val MOST_PAGES = 40

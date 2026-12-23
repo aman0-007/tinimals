@@ -22,6 +22,8 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
 - **Uses your apps for you:** scrolls, taps and types in any app, and writes WhatsApp messages, all by voice.
+- **Finds its own way:** with your Gemini key and your permission, it looks at the screen, taps, reads and looks again until
+  what you asked for is done, in any app.
 - **Photos by voice**, with the back or front camera, without opening the camera app.
 - **Light:** the pet itself is written in Rust and sleeps whenever nothing moves.
 
@@ -147,7 +149,8 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
   phone and is not kept. With it off, the microphone is on only while the pet says
   "Listening..." or wears its headset.
 - With *See and touch other apps* on, the pet looks at the screen only when you ask for something there. Nothing of it is
-  kept or sent anywhere. Your contacts are only searched for the name you say.
+  kept. It is sent nowhere, unless you switch on *Let Gemini see the screen*: then the text on it, and a picture if needed,
+  goes to Google while the pet does what you asked. Banks, payment apps and pages with a password are always left out. Your contacts are only searched for the name you say.
 - While the pet wears its headset, the phone's speech recognition hears everything that is said near it.
 - Photos stay in the phone's gallery.
 

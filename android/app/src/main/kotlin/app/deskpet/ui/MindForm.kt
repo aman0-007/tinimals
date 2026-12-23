@@ -25,6 +25,8 @@ class MindForm(context: Context, private val brain: Brain) : LinearLayout(contex
         addView(context.text(context.getString(R.string.mind_key)))
         addView(context.fieldRow(key, ::save))
         addView(note)
+        addView(context.toggle(R.string.mind_sees, brain.settings.mindSees == true) { brain.settings.mindSees = it })
+        addView(context.text(context.getString(R.string.mind_sees_help), 13f, R.color.muted))
     }
 
     private fun stateNow() = context.getString(if (brain.settings.mindKey.isEmpty()) R.string.mind_off else R.string.mind_on)

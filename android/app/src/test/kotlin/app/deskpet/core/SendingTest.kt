@@ -101,6 +101,44 @@ class SendingTest {
         assertNotSent()
     }
 
+    /** What fails by the rules goes on with Gemini, once the user lets it see the screen. */
+    @Test
+    fun `asks before Gemini may see the screen`() {
+        fun wait(isOver: () -> Boolean) {
+            for (i in 1..1000) if (!isOver()) { Thread.sleep(5); pass(0) }
+            assertTrue(isOver())
+        }
+        brain.settings.mindKey = "key"
+        advice = JSONObject().put("act", "done").put("at", 0).put("text", "Mom asks where you are")
+        val permission = context.getString(app.deskpet.R.string.mind_may_see)
+        brain.obey("read the last message")
+        wait { brain.question == permission }
+        assertNull(brain.settings.mindSees)
+        brain.obey("yes")
+        wait { brain.speech?.text == "Mom asks where you are" }
+        assertEquals(true, brain.settings.mindSees)
+        brain.settings.mindSees = null
+        brain.obey("read the last message")
+        wait { brain.question == permission }
+        brain.answer(false)
+        assertEquals(false, brain.settings.mindSees)
+        brain.obey("read the last message")
+        wait { brain.speech?.text == context.getString(app.deskpet.R.string.not_in_chat) }
+        assertNull("not asked again", brain.question)
+    }
+
+    /** A helper that Gemini itself calls for. */
+    @Test
+    fun `a task for the screen is carried out there`() {
+        brain.settings.mindKey = "key"
+        brain.settings.mindSees = true
+        advice = JSONObject().put("do", JSONArray(listOf("on the screen: tell what Mom wrote"))).put("say", "")
+            .put("act", "ask").put("at", 0).put("text", "Which Mom?")
+        brain.obey("what does she want from me today")
+        for (i in 1..1000) if (brain.speech?.text != "Which Mom?") { Thread.sleep(5); pass(0) }
+        assertEquals("Which Mom?", brain.speech?.text)
+    }
+
     @Test
     fun `Gemini may pass on a no, but not a yes`() {
         brain.settings.mindKey = "key"

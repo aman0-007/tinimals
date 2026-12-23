@@ -4,5 +4,6 @@
     android:accessibilityFlags="flagReportViewIds"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:description="@string/hands_description"
     android:summary="@string/hands_summary" />

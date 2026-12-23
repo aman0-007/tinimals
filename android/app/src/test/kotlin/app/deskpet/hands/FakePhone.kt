@@ -94,6 +94,8 @@ class FakePhone(private vararg val people: String) : Phone {
         )
     }
 
+    override fun photograph() = byteArrayOf(1)
+
     override fun press(key: Touch.Key) {
         pressed += key.name
         when {

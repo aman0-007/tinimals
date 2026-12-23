@@ -12,7 +12,12 @@ sealed interface Step {
     class Find(val text: String) : Step
     /** Closes the app with this package name, or whichever is in front. */
     class Close(val app: String? = null, val name: String? = null) : Step
+    /** Finds its own way, looking at the screen after each move. */
+    class Pursue(val pilot: Pilot) : Step
 }
+
+/** Given the reason of a failure, another way to do what the user wanted, or null. */
+typealias Rescue = (reason: String) -> Step?
 
 /**
  * Works through what was asked, one step after the other, and waits for a yes
@@ -27,8 +32,8 @@ class Errands(
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) {
     interface Report {
-        /** Something waits to be sent [to] somebody, or null once it does not. */
-        fun onQuestion(to: String?)
+        /** What is [about] to happen, such as "Sending to Mom", or null once it is not. */
+        fun onQuestion(about: String?)
         fun onFailure(text: String)
         fun onNotAllowed()
         fun onSent()
@@ -37,7 +42,7 @@ class Errands(
     }
 
     private class Stopped : RuntimeException()
-    private class Pending(val question: Question, val rest: List<Step>)
+    private class Pending(val question: Question, val rest: List<Step>, val rescue: Rescue?)
 
     private var pending: Pending? = null
 
@@ -48,20 +53,23 @@ class Errands(
     /** Main thread only. */
     private var running = 0
 
-    /** Begins at once, or as soon as everything asked before is done. */
-    fun start(steps: List<Step>) {
+    /**
+     * Begins at once, or as soon as everything asked before is done. If a step
+     * in another app fails, [rescue] may do all that is left.
+     */
+    fun start(steps: List<Step>, rescue: Rescue? = null) {
         forget()
         val first = steps.takeWhile { it is Step.Do && (running == 0 || it.opens == null) }.map { it as Step.Do }
         first.forEach { it.act() }
         val rest = steps.drop(first.size)
-        if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens)
+        if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens, rescue)
     }
 
     /** Returns false if nothing was asked. */
     fun answer(yes: Boolean): Boolean {
         val pending = pending ?: return false
         forget()
-        if (yes) run(pending.rest, null, pending.question)
+        if (yes) run(pending.rest, null, pending.rescue, pending.question)
         return true
     }
 
@@ -77,12 +85,12 @@ class Errands(
         report.onQuestion(null)
     }
 
-    private fun run(steps: List<Step>, opened: String?, agreed: Question? = null) {
+    private fun run(steps: List<Step>, opened: String?, rescue: Rescue?, agreed: Question? = null) {
         val started = round
         if (running++ == 0) report.onStep(steps.firstOrNull())
         worker.execute {
             try {
-                work(steps, opened, agreed, started)
+                work(steps, opened, rescue, agreed, started)
             } catch (e: CannotDo) {
                 tell(started) { report.onFailure(e.message.orEmpty()) }
             } catch (_: Stopped) {
@@ -93,33 +101,48 @@ class Errands(
         }
     }
 
-    private fun work(steps: List<Step>, opened: String?, agreed: Question?, started: Int) {
+    private fun work(steps: List<Step>, opened: String?, rescue: Rescue?, agreed: Question?, started: Int) {
         current = started
         if (started != round) return
         val hands = hands(::pause) ?: return tell(started, report::onNotAllowed)
         hands.settle(opened)
         if (agreed != null) {
             agreed.act()
-            tell(started, report::onSent)
+            if (agreed.isMessage) tell(started, report::onSent)
+            pause(Hands.SETTLE)
         }
         steps.forEachIndexed { i, step ->
-            pause(0)
-            tell(started) { report.onStep(step) }
-            when (step) {
-                is Step.Do -> {
-                    tell(started, step.act)
-                    hands.settle(step.opens)
-                }
-                is Step.Find -> hands.find(step.text)
-                is Step.Close -> hands.close(step.app, step.name)
-                is Step.Use -> hands.perform(step.touch)?.let { question ->
-                    return tell(started) {
-                        pending = Pending(question, steps.drop(i + 1))
-                        report.onQuestion(question.to)
-                    }
-                }
+            var left = steps.drop(i + 1)
+            val question = try {
+                carryOut(hands, step, started)
+            } catch (e: CannotDo) {
+                val other = if (e.isFinal || step !is Step.Use && step !is Step.Find) null else rescue?.invoke(e.message.orEmpty())
+                left = emptyList()
+                if (other == null) throw e
+                carryOut(hands, other, started)?.also { left = listOf(other) } ?: return
+            }
+            if (question != null) return tell(started) {
+                // Whoever finds its own way has not arrived yet.
+                pending = Pending(question, if (step is Step.Pursue) listOf(step) + left else left, rescue)
+                report.onQuestion(question.about)
             }
         }
+    }
+
+    private fun carryOut(hands: Hands, step: Step, started: Int): Question? {
+        pause(0)
+        tell(started) { report.onStep(step) }
+        when (step) {
+            is Step.Do -> {
+                tell(started, step.act)
+                hands.settle(step.opens)
+            }
+            is Step.Find -> hands.find(step.text)
+            is Step.Close -> hands.close(step.app, step.name)
+            is Step.Use -> return hands.perform(step.touch)
+            is Step.Pursue -> return step.pilot.fly(hands) { carryOut(hands, it, started) }
+        }
+        return null
     }
 
     /** The round being worked on; only the worker uses it. */

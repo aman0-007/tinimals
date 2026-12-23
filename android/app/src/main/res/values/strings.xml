@@ -108,7 +108,7 @@
     <!-- Listening session -->
     <string name="start_listening">Start listening</string>
     <string name="mind">Smart mind (Gemini AI)</string>
-    <string name="mind_help">With your own free Gemini key, your pet also understands unusual sentences, plans several steps and answers questions. What it doesn\'t understand by itself is sent to Google as text, and so may be talk nearby while it listens. With a free key, Google may use that text to improve its products. Your screen, contacts and list of apps are never sent.</string>
+    <string name="mind_help">With your own free Gemini key, your pet also understands unusual sentences, plans several steps and answers questions. What it doesn\'t understand by itself is sent to Google as text, and so may be talk nearby while it listens. With a free key, Google may use that text to improve its products. Your contacts and list of apps are never sent, and your screen only if you allow it below.</string>
     <string name="mind_get_key">1. Get a free key (opens Google AI Studio)</string>
     <string name="mind_key">2. Paste your Gemini key</string>
     <string name="mind_off">Off. Your pet uses only its own rules. The key is kept on this phone only.</string>
@@ -117,13 +117,22 @@
     <string name="mind_wrong_key">Gemini doesn\'t accept this key. Copy it once more from Google AI Studio</string>
     <string name="mind_busy">Gemini is busy, or today\'s free share is used up. Your pet uses its own rules until then</string>
     <string name="mind_offline">I couldn\'t reach Gemini. Is the internet on?</string>
+    <string name="mind_sees">Let Gemini see the screen</string>
+    <string name="mind_sees_help">Then your pet can work in any app like a person: look, tap, read, look again. For that, the text on the screen, and a picture if needed, goes to Google while it does what you asked, chats too. Never from banks, payment apps or pages with a password, and card numbers and codes are left out of the text.</string>
+    <string name="mind_may_see">For this I have to let Google\'s Gemini see your screen: its text, chats too, and a picture if needed. With a free key, Google may use it. Never banks, payments or passwords. OK?</string>
+    <string name="mind_stays_blind">OK, Gemini will not see your screen. You can allow it in my app</string>
+    <string name="done">Done</string>
+    <string name="pilot_stuck">I couldn\'t find a way to do that</string>
+    <string name="task_look">Looking</string>
+    <string name="sending_to">Sending to %1$s</string>
+    <string name="pressing">Pressing “%1$s”</string>
     <string name="session_over">OK, I stopped listening</string>
 
     <!-- Using other apps -->
     <string name="hands">Use my phone by voice</string>
     <string name="hands_service">Tinimals: use apps by voice</string>
     <string name="hands_summary">Lets your pet scroll, tap and type when you ask it to</string>
-    <string name="hands_description">When you ask it to, your pet reads what is on the screen and scrolls, taps or types in the app that is open. It looks only when you ask for something, keeps nothing and sends nothing anywhere. It stays out of payment apps, banks and passwords.</string>
+    <string name="hands_description">When you ask it to, your pet reads what is on the screen and scrolls, taps or types in the app that is open. It looks only when you ask for something and keeps nothing. Only if you allow it in the app, Google\'s Gemini sees the screen to help. It stays out of payment apps, banks and passwords.</string>
     <string name="hands_help">Your pet can scroll, tap, type and use WhatsApp for you. For that it has to see and touch the app that is open, and it does so only when you ask. Before it sends a message, it gives you a few seconds to check and stop it. It stays out of payment apps, banks and passwords. Some bank apps refuse to open while this is on.</string>
     <string name="hands_allow">See and touch other apps</string>
     <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
@@ -134,8 +143,8 @@
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="hands_off">Open my app and switch on \"See and touch other apps\" first</string>
-    <string name="sending">Please check it. Sending to %1$s in %2$d…</string>
-    <string name="dont_send">Don\'t send</string>
+    <string name="sending">Please check it. %1$s in %2$d…</string>
+    <string name="dont_send">Stop</string>
     <string name="task">On it</string>
     <string name="task_open">Opening %1$s</string>
     <string name="task_find">Searching for %1$s</string>
@@ -151,7 +160,7 @@
     <string name="no_weather">I couldn\'t find out the weather in %1$s. Try again later?</string>
     <string name="task_send">Getting ready to send</string>
     <string name="sent">Sent!</string>
-    <string name="not_sent">OK, I didn\'t send it</string>
+    <string name="not_sent">OK, I stopped that</string>
     <string name="maybe_not_sent">I pressed send, but please check it</string>
     <string name="cannot_see">I can\'t see anything here</string>
     <string name="private_app">I keep my paws off this app. Please do it yourself</string>

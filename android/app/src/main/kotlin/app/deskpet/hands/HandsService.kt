@@ -6,12 +6,14 @@ import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -19,6 +21,9 @@ import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import app.deskpet.core.Area
 import app.deskpet.core.Touch
 import app.deskpet.ui.HelperActivity
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /**
@@ -112,6 +117,29 @@ class HandsService : AccessibilityService(), Phone {
         lineTo(toX.toFloat(), toY.toFloat())
     }
 
+    /** Waits for Android, so not on the main thread. */
+    override fun photograph(): ByteArray? {
+        val answer = CompletableFuture<ByteArray?>()
+        takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, object : TakeScreenshotCallback {
+            override fun onSuccess(shot: ScreenshotResult) {
+                answer.complete(shot.hardwareBuffer.use { Bitmap.wrapHardwareBuffer(it, shot.colorSpace)?.let(::small) })
+            }
+
+            override fun onFailure(code: Int) {
+                answer.complete(null)
+            }
+        })
+        return runCatching { answer.get(PHOTO_MILLIS, TimeUnit.MILLISECONDS) }.getOrNull()
+    }
+
+    private fun small(shot: Bitmap): ByteArray {
+        val copy = shot.copy(Bitmap.Config.ARGB_8888, false)
+        val height = copy.height * PHOTO_WIDTH / copy.width
+        return ByteArrayOutputStream().also {
+            Bitmap.createScaledBitmap(copy, PHOTO_WIDTH, height, true).compress(Bitmap.CompressFormat.JPEG, 70, it)
+        }.toByteArray()
+    }
+
     private val bounds get() = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
     override val width get() = bounds.width()
     override val height get() = bounds.height()
@@ -130,6 +158,8 @@ class HandsService : AccessibilityService(), Phone {
         private const val TAP_MILLIS = 60L
         private const val SWIPE_MILLIS = 300L
         private const val HOLD_MILLIS = 900L
+        private const val PHOTO_MILLIS = 3_000L
+        private const val PHOTO_WIDTH = 720
         private const val DARKEST = 4
         private const val BRIGHTEST = 255
 

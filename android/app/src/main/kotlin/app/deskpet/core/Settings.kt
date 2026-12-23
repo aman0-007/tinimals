@@ -49,6 +49,14 @@ class Settings(context: Context) {
             onChange()
         }
 
+    /** Whether Gemini may see the screen to help there, or null if the user was not asked yet. */
+    var mindSees: Boolean?
+        get() = if (prefs.contains("mind sees")) prefs.getBoolean("mind sees", false) else null
+        set(value) {
+            prefs.edit().apply { if (value == null) remove("mind sees") else putBoolean("mind sees", value) }.apply()
+            onChange()
+        }
+
     /** Where to look at the weather, or null to leave it. */
     var place: Place?
         get() = prefs.getString("place", null)?.let(Place::parse)
