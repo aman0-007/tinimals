@@ -11,6 +11,7 @@ import app.deskpet.R
 import app.deskpet.alarm.AlarmScheduler
 import app.deskpet.alarm.Notifications
 import app.deskpet.alarm.Ringer
+import app.deskpet.device.Agenda
 import app.deskpet.device.Apps
 import app.deskpet.device.Flashlight
 import app.deskpet.device.Forecast
@@ -20,6 +21,7 @@ import app.deskpet.device.Place
 import app.deskpet.camera.Darkroom
 import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
+import app.deskpet.camera.smallCopy
 import app.deskpet.hands.Errands
 import app.deskpet.hands.Hands
 import app.deskpet.hands.HandsService
@@ -55,6 +57,7 @@ import app.deskpet.voice.VoiceStyle
 import app.deskpet.voice.WakeWords
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -106,6 +109,7 @@ class Brain(
     private val worker = Executors.newSingleThreadExecutor()
     private val apps = Apps(context, worker)
     private val launcher = Launcher(context)
+    private val agenda = Agenda(context)
     private val music = MusicKeys(context)
 
     /** Something else on the phone plays music or a video. */
@@ -225,6 +229,10 @@ class Brain(
         val news = engine.step(seconds, isVisible, picture) ?: return
         val before = speech
         speech = news.speech
+        if (news.due.isNotEmpty()) {
+            due += news.due
+            main.post(follow)
+        }
         news.unseen.forEach(notifications::showNote)
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
@@ -486,9 +494,10 @@ class Brain(
         consulting++
         val (key, asked) = settings.mindKey to consultation
         val (language, isSeeing) = replyLanguage() to (settings.mindSees == true)
+        val known = if (settings.mindKnows == true) engine.status().facts else emptyList()
         thinker.execute {
             val app = if (isSeeing) phone()?.app()?.let(apps::nameOf).orEmpty() else ""
-            val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime(), app) }
+            val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime(), app, known) }
             main.post {
                 if (asked != consultation) return@post
                 consulting--
@@ -589,7 +598,7 @@ class Brain(
 
     /** The steps of a [command], for a thread that waits for them. */
     private fun understand(command: String): List<Step> =
-        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it == Deed.Stop || it is Deed.Session || it == Deed.Hide || it is Deed.Reply || it is Deed.Call }) }
+        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it == Deed.Stop || it is Deed.Session || it == Deed.Hide || it is Deed.Reply || it is Deed.Call || it is Deed.Do || it is Deed.LookAt }) }
             .also(main::post).get()
 
     /** For when the pet's own way fails: Gemini may know another. */
@@ -658,9 +667,11 @@ class Brain(
             Deed.Stop -> stopErrands()
             // Without a chat in front, the last message is the one that came last.
             Deed.Use(Touch.ReadLast) -> if (inbox.unheard().any { it.isMessage } && phone()?.app()?.let(Chats::isChat) != true) readNews() else begin(listOf(Step.Use(Touch.ReadLast)), texts)
+            is Deed.Do -> obey(only.text)
             // "Send it" also answers the question whether to send it.
             Deed.Use(Touch.Send) -> if (!errands.answer(true)) begin(listOf(Step.Use(Touch.Send)))
-            else -> if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) }, texts)
+            null -> if (deeds.isEmpty()) askAboutFacts() else begin(deeds.flatMap { stepsOf(it, apps) }, texts)
+            else -> begin(stepsOf(only, apps), texts)
         }
         // "Stop" silences the sound too.
         if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
@@ -697,6 +708,11 @@ class Brain(
         is Deed.Play -> Step.Do { play(deed.music) }
         is Deed.Inbox -> Step.Do { if (deed.important) sumUp() else readNews() }
         is Deed.Reply -> reply(deed.text)
+        is Deed.Do -> Step.Do { obey(deed.text) }
+        Deed.Brief -> Step.Do(act = ::brief)
+        is Deed.Agenda -> Step.Do { tellAgenda(deed.tomorrow) }
+        is Deed.LookAt -> Step.Do { lookAt(deed.question) }
+        is Deed.LookUp -> Step.Do { lookUp(deed.question) }
         is Deed.Call -> Step.Do { takeCall(deed.pickUp) }
         is Deed.Open -> Step.Do { launcher.open(deed.launch, deed.launch.app?.let { apps[it].open.component?.packageName })?.let { say(context.getString(it)) } }
     }
@@ -799,6 +815,92 @@ class Brain(
 
     fun teach(heard: String, meant: String) = act { engine.teach(heard, meant) }
     fun unteach(index: Int) = act { engine.unteach(index) }
+    fun unnote(index: Int) = act { engine.unnote(index) }
+
+    /** What the user's own rules ask for, and was not started yet. */
+    private val due = ArrayDeque<String>()
+    private val follow: Runnable = Runnable { followRules() }
+
+    /** One after the other, and never in the middle of something else. */
+    private fun followRules() {
+        main.removeCallbacks(follow)
+        if (due.isEmpty()) return
+        if (isFree() && isVisible) obey(due.removeFirst())
+        if (due.isNotEmpty()) main.postDelayed(follow, NEWS_AGAIN_MILLIS)
+    }
+
+    private fun isFree() = !isHearingWords && question == null && !errands.isBusy && consulting == 0 && !isInCall && caller == null && !ringer.isRinging
+
+    fun onWifi() = act { engine.joinWifi() }
+
+    /** Tells what today brings. */
+    private fun brief() {
+        val words = mutableListOf(engine.briefing())
+        tellAppointments(LocalDate.now()) { appointments ->
+            words += appointments
+            val count = inbox.unheard().count { it.isMessage }
+            if (count > 0) words += context.resources.getQuantityString(R.plurals.messages_wait, count, count)
+            readOut(words.joinToString("\n"))
+        }
+    }
+
+    private fun tellAgenda(isTomorrow: Boolean) {
+        if (!agenda.isAllowed) return say(context.getString(R.string.calendar_off))
+        tellAppointments(LocalDate.now().plusDays(if (isTomorrow) 1 else 0)) {
+            readOut(it.ifEmpty { listOf(context.getString(if (isTomorrow) R.string.free_tomorrow else R.string.free_today)) }.joinToString("\n"))
+        }
+    }
+
+    private fun tellAppointments(day: LocalDate, tell: (List<String>) -> Unit) = worker.execute {
+        val all = agenda.on(day).take(MOST_READ).map { if (it.at == null) it.title else context.getString(R.string.appointment, "%02d:%02d".format(it.at.hour, it.at.minute), it.title) }
+        main.post { tell(all) }
+    }
+
+    /** Has Gemini look through the camera, if the user allows that. */
+    private fun lookAt(question: String) {
+        if (settings.mindKey.isEmpty()) return say(context.getString(R.string.needs_mind))
+        if (settings.mindLooks != true) return askUser(R.string.mind_may_look) { yes ->
+            settings.mindLooks = yes
+            if (yes) lookAt(question) else say(context.getString(R.string.not_looking))
+        }
+        SnapActivity.open(context, selfie = false, question.ifEmpty { "What is this?" })
+    }
+
+    /** Answers [question] about what the camera saw. The photo is not kept. */
+    fun examine(jpeg: ByteArray, question: String) {
+        act { engine.snap() }
+        think({ key, language -> advisor.look(key, question, smallCopy(jpeg), language) }) { say(context.getString(if ((it as? NoAdvice)?.trouble == Trouble.OFFLINE) R.string.mind_offline else R.string.mind_busy)) }
+    }
+
+    /** Has Gemini search the internet, or else opens a search. */
+    private fun lookUp(question: String) {
+        val search = { launcher.open(Launch.Search(question, null), null)?.let { say(context.getString(it)) } }
+        if (settings.mindKey.isEmpty()) search() else think({ key, language -> advisor.lookUp(key, question, language, timeNow()) }) { search() }
+    }
+
+    /** Asks Gemini for something to read out. */
+    private fun think(ask: (key: String, language: String) -> String, onFailure: (Throwable) -> Unit) {
+        val (key, language) = settings.mindKey to replyLanguage()
+        val asked = consultation
+        consulting++
+        thinker.execute {
+            val said = runCatching { ask(key, language) }
+            main.post {
+                if (asked != consultation) return@post
+                consulting--
+                said.onSuccess(::readOut).onFailure(onFailure)
+            }
+        }
+    }
+
+    /** Asks once whether Gemini may know what the user has told the pet. */
+    private fun askAboutFacts() {
+        if (settings.mindKey.isEmpty() || settings.mindKnows != null || question != null || engine.status().facts.isEmpty()) return
+        askUser(R.string.mind_may_know) { yes ->
+            settings.mindKnows = yes
+            say(context.getString(if (yes) R.string.mind_knows_now else R.string.inbox_stays_here))
+        }
+    }
 
     /** Answers the [question]. */
     fun answer(yes: Boolean) {
@@ -887,7 +989,7 @@ class Brain(
     private fun announce() {
         val news = inbox.find(untold).filterNot { it.app == phone()?.app() }
         if (news.isEmpty() || !isVisible) return untold.clear()
-        if (isHearingWords || question != null || errands.isBusy || consulting > 0 || isInCall || caller != null || ringer.isRinging) {
+        if (!isFree()) {
             main.postDelayed(announce, NEWS_AGAIN_MILLIS)
             return
         }
@@ -924,17 +1026,7 @@ class Brain(
             if (yes) sumUp() else say(context.getString(R.string.inbox_stays))
         }
         val notices = JSONArray(all.map { JSONObject().put("app", it.appName).put("from", it.from).put("texts", JSONArray(it.texts)) })
-        val (key, language) = settings.mindKey to replyLanguage()
-        val asked = consultation
-        consulting++
-        thinker.execute {
-            val said = runCatching { advisor.sumUp(key, notices, language) }
-            main.post {
-                if (asked != consultation) return@post
-                consulting--
-                said.onSuccess(::readOut).onFailure { readNews() }
-            }
-        }
+        think({ key, language -> advisor.sumUp(key, notices, language) }) { readNews() }
     }
 
     /** Answers the last message without opening its app, unless that chat is open anyway. */

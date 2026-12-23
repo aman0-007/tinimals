@@ -124,6 +124,12 @@ class Settings(context: Context) {
             onChange()
         }
 
+    /** Whether Gemini may know what the pet remembers about the user, or null likewise. */
+    var mindKnows by consent("mind knows")
+
+    /** Whether Gemini may see a photo taken to ask about it, or null likewise. */
+    var mindLooks by consent("mind looks")
+
     private fun consent(key: String) = object : ReadWriteProperty<Settings, Boolean?> {
         override fun getValue(thisRef: Settings, property: KProperty<*>) = if (prefs.contains(key)) prefs.getBoolean(key, false) else null
 

@@ -80,6 +80,12 @@ impl Entry {
         format!("{} {}", self.name(), self.when(now))
     }
 
+    /// Whether it is still to come today.
+    pub fn is_today(&self, now: &Clock) -> bool {
+        let due = self.due_unix(now);
+        due >= now.unix && (due + now.offset).div_euclid(DAY) == now.day()
+    }
+
     fn due_unix(&self, now: &Clock) -> i64 {
         match self.kind {
             Kind::Timer { ends } => ends,

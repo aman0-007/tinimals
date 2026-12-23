@@ -27,7 +27,8 @@ class AdvisorTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val sent = mutableListOf<JSONObject>()
     private var answer: (model: String) -> Reply = { suggest() }
-    private val advisor = Advisor("Be a pet.", "Know the world.") { key, body ->
+    private var found: () -> Reply = { throw IOException() }
+    private val advisor = Advisor("Be a pet.", "Know the world.", find = { _, _, body -> synchronized(sent) { sent += JSONObject(body) }.let { found() } }) { key, body ->
         assertEquals("secret", key)
         val request = JSONObject(body)
         synchronized(sent) { sent += request }
@@ -103,6 +104,55 @@ class AdvisorTest {
 
     private val brain by lazy {
         Brain(context, Forecast { throw IOException() }, advisor).apply { settings.mindKey = "secret" }
+    }
+
+    private fun saying(text: String): Reply {
+        val choice = JSONObject().put("message", JSONObject().put("content", JSONObject().put("say", text).toString()))
+        return Reply(200, JSONObject().put("choices", JSONArray().put(choice)).toString())
+    }
+
+    @Test
+    fun `looks things up on the internet, or else opens a search`() {
+        val parts = JSONArray().put(JSONObject().put("text", "hm").put("thought", true)).put(JSONObject().put("text", "**India** won by 6 runs [1, 2]."))
+        found = { Reply(200, JSONObject().put("candidates", JSONArray().put(JSONObject().put("content", JSONObject().put("parts", parts)))).toString()) }
+        say("look up who won the match")
+        assertEquals("India won by 6 runs.", brain.speech?.text)
+        assertTrue(sent.last().getJSONArray("tools").getJSONObject(0).has("google_search"))
+        found = { Reply(429, "") }
+        say("look up who won the cup")
+        val search = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("who won the cup", search.data?.getQueryParameter("q"))
+    }
+
+    @Test
+    fun `tells Gemini what it remembers only if allowed`() {
+        brain.obey("remember that my wife is Priya")
+        assertTrue(brain.question!!, brain.question!!.contains("Gemini"))
+        answer = { suggest(say = "Nice!") }
+        brain.answer(false)
+        say("tell me something about my family")
+        assertFalse(sent.last().toString().contains("Priya"))
+        brain.settings.mindKnows = true
+        say("tell me something about my family")
+        assertTrue(sent.last().toString().contains("Priya"))
+        say("tell me more about them")
+        assertEquals("only once in a conversation", 1, sent.last().toString().split("wife is Priya").size - 1)
+    }
+
+    @Test
+    fun `looks through the camera only if allowed`() {
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        brain.obey("look at this")
+        shadowOf(context.mainLooper).idle()
+        assertTrue(brain.question!!.contains("photo"))
+        assertNull(app.nextStartedActivity)
+        brain.answer(true)
+        assertEquals("What is this?", app.nextStartedActivity.getStringExtra("question"))
+        answer = { saying("A ripe mango!") }
+        val picture = android.graphics.Bitmap.createBitmap(2000, 1000, android.graphics.Bitmap.Config.ARGB_8888)
+        val jpeg = java.io.ByteArrayOutputStream().also { picture.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        assertEquals("A ripe mango!", advisor.look("secret", "What is this?", jpeg, "English"))
+        assertTrue(sent.last().toString().contains("data:image"))
     }
 
     /** Says [text] and waits for whatever Gemini thinks about it. */

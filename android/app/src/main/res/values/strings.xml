@@ -137,6 +137,28 @@
     <string name="listen_always_help">From the start until you say “stop listening”. Taps don\'t end it. The phone\'s speech recognition may send what it hears to Google, also when you talk to others. It needs more battery, and the small sounds of notifications stay silent meanwhile.</string>
     <string name="allow_microphone">Hear you</string>
 
+    <!-- Memory, rules and the day -->
+    <string name="notes">What I remember</string>
+    <string name="notes_help">Tell your pet: “remember that my wife is Priya”, then “message my wife”. Make rules: “when I say movie time, open YouTube”, “when the battery is below 20 percent, …”, “when I start charging, …”, “when I reach home, …”, “every morning at 8 tell me about my day”. It notices home by the phone joining a Wi-Fi, whichever that is. If the phone is locked, a rule waits until you use it. “Do my usual” offers what you mostly ask for at that time.</string>
+    <string name="mind_knows">Let Gemini know it too</string>
+    <string name="mind_may_know">I\'ll remember it. May I also tell Google\'s Gemini what you tell me to remember, so that it understands you better? With a free key, Google may use it</string>
+    <string name="mind_knows_now">OK! You can change that in my app</string>
+    <string name="inbox_stays_here">OK, it stays on this phone</string>
+    <string name="calendar">See my calendar</string>
+    <string name="calendar_help">For “what\'s on my calendar” and “good morning”. It is only read out, never sent anywhere.</string>
+    <string name="calendar_off">Allow me to see your calendar in my app first</string>
+    <string name="appointment">%1$s: %2$s</string>
+    <string name="free_today">Nothing more in your calendar today</string>
+    <string name="free_tomorrow">Nothing in your calendar tomorrow</string>
+    <plurals name="messages_wait">
+        <item quantity="one">%1$d new message is waiting</item>
+        <item quantity="other">%1$d new messages are waiting</item>
+    </plurals>
+    <string name="mind_looks">Let Gemini look through the camera</string>
+    <string name="mind_may_look">I take a photo and send it to Google\'s Gemini, which tells me what it is. With a free key, Google may use it. The photo is not kept here. OK?</string>
+    <string name="not_looking">OK, no photo then</string>
+    <string name="needs_mind">For this I need Gemini. Add a free key in my app</string>
+
     <!-- Games -->
     <string name="games">Games…</string>
     <string name="roll_die">Roll a die</string>

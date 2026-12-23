@@ -12,10 +12,12 @@ import app.deskpet.R
 import app.deskpet.brain
 import app.deskpet.ui.HelperActivity
 
-/** Counts down and takes a photo. The camera app stays closed. */
+/** Counts down and takes a photo, or looks at something to answer a question about it. The camera app stays closed. */
 class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_camera) {
     private val handler = Handler(Looper.getMainLooper())
     private val selfie by lazy { intent.getBooleanExtra(SELFIE, false) }
+    private val question by lazy { intent.getStringExtra(QUESTION) }
+    private val count by lazy { if (question == null) COUNT else SHORT_COUNT }
     private var camera: PhotoCamera? = null
     private var turned = 0
     private val tilt by lazy {
@@ -37,11 +39,11 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
         tilt.enable()
         brain.aim()
         val camera = PhotoCamera(this, selfie, ::onPhoto).also { camera = it }
-        for (second in 0 until COUNT) {
-            handler.postDelayed({ brain.say("${COUNT - second}") }, second * 1000L)
+        for (second in 0 until count) {
+            handler.postDelayed({ brain.say("${count - second}") }, second * 1000L)
         }
-        handler.postDelayed(camera::prepare, COUNT * 1000L - 1000)
-        handler.postDelayed({ camera.shoot(turned) }, COUNT * 1000L)
+        handler.postDelayed(camera::prepare, count * 1000L - 1000)
+        handler.postDelayed({ camera.shoot(turned) }, count * 1000L)
         // Last, because it may fail at once and cancel the rest.
         camera.open()
     }
@@ -61,16 +63,19 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
     private fun onPhoto(jpeg: ByteArray?) {
         stop()
         if (jpeg == null) return fail(R.string.no_camera)
-        brain.develop(jpeg)
+        question?.let { brain.examine(jpeg, it) } ?: brain.develop(jpeg)
         finish()
     }
 
     companion object {
         private const val SELFIE = "selfie"
+        private const val QUESTION = "question"
         private const val COUNT = 3
+        private const val SHORT_COUNT = 2
 
-        fun open(context: Context, selfie: Boolean) = context.startActivity(
-            Intent(context, SnapActivity::class.java).putExtra(SELFIE, selfie).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        /** With a [question], the photo is not kept. */
+        fun open(context: Context, selfie: Boolean, question: String? = null) = context.startActivity(
+            Intent(context, SnapActivity::class.java).putExtra(SELFIE, selfie).putExtra(QUESTION, question).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 }

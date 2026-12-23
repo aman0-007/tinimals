@@ -74,6 +74,12 @@ pub enum Command {
     /// Take `heard` as `meant` from now on.
     Teach { heard: String, meant: String },
     Unteach { index: usize },
+    /// Forget one of the notes.
+    Unnote { index: usize },
+    /// The phone joined a Wi-Fi.
+    Wifi,
+    /// What today brings.
+    Briefing,
     TogglePomodoro,
     ToggleStopwatch,
     Dismiss,
@@ -111,6 +117,9 @@ struct Status {
     naps: u32,
     entries: Vec<String>,
     lessons: Vec<String>,
+    /// What the user told it about themselves; the first of the `notes`.
+    facts: Vec<String>,
+    notes: Vec<String>,
     sleeping: bool,
     pomodoro: Option<&'static str>,
     stopwatch: bool,
@@ -213,7 +222,7 @@ impl Session {
                     c.set_gravity(!stay);
                 }
             }
-            Command::Battery { percent, charging } => c.set_battery(percent, charging),
+            Command::Battery { percent, charging } => c.set_battery(percent, charging, now),
             Command::Hold { on } => c.pet.set_held(on),
             Command::Poke => c.poke(),
             Command::Release { vx, vy } => c.release(vx, vy),
@@ -257,6 +266,9 @@ impl Session {
             Command::Means { wanted, texts, apps } => reply.yes = Some(c.means(&wanted, &texts, &apps, now)),
             Command::Teach { heard, meant } => reply.yes = Some(c.lessons().teach(&heard, &meant)),
             Command::Unteach { index } => c.lessons().forget(index),
+            Command::Unnote { index } => c.notes().remove(index),
+            Command::Wifi => c.join_wifi(now),
+            Command::Briefing => reply.text = Some(c.briefing(now)),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
             Command::ToggleStopwatch => c.toggle_stopwatch(now),
             Command::Dismiss => c.dismiss(),
@@ -269,6 +281,7 @@ impl Session {
 
     fn status(&mut self, now: &Clock) -> Status {
         let lessons = self.companion.lessons().describe();
+        let (facts, notes) = (self.companion.notes().facts().to_vec(), self.companion.notes().describe());
         let c = &self.companion;
         let letters = |slot: &dyn Fn(usize) -> Option<deskpet_core::Activity>| {
             (0..SLOTS).map(|i| slot(i).map_or('.', deskpet_core::Activity::letter)).collect()
@@ -286,6 +299,8 @@ impl Session {
             naps: c.diary().naps,
             entries: c.planner.entries().iter().map(|e| e.describe(now)).collect(),
             lessons,
+            facts,
+            notes,
             sleeping: c.pet.state() == State::Sleep,
             pomodoro: c.planner.phase().map(|p| if p == Phase::Focus { "Focus" } else { "Break" }),
             stopwatch: c.planner.stopwatch_running(),

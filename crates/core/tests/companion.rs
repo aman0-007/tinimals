@@ -137,14 +137,14 @@ fn rings_that_overlap_are_shown_together() {
 fn reacts_to_the_battery() {
     let mut c = companion();
     c.pet.set_paused(true);
-    c.set_battery(60, false);
+    c.set_battery(60, false, &NOW);
     assert!(c.speech(&NOW).is_none());
-    c.set_battery(60, true);
+    c.set_battery(60, true, &NOW);
     assert_eq!((c.pet.state(), c.speech(&NOW)), (State::Eat, Some(Speech::Say("Yum, power!".into()))));
-    c.set_battery(100, true);
+    c.set_battery(100, true, &NOW);
     assert_eq!(c.speech(&NOW), Some(Speech::Say("All full! You can unplug".into())));
     assert_ne!(c.pet.state(), State::Eat);
-    c.set_battery(15, false);
+    c.set_battery(15, false, &NOW);
     assert_eq!(c.speech(&NOW), Some(Speech::Say("Only 15% battery left...".into())));
     let mut tired = 0;
     for i in 0..6000 {
@@ -152,7 +152,7 @@ fn reacts_to_the_battery() {
         tired += usize::from(c.pet.state() == State::Tired);
     }
     assert!(tired > 500, "tired for {} s of 600", tired / 10);
-    c.set_battery(14, false);
+    c.set_battery(14, false, &NOW);
     assert!(c.speech(&NOW).is_none(), "says it once, not at every percent");
 }
 
