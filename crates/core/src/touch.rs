@@ -83,6 +83,8 @@ pub enum Touch {
     Enter,
     Send,
     OpenChat { person: String },
+    /// The photo or screenshot that was taken last.
+    SendPhoto { person: String },
     ReadLast,
     /// Everything that is visible.
     ReadScreen,
@@ -269,6 +271,49 @@ pub(crate) fn dictation(raw: &[&str]) -> Option<Vec<Touch>> {
     }
 }
 
+/// What to send: a picture that is there already, or one that has to be taken first.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Shot {
+    Last,
+    Photo,
+    Selfie,
+    Screenshot,
+}
+
+pub(crate) const PICTURES: [&str; 13] =
+    ["photo", "photos", "picture", "pictures", "photograph", "pic", "pics", "image", "images", "selfie", "selfies", "screenshot", "screenshots"];
+pub(crate) const SHARE: [&str; 4] = ["send", "share", "forward", "whatsapp"];
+
+/// "send the photo to Rahul", "share this picture on WhatsApp with 98765 43210", "send Mom a selfie".
+pub(crate) fn send_photo(raw: &[&str]) -> Option<(Shot, String)> {
+    let is_way = |i: usize| ["on", "in", "via", "through", "using"].contains(&norm(raw[i]).as_str()) && raw.get(i + 1).is_some_and(|w| norm(w) == "whatsapp");
+    // Pictures go through WhatsApp in any case.
+    let raw: Vec<&str> = (0..raw.len()).filter(|&i| !is_way(i) && !(i > 0 && is_way(i - 1))).map(|i| raw[i]).collect();
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    if !words.first().is_some_and(|w| SHARE.contains(&w.as_str())) {
+        return None;
+    }
+    let small = |w: &String| ["the", "this", "that", "my", "last", "latest", "same", "a", "an", "new"].contains(&w.as_str());
+    let at = words.iter().position(|w| PICTURES.contains(&w.as_str()))?;
+    let start = words[..at].iter().rposition(|w| !small(w)).map_or(0, |i| i + 1);
+    let person = if start == 1 {
+        raw.get(at + 1).filter(|w| ["to", "with"].contains(&norm(w).as_str())).map(|_| &raw[at + 2..])?
+    } else {
+        // "send Mom the photo", where nothing may follow.
+        (start < at && at + 1 == raw.len()).then(|| &raw[1..start])?
+    };
+    let person = name(person);
+    let is_someone = !person.is_empty() && person != "me" && !person.split(' ').any(|w| ["on", "saying", "to", "with", "and"].contains(&norm(w).as_str()));
+    let is_new = words[start..at].iter().any(|w| ["a", "an", "new"].contains(&w.as_str()));
+    let shot = match words[at].as_str() {
+        _ if !is_new => Shot::Last,
+        "selfie" => Shot::Selfie,
+        "screenshot" => Shot::Screenshot,
+        _ => Shot::Photo,
+    };
+    is_someone.then_some((shot, person))
+}
+
 fn without_to(touch: Touch) -> Touch {
     match touch {
         Touch::Type { text } => Touch::Type { text: text.strip_prefix("to ").map(str::to_owned).unwrap_or(text) },
@@ -375,9 +420,21 @@ fn name(raw: &[&str]) -> String {
     let small = raw.iter().take_while(|w| SMALL.contains(&norm(w).as_str())).count();
     let words = &raw[small..];
     let end = words.windows(2).position(|w| norm(w[0]) == "on" && norm(w[1]) == "whatsapp").unwrap_or(words.len());
+    if let Some(number) = phone_number(&words[..end]) {
+        return number;
+    }
     let name = words[..end].join(" ");
     let name = name.trim_matches(|c: char| !c.is_alphanumeric());
     ["'s", "\u{2019}s"].iter().find_map(|s| name.strip_suffix(s)).unwrap_or(name).to_owned()
+}
+
+/// "the number 98765 43210" in one piece, if it is a phone number and nothing else.
+fn phone_number(words: &[&str]) -> Option<String> {
+    let is_around = |w: &&&str| ["number", "no", "contact", "phone", "mobile", "specific", "this", "the", "a"].contains(&norm(w).as_str());
+    let said: String = words.iter().filter(|w| !is_around(w)).copied().collect();
+    let digits: String = said.chars().filter(char::is_ascii_digit).collect();
+    let is_number = (7..=15).contains(&digits.len()) && said.chars().all(|c| c.is_ascii_digit() || "+-().,".contains(c));
+    is_number.then(|| if said.starts_with('+') { format!("+{digits}") } else { digits })
 }
 
 /// Which of `names` was meant by `wanted`: none, one, or several that fit

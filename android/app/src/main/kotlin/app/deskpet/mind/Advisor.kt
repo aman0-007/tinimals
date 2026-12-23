@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
 /** What Gemini suggests: [commands] in the pet's own words, or something to [say]. */
 data class Advice(val commands: List<String>, val say: String)
 
+/** What to do next on the screen, and the [plan] behind it. */
+data class Course(val plan: String, val moves: List<Move>)
+
 enum class Trouble { KEY, BUSY, OFFLINE }
 
 /** Why there is no advice. */
@@ -84,12 +87,13 @@ class Advisor(
 
     /** The next steps on the screen, as pilot.txt explains. */
     @Throws(NoAdvice::class)
-    fun next(key: String, situation: JSONObject, picture: ByteArray?): List<Move> {
+    fun next(key: String, situation: JSONObject, picture: ByteArray?): Course {
         val content = if (picture == null) situation.toString() else illustrated(situation.toString(), picture)
         val messages = JSONArray().put(message("system", pilot)).put(message("user", content))
         return call(key, { request(it, messages, MOVE) }) { body ->
-            val moves = JSONObject(contentOf(body)).getJSONArray("moves")
-            List(moves.length()) { moves.getJSONObject(it) }.map { Move(it.getString("act"), it.optInt("at"), it.optString("text").trim()) }
+            val answer = JSONObject(contentOf(body))
+            val moves = answer.getJSONArray("moves")
+            Course(answer.optString("thought"), List(moves.length()) { moves.getJSONObject(it) }.map { Move(it.getString("act"), it.optInt("at"), it.optString("text").trim()) })
         }
     }
 

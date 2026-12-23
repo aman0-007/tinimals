@@ -88,6 +88,7 @@ fn steps(text: &str) -> Vec<String> {
         Touch::Replace { old, new } => format!("{old} -> {new}"),
         Touch::Erase { all } => format!("erase {}", if all { "all" } else { "last" }),
         Touch::OpenChat { person } => format!("chat {person}"),
+        Touch::SendPhoto { person } => format!("photo to {person}"),
         other => format!("{other:?}"),
     };
     let one = |request| match request {
@@ -315,4 +316,30 @@ fn asks_for_the_weather_elsewhere() {
     // It knows only how it is now.
     assert!(!matches!(&one("what's the weather in Delhi tomorrow")[..], [Request::WeatherIn(_)]));
     assert!(matches!(&one("search for the weather in Delhi")[..], [Request::Launch(_)]));
+}
+
+#[test]
+fn sends_the_photo_it_just_took() {
+    let (photo, screenshot) = ("Photo { selfie: false }", "Screenshot");
+    for (first, person, sentences) in [
+        (Some(photo), "Rahul", &["take a photo and send it to Rahul", "take a picture, open WhatsApp and share it to Rahul", "click a photo then open whatsapp then share it with Rahul",
+            "take a picture open WhatsApp and share it to Rahul", "take a photo and share it on WhatsApp with Rahul", "take a picture and send to Rahul on WhatsApp",
+            "take a photo, open Rahul's chat and send it", "take a photo and open WhatsApp and open Rahul's chat and share it", "send a photo to Rahul"][..]),
+        (Some(photo), "9876543210", &["take a picture, open WhatsApp and share it to 98765 43210", "take a photo and send it to the number 9876543210",
+            "take a picture open whatsapp share it to contact number 98765-43210"]),
+        (Some(photo), "+919876543210", &["take a photo and WhatsApp it to +91 98765 43210"]),
+        (Some("Photo { selfie: true }"), "Mom", &["take a selfie and send it to Mom", "send a selfie to Mom", "send Mom a selfie"]),
+        (Some(screenshot), "Mom", &["take a screenshot and send it to my Mom", "send a screenshot to Mom"]),
+        (None, "Mom", &["send the photo to Mom", "share this picture with Mom on WhatsApp", "send Mom the photo", "please send the last picture to Mom", "open WhatsApp and share the photo with Mom"]),
+    ] {
+        let want: Vec<String> = first.map(str::to_owned).into_iter().chain([format!("photo to {person}")]).collect();
+        for sentence in sentences {
+            assert_eq!(steps(sentence), want, "{sentence:?}");
+        }
+    }
+    // Other apps have no such short way.
+    assert_eq!(steps("take a photo, open Instagram and share it with Mom"), ["?"]);
+    assert_eq!(steps("take a photo open WhatsApp"), [photo, "open WhatsApp"]);
+    assert_eq!(steps("message Mom I took a photo and will send it to Dad"), ["chat Mom", "type I took a photo and will send it to Dad", "Send"]);
+    assert_eq!(steps("message 98765 43210 saying hello"), ["chat 9876543210", "type hello", "Send"]);
 }

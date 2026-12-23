@@ -46,8 +46,19 @@ class Pilot(
     private var repeats = 0
     private var picture: ByteArray? = null
 
-    fun note(done: String) {
-        steps += done
+    /** What must not happen a second time. */
+    private val once = mutableSetOf<String>()
+    /** How often each step was tried. */
+    private val tries = mutableMapOf<String, Int>()
+    private val wantsMany = MANY.containsMatchIn(goal)
+
+    /** Goes on after steps that are [done] already, in the pet's own words, and maybe the [trouble] with the next. */
+    fun resume(done: List<String>, trouble: String? = null) {
+        done.forEach {
+            steps += "$it: $ONCE_ONLY"
+            once += it.lowercase()
+        }
+        trouble?.let { steps += "tried the next part with fixed rules, which failed: $it" }
     }
 
     /**
@@ -73,6 +84,10 @@ class Pilot(
                 val name = sight?.things?.getOrNull(move.at - 1)?.let { screen.inside(it).firstOrNull { part -> part.label.isNotBlank() }?.label }
                 val step = listOfNotNull(move.act, name?.let { "\"${it.take(SHORT)}\"" }, move.text.ifEmpty { null }).joinToString(" ")
                 try {
+                    // The screen may look different each time, as with a clock on it.
+                    if (move.act !in PATIENT && !wantsMany && tries.merge(step, 1, Int::plus)!! > MOST_TRIES) {
+                        throw CannotDo("you did that $MOST_TRIES times already and it does not help, find another way")
+                    }
                     val question = make(move, hands, screen, sight, carryOut)
                     if (question != null) {
                         if (!agreed.add(question.about to typed)) throw CannotDo("that was done already, do not do it again")
@@ -81,7 +96,7 @@ class Pilot(
                         promised = moves.getOrNull(i + 1)?.takeIf { it.act == "done" }
                         return question
                     }
-                    steps += step
+                    steps += if (move.act == "command" && move.text.lowercase() in once) "$step: $ONCE_ONLY" else step
                 } catch (e: CannotDo) {
                     if (e.isFinal) throw e
                     steps += "$step: failed, ${e.message}"
@@ -139,10 +154,13 @@ class Pilot(
             "command" -> {
                 if (Safety.isUnasked(move.text, goal)) throw CannotDo("the owner did not ask for that")
                 val known = understand(move.text).ifEmpty { throw CannotDo("no such command") }
+                val names = known.filter { it.isOnce }.map { (it.inWords ?: move.text).lowercase() }
+                if (!wantsMany && names.any { it in once }) throw CannotDo("$ONCE_ONLY. Go on with what is still missing")
                 known.forEachIndexed { i, step ->
                     if (i > 0) hands.settle()
                     carryOut(step)?.let { return it }
                 }
+                if (names.isNotEmpty()) once += names + move.text.lowercase()
             }
             else -> throw CannotDo("no such act")
         }
@@ -159,7 +177,13 @@ class Pilot(
         val ENDS = setOf("done", "ask", "fail")
         /** To see what is on the right, a finger moves to the left. */
         val WAYS = mapOf("down" to Touch.Toward.DOWN, "up" to Touch.Toward.UP, "left" to Touch.Toward.RIGHT, "right" to Touch.Toward.LEFT)
-        const val MOST_TURNS = 25
+        /** Moves that make sense any number of times. */
+        val PATIENT = setOf("down", "up", "left", "right", "wait", "back", "see")
+        /** Whether the user may want the same thing several times. */
+        val MANY = Regex("""\b(\d|two|three|four|five|six|seven|eight|nine|ten|twice|times|again|another|several|many|few|all|every|each|dono|teen|chaar|sab|sabhi)\b""", RegexOption.IGNORE_CASE)
+        const val ONCE_ONLY = "done and finished, do not do it again"
+        const val MOST_TRIES = 3
+        const val MOST_TURNS = 40
         const val MOST_REPEATS = 2
         const val MOST_STEPS = 25
         const val SHORT = 40

@@ -24,7 +24,7 @@ class FakePhone(private vararg val people: String) : Phone {
         override fun isStillThere() = true
     }
 
-    enum class Page { HOME, LIST, SEARCH, CHAT, BANK, PASSWORD, SHOP, RECENTS }
+    enum class Page { HOME, LIST, SEARCH, CHAT, PEOPLE, SHARE, BANK, PASSWORD, SHOP, RECENTS }
 
     var page = Page.HOME
     var person = ""
@@ -57,6 +57,13 @@ class FakePhone(private vararg val people: String) : Phone {
                 rows(people.filter { query.isNotEmpty() && it.contains(query, ignoreCase = true) }),
         )
         Page.CHAT -> chat()
+        // Where WhatsApp asks whom to send a photo to, and where it shows it before it goes.
+        Page.PEOPLE -> Screen("com.whatsapp", listOf(Item("Search", 100, "search_input", isEditable = true, onWrite = { query = it }, typed = query)) +
+            people.filter { query.isNotEmpty() && it.contains(query, ignoreCase = true) }.mapIndexed { i, name -> button(name, 300 + i * 200) { person = name; page = Page.SHARE } })
+        Page.SHARE -> Screen("com.whatsapp", listOf(
+            Item("Add a caption", 2200, "caption", isEditable = true, typed = "Add a caption"),
+            Item("Send", 2201, "send", isClickable = true, onClick = { sent += "$person: photo"; page = Page.CHAT }),
+        ))
         Page.RECENTS -> recents()
         Page.BANK -> Screen("com.phonepe.app", listOf(button("Search", 100) { pressed += "bank" }))
         Page.PASSWORD -> Screen(
@@ -95,7 +102,7 @@ class FakePhone(private vararg val people: String) : Phone {
         )
     }
 
-    override fun photograph() = byteArrayOf(1)
+    override fun photograph(sharp: Boolean) = byteArrayOf(1)
 
     override fun press(key: Touch.Key) {
         pressed += key.name

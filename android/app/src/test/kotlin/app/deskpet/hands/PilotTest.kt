@@ -46,8 +46,47 @@ class PilotTest : Errands.Report {
             val line = situation.getString("screen").lines().firstOrNull { thing.isNotEmpty() && thing in it && it.startsWith("[") }
             listOf(Move(act, line?.substringAfter('[')?.substringBefore(']')?.toInt() ?: 0, text))
         }
-        val understand = { command: String -> if (command == "go home") listOf(Step.Use(Touch.Press(Touch.Key.HOME))) else emptyList() }
+        val understand = { command: String ->
+            when (command) {
+                "go home" -> listOf(Step.Use(Touch.Press(Touch.Key.HOME)))
+                "take a photo" -> listOf(photo)
+                else -> emptyList()
+            }
+        }
         return Step.Pursue(Pilot(context, goal, JSONObject(), mind, understand) { outcome = it })
+    }
+
+    private var photos = 0
+    private val photo = Step.Wait("take a photo", "no photo") { onEnd -> photos++; onEnd(null) }
+
+    /** What went wrong for the user: the screen changes all the time, and none of it shows the photo. */
+    @Test
+    fun `takes a photo only once, whatever Gemini says`() {
+        val again = Array(6) { move("command", text = if (it % 2 == 0) "take a photo" else "go home") }
+        errands.start(listOf(pilot("take a photo and show it to Mom", *again, move("done"))))
+        assertEquals(1, photos)
+        val steps = seen.last().getJSONArray("steps")
+        assertTrue(steps.getString(0), steps.getString(0).startsWith("command take a photo: done"))
+        assertTrue(steps.getString(2), steps.getString(2).contains("failed") && steps.getString(2).contains("still missing"))
+        errands.start(listOf(pilot("take two photos", move("command", text = "take a photo"), move("command", text = "take a photo"), move("done"))))
+        assertEquals("unless there should be more", 3, photos)
+    }
+
+    @Test
+    fun `knows what was done before it took over`() {
+        errands.start(listOf(photo, Step.Use(Touch.ReadLast))) { why, done ->
+            pilot("take a photo and read it", move("command", text = "take a photo"), move("done")).also { it.pilot.resume(done.mapNotNull(Step::inWords), why) }
+        }
+        assertEquals(1, photos)
+        assertTrue(seen[0].getJSONArray("steps").getString(0).startsWith("take a photo: done"))
+        assertNotNull(outcome)
+    }
+
+    @Test
+    fun `does not press the same thing for ever`() {
+        phone.page = FakePhone.Page.SHOP
+        errands.start(listOf(pilot("look at my things", *Array(6) { move(if (it % 2 == 0) "tap" else "wait", if (it % 2 == 0) "Cart" else "") }, move("tap", "Cart"), move("done"))))
+        assertEquals(listOf("cart", "cart", "cart"), phone.pressed)
     }
 
     private fun move(act: String, thing: String = "", text: String = "") = Triple(act, thing, text)
@@ -66,7 +105,7 @@ class PilotTest : Errands.Report {
     @Test
     fun `takes over where the fixed rules fail`() {
         var reason = ""
-        errands.start(listOf(Step.Use(Touch.ReadLast), Step.Use(Touch.Press(Touch.Key.HOME)))) { why ->
+        errands.start(listOf(Step.Use(Touch.ReadLast), Step.Use(Touch.Press(Touch.Key.HOME)))) { why, _ ->
             reason = why
             pilot("read the last message", move("tap", "Rahul"), move("done", text = "Are you coming?"))
         }

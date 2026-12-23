@@ -120,11 +120,11 @@ class HandsService : AccessibilityService(), Phone {
     }
 
     /** Waits for Android, so not on the main thread. */
-    override fun photograph(): ByteArray? {
+    override fun photograph(sharp: Boolean): ByteArray? {
         val answer = CompletableFuture<ByteArray?>()
         takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, object : TakeScreenshotCallback {
             override fun onSuccess(shot: ScreenshotResult) {
-                answer.complete(shot.hardwareBuffer.use { Bitmap.wrapHardwareBuffer(it, shot.colorSpace)?.let(::small) })
+                answer.complete(shot.hardwareBuffer.use { Bitmap.wrapHardwareBuffer(it, shot.colorSpace)?.let { picture -> jpegOf(picture, if (sharp) picture.width else PHOTO_WIDTH) } })
             }
 
             override fun onFailure(code: Int) {
@@ -134,11 +134,11 @@ class HandsService : AccessibilityService(), Phone {
         return runCatching { answer.get(PHOTO_MILLIS, TimeUnit.MILLISECONDS) }.getOrNull()
     }
 
-    private fun small(shot: Bitmap): ByteArray {
+    private fun jpegOf(shot: Bitmap, width: Int): ByteArray {
         val copy = shot.copy(Bitmap.Config.ARGB_8888, false)
-        val height = copy.height * PHOTO_WIDTH / copy.width
+        val height = copy.height * width / copy.width
         return ByteArrayOutputStream().also {
-            Bitmap.createScaledBitmap(copy, PHOTO_WIDTH, height, true).compress(Bitmap.CompressFormat.JPEG, 70, it)
+            Bitmap.createScaledBitmap(copy, width, height, true).compress(Bitmap.CompressFormat.JPEG, if (width == PHOTO_WIDTH) 70 else 90, it)
         }.toByteArray()
     }
 

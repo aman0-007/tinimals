@@ -156,6 +156,8 @@ sealed interface Touch {
     data object Enter : Touch
     data object Send : Touch
     data class OpenChat(val person: String) : Touch
+    /** Sends the photo or screenshot that was taken last. */
+    data class SendPhoto(val person: String) : Touch
     data object ReadLast : Touch
     data object ReadScreen : Touch
     data object NameApp : Touch
@@ -429,6 +431,7 @@ private fun readTouch(json: JSONObject): Touch = when (val name = json.getString
     "enter" -> Touch.Enter
     "send" -> Touch.Send
     "open_chat" -> Touch.OpenChat(json.getString("person"))
+    "send_photo" -> Touch.SendPhoto(json.getString("person"))
     "read_last" -> Touch.ReadLast
     "read_screen" -> Touch.ReadScreen
     "name_app" -> Touch.NameApp

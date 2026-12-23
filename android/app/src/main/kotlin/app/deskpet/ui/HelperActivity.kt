@@ -55,7 +55,7 @@ abstract class HelperActivity(
         }
     }
 
-    protected fun fail(@StringRes reason: Int) {
+    protected open fun fail(@StringRes reason: Int) {
         brain.say(getString(reason))
         finish()
     }

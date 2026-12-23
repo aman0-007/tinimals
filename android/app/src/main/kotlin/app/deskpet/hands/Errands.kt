@@ -1,6 +1,7 @@
 package app.deskpet.hands
 
 import app.deskpet.core.Touch
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 
 /** One part of what the user asked for. */
@@ -12,14 +13,46 @@ sealed interface Step {
     class Find(val text: String) : Step
     /** Closes the app with this package name, or whichever is in front. */
     class Close(val app: String? = null, val name: String? = null) : Step
+    /**
+     * Something the pet does itself that takes a while, such as "take a photo".
+     * [begin] gets what to call at the end, with the reason if it failed. If that
+     * never happens, [trouble] says so.
+     */
+    class Wait(val name: String, val trouble: String, val begin: (onEnd: (String?) -> Unit) -> Unit) : Step
     /** Does something the user has to agree to first, without touching any app. */
     class Agree(val question: Question) : Step
     /** Finds its own way, looking at the screen after each move. */
     class Pursue(val pilot: Pilot) : Step
 }
 
-/** Given the reason of a failure, another way to do what the user wanted, or null. */
-typealias Rescue = (reason: String) -> Step?
+/** Whether it happens in another app, for which the pet needs its hands. */
+private val Step.isElsewhere get() = this is Step.Use || this is Step.Find || this is Step.Close || this is Step.Pursue
+
+/** What it does in a few English words for Gemini, or null if that does not matter for the rest. */
+val Step.inWords: String?
+    get() = when (this) {
+        is Step.Do -> name?.let { "open $it" }
+        is Step.Wait -> name
+        is Step.Use -> if (touch is Touch.SendPhoto) "send the photo to ${touch.person}" else "$touch"
+        is Step.Find -> "search for $text"
+        is Step.Close -> "close ${name ?: "the app"}"
+        is Step.Agree, is Step.Pursue -> null
+    }
+
+/** Whether doing it again would be a second photo, message or reminder, and not just another look. */
+val Step.isOnce
+    get() = when (this) {
+        is Step.Wait -> true
+        is Step.Do -> opens == null && name == null
+        is Step.Use -> touch is Touch.SendPhoto || touch == Touch.Send || touch == Touch.Press(Touch.Key.SCREENSHOT)
+        else -> false
+    }
+
+/** Given the reason of a failure and the steps that were [done] before, another way to do the rest, or null. */
+typealias Rescue = (reason: String, done: List<Step>) -> Step?
+
+/** The same, but for a list of steps of which only some are [left]. */
+private typealias Detour = (reason: String, left: Int) -> Step?
 
 /**
  * Works through what was asked, one step after the other, and waits for a yes
@@ -44,7 +77,7 @@ class Errands(
     }
 
     private class Stopped : RuntimeException()
-    private class Pending(val question: Question, val rest: List<Step>, val rescue: Rescue?, val needsHands: Boolean = true)
+    private class Pending(val question: Question, val rest: List<Step>, val detour: Detour?, val needsHands: Boolean = true)
 
     private var pending: Pending? = null
 
@@ -65,11 +98,12 @@ class Errands(
         val first = steps.takeWhile { it is Step.Do && (running == 0 || it.opens == null) }.map { it as Step.Do }
         first.forEach { it.act() }
         val rest = steps.drop(first.size)
+        val detour: Detour? = rescue?.let { { reason, left -> it(reason, steps.dropLast(left)) } }
         (rest.firstOrNull() as? Step.Agree)?.takeIf { running == 0 }?.let {
-            pending = Pending(it.question, rest.drop(1), rescue, needsHands = false)
+            pending = Pending(it.question, rest.drop(1), detour, needsHands = false)
             return report.onQuestion(it.question.about)
         }
-        if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens, rescue)
+        if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens, detour)
     }
 
     /** Returns false if nothing was asked. */
@@ -77,10 +111,10 @@ class Errands(
         val pending = pending ?: return false
         forget()
         if (!yes) return true
-        if (pending.needsHands) run(pending.rest, null, pending.rescue, pending.question) else try {
+        if (pending.needsHands) run(pending.rest, null, pending.detour, pending.question) else try {
             pending.question.act()
             report.onSent()
-            if (pending.rest.isNotEmpty()) run(pending.rest, null, pending.rescue)
+            if (pending.rest.isNotEmpty()) run(pending.rest, null, pending.detour)
         } catch (e: CannotDo) {
             report.onFailure(e.message.orEmpty())
         }
@@ -99,12 +133,12 @@ class Errands(
         report.onQuestion(null)
     }
 
-    private fun run(steps: List<Step>, opened: String?, rescue: Rescue?, agreed: Question? = null) {
+    private fun run(steps: List<Step>, opened: String?, detour: Detour?, agreed: Question? = null) {
         val started = round
-        if (running++ == 0) report.onStep(steps.firstOrNull())
+        if (running++ == 0) show(steps.firstOrNull())
         worker.execute {
             try {
-                work(steps, opened, rescue, agreed, started)
+                work(steps, opened, detour, agreed, started)
             } catch (e: CannotDo) {
                 tell(started) { report.onFailure(e.message.orEmpty()) }
             } catch (_: Stopped) {
@@ -115,51 +149,70 @@ class Errands(
         }
     }
 
-    private fun work(steps: List<Step>, opened: String?, rescue: Rescue?, agreed: Question?, started: Int) {
+    private fun work(steps: List<Step>, opened: String?, detour: Detour?, agreed: Question?, started: Int) {
         current = started
         if (started != round) return
-        val hands = hands(::pause) ?: return tell(started, report::onNotAllowed)
-        hands.patience = if (rescue == null) Hands.LOOKING else Hands.HURRIED
-        if (opened != null) hands.settle(opened)
+        val hands = hands(::pause)
+        // Better before the first step than in the middle.
+        if (hands == null && (agreed != null || steps.any { it.isElsewhere })) return tell(started, report::onNotAllowed)
+        hands?.patience = if (detour == null) Hands.LOOKING else Hands.HURRIED
+        if (opened != null) hands?.settle(opened)
         if (agreed != null) {
             agreed.act()
             if (agreed.isMessage) tell(started, report::onSent)
-            if (steps.isNotEmpty()) hands.settle()
+            if (steps.isNotEmpty()) hands?.settle()
         }
         steps.forEachIndexed { i, step ->
-            if (i > 0 && steps[i - 1] !is Step.Do) hands.settle()
+            if (i > 0 && steps[i - 1] !is Step.Do) hands?.settle()
             var left = steps.drop(i + 1)
             val question = try {
                 carryOut(hands, step, started)
             } catch (e: CannotDo) {
-                val other = if (e.isFinal || step !is Step.Use && step !is Step.Find) null else rescue?.invoke(e.message.orEmpty())
+                val other = if (e.isFinal || step !is Step.Use && step !is Step.Find) null else detour?.invoke(e.message.orEmpty(), left.size + 1)
                 left = emptyList()
                 if (other == null) throw e
                 carryOut(hands, other, started)?.also { left = listOf(other) } ?: return
             }
             if (question != null) return tell(started) {
                 // Whoever finds its own way has not arrived yet.
-                pending = Pending(question, if (step is Step.Pursue) listOf(step) + left else left, rescue)
+                pending = Pending(question, if (step is Step.Pursue) listOf(step) + left else left, detour)
                 report.onQuestion(question.about)
             }
         }
     }
 
-    private fun carryOut(hands: Hands, step: Step, started: Int): Question? {
+    /** The pet counts down for a photo itself, and should not say anything else meanwhile. */
+    private fun show(step: Step?) = report.onStep(step.takeUnless { it is Step.Wait })
+
+    /** Only a step in another app needs [hands]. */
+    private fun carryOut(hands: Hands?, step: Step, started: Int): Question? {
         pause(0)
-        tell(started) { report.onStep(step) }
+        tell(started) { show(step) }
         when (step) {
             is Step.Do -> {
                 tell(started, step.act)
-                if (step.opens != null) hands.settle(step.opens)
+                if (step.opens != null) hands?.settle(step.opens)
             }
-            is Step.Find -> hands.find(step.text)
-            is Step.Close -> hands.close(step.app, step.name)
+            is Step.Wait -> waitFor(step, started)
+            is Step.Find -> hands!!.find(step.text)
+            is Step.Close -> hands!!.close(step.app, step.name)
             is Step.Agree -> return step.question
-            is Step.Use -> return hands.perform(step.touch)
-            is Step.Pursue -> return step.pilot.fly(hands) { carryOut(hands, it, started) }
+            is Step.Use -> return hands!!.perform(step.touch)
+            is Step.Pursue -> return step.pilot.fly(hands!!) { carryOut(hands, it, started) }
         }
         return null
+    }
+
+    private fun waitFor(step: Step.Wait, started: Int) {
+        val end = CompletableFuture<String>()
+        tell(started) { step.begin { end.complete(it.orEmpty()) } }
+        var left = LONGEST_WAIT
+        while (!end.isDone) {
+            if (left <= 0) throw CannotDo(step.trouble)
+            pause(LOOK_AGAIN)
+            left -= LOOK_AGAIN
+        }
+        end.get().ifEmpty { null }?.let { throw CannotDo(it) }
     }
 
     /** The round being worked on; only the worker uses it. */
@@ -172,4 +225,10 @@ class Errands(
     }
 
     private fun tell(started: Int, act: () -> Unit) = main.execute { if (started == round) act() }
+
+    private companion object {
+        /** The user may have to allow the camera first. */
+        const val LONGEST_WAIT = 30_000L
+        const val LOOK_AGAIN = 100L
+    }
 }

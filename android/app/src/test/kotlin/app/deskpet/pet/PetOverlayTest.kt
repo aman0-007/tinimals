@@ -181,7 +181,10 @@ class PetOverlayTest {
     @Test
     fun `opens the camera page for a selfie and poses`() {
         brain.obey("hey foxy, click a selfie")
-        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        // Another thread waits for the photo.
+        for (i in 1..1000) if (app.peekNextStartedActivity() == null) { Thread.sleep(5); pass(20) }
+        val started = app.nextStartedActivity
         assertEquals(SnapActivity::class.java.name, started.component?.className)
         assertTrue(started.getBooleanExtra("selfie", false))
         brain.aim()

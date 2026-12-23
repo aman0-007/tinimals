@@ -4,7 +4,7 @@
 use crate::hindi::{in_english, romanize, sound};
 use crate::launch::{self, Launch, Music};
 use crate::phrasing::{contradict, lead, plain, times};
-use crate::touch::{self, Far, Key, Touch};
+use crate::touch::{self, Far, Key, Shot, Touch};
 use crate::notes::{note, Note};
 use crate::{games, parse, Clock, Entry};
 
@@ -102,7 +102,7 @@ pub(crate) const VERBS: &[&str] = &[
     "lock", "close", "quit", "exit", "volume", "mute", "unmute", "increase", "reduce",
     "play", "pause", "resume", "skip", "next", "previous", "search", "google", "navigate", "call", "zoom", "copy", "cut", "paste", "select",
     "long", "double", "make", "raise", "lower", "move", "bring", "check", "tell", "say", "remove", "undo", "look", "find", "give", "toss", "ask", "wish", "shut",
-    "click", "pull", "grab", "remind", "wake", "dim", "put", "page", "roll", "throw", "choose", "pick", "reply", "answer", "reject",
+    "click", "share", "forward", "pull", "grab", "remind", "wake", "dim", "put", "page", "roll", "throw", "choose", "pick", "reply", "answer", "reject",
 ];
 
 const OPEN: [&str; 4] = ["open", "launch", "start", "run"];
@@ -308,13 +308,14 @@ pub fn understand_all(text: &str, apps: &[String], now: &Clock) -> Option<Vec<Re
     if let Some(note) = note(text, apps, now) {
         return Some(vec![Request::Note(note)]);
     }
-    let raw = spoken_words(text);
+    let raw = name_the_photo(&spoken_words(text));
     if let Some(way) = crate::phrasing::way(&raw) {
         return understand(&way, apps, now).map(|way| vec![way]);
     }
     let parts = clauses(&raw, apps, now);
-    let all = parts.iter().map(|part| understand_repeated(part, apps, now)).collect::<Option<Vec<_>>>();
-    let mut all = all.map(|all| all.concat()).or_else(|| run_together(&raw, apps, now))?;
+    let one = |part: &&[&str]| understand_repeated(part, apps, now).or_else(|| run_together(part, apps, now));
+    let all = parts.iter().map(one).collect::<Option<Vec<_>>>();
+    let mut all = send_in_chat(all.map(|all| all.concat()).or_else(|| run_together(&raw, apps, now))?, apps)?;
     // "Open YouTube and search for cats" means there.
     for i in 1..all.len() {
         let Request::OpenApp(opened) = all[i - 1] else { continue };
@@ -323,6 +324,70 @@ pub fn understand_all(text: &str, apps: &[String], now: &Clock) -> Option<Vec<Re
         }
     }
     Some(all)
+}
+
+/// "Take a photo and send it to Mom": says "the photo" where "it" means that.
+fn name_the_photo<'a>(raw: &[&'a str]) -> Vec<&'a str> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let is = |i: usize, of: &[&str]| words.get(i).is_some_and(|w| of.contains(&w.as_str()));
+    let Some(taken) = (0..raw.len()).find(|&i| is(i, &touch::PICTURES)) else { return raw.to_vec() };
+    // Those have words of the user's own.
+    if (0..taken).any(|i| is(i, &["type", "write", "message", "text", "saying", "remind", "say", "tell"])) {
+        return raw.to_vec();
+    }
+    let mut named = Vec::new();
+    let mut i = 0;
+    while i < raw.len() {
+        named.push(raw[i]);
+        i += 1;
+        // "On WhatsApp" is only the way there.
+        let is_place = i > 1 && is(i - 2, &["on", "in", "via", "through", "using", "open"]);
+        if i <= taken + 1 || is_place || !is(i - 1, &touch::SHARE) {
+            continue;
+        }
+        let is_it = is(i, &["it", "this", "that", "them"]);
+        let after = i + usize::from(is_it);
+        let has_person = (after..after + 3).any(|at| is(at, &["to", "with"]));
+        if has_person && (is_it || is(i, &["to", "with", "on"])) {
+            *named.last_mut().expect("just added") = "send";
+            named.extend(["the", "photo"]);
+            i = after;
+        } else if is_it && (after == raw.len() || is(after, &["and", "then"])) {
+            // "Open Mom's chat and share it"
+            *named.last_mut().expect("just added") = "send";
+        }
+    }
+    named
+}
+
+/// A photo goes to its chat at once, so nothing has to be opened before. None
+/// if it should go through another app, which takes somebody who looks.
+fn send_in_chat(all: Vec<Request>, apps: &[String]) -> Option<Vec<Request>> {
+    let mut done: Vec<Request> = Vec::new();
+    for request in all {
+        let is_shot = |r: &Request| matches!(r, Request::Photo { .. }) || matches!(r, Request::Touch(t) if t[..] == [Touch::Press { key: Key::Screenshot }]);
+        let request = match (&request, done.last()) {
+            (Request::Touch(now), Some(Request::Touch(before))) if now[..] == [Touch::Send] && done.iter().any(is_shot) => match &before[..] {
+                [Touch::OpenChat { person }] => {
+                    let send = Request::Touch(vec![Touch::SendPhoto { person: person.clone() }]);
+                    done.pop();
+                    send
+                }
+                _ => request,
+            },
+            _ => request,
+        };
+        if let (Request::Touch(now), Some(Request::OpenApp(app))) = (&request, done.last()) {
+            if matches!(now[..], [Touch::SendPhoto { .. }]) {
+                if norm(apps.get(*app)?) != "whatsapp" {
+                    return None;
+                }
+                done.pop();
+            }
+        }
+        done.push(request);
+    }
+    Some(done)
 }
 
 /// Whether doing it several times makes sense, and does no harm.
@@ -348,6 +413,15 @@ fn understand_repeated(raw: &[&str], apps: &[String], now: &Clock) -> Option<Vec
         if let Some(one) = understand(&raw[..raw.len() - said_in].join(" "), apps, now).filter(is_repeatable) {
             return Some(vec![one; count]);
         }
+    }
+    if let Some((shot, person)) = touch::send_photo(&spoken_words(&plain(raw))) {
+        let taking = match shot {
+            Shot::Last => None,
+            Shot::Photo => Some(Request::Photo { selfie: false }),
+            Shot::Selfie => Some(Request::Photo { selfie: true }),
+            Shot::Screenshot => Some(Request::Touch(vec![Touch::Press { key: Key::Screenshot }])),
+        };
+        return Some(taking.into_iter().chain([Request::Touch(vec![Touch::SendPhoto { person }])]).collect());
     }
     understand(&raw.join(" "), apps, now).map(|one| vec![one])
 }
@@ -524,6 +598,10 @@ fn photo(words: &[String]) -> Option<Request> {
     let selfie = has(&["selfie", "selfies"]);
     let starts = words.len() == 1 || is_any(&words[0], &["click", "take", "capture", "snap", "shoot"]);
     if !starts || !(selfie || has(&["photo", "picture", "photograph", "pic"])) {
+        return None;
+    }
+    // "Take a photo open WhatsApp" goes on.
+    if words.iter().any(|w| ["open", "launch", "send", "share"].contains(&w.as_str())) {
         return None;
     }
     let of_me = words.iter().any(|w| ["me", "my", "us", "myself"].contains(&w.as_str()));
