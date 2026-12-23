@@ -511,13 +511,27 @@ impl Companion {
         Ok(())
     }
 
+    /// Keeps a reminder and says so. Returns what it is.
+    pub fn remember(&mut self, entry: crate::Entry, now: &Clock) -> Result<String, String> {
+        let words = entry.describe(now);
+        let ends = entry.due_unix(now);
+        self.planner.add(entry, now)?;
+        // The running clock says it all. Words would hide its first seconds.
+        if self.planner.next_timer() == Some(ends) {
+            self.said = None;
+        } else {
+            self.say(format!("OK! {words}"));
+        }
+        Ok(words)
+    }
+
     pub fn toggle_pomodoro(&mut self, now: &Clock) {
         if self.planner.phase().is_some() {
             self.planner.stop_pomodoro();
             self.say("Focus session over");
         } else {
             self.planner.start_pomodoro(now);
-            self.say("Focus time! I'll nap");
+            self.said = None;
         }
         self.follow_pomodoro();
     }
@@ -525,7 +539,7 @@ impl Companion {
     pub fn toggle_stopwatch(&mut self, now: &Clock) {
         match self.planner.toggle_stopwatch(now) {
             Some(secs) => self.say(format!("Stopped at {}", crate::format_span(secs))),
-            None => self.say("Go!"),
+            None => self.said = None,
         }
     }
 
@@ -929,10 +943,8 @@ impl Companion {
             Request::Session(on) => return vec![Deed::Session(on)],
             Request::Answer(yes) => return vec![Deed::Answer(yes)],
             Request::Remember(entry) => {
-                let words = entry.describe(now);
-                match self.planner.add(entry, now) {
-                    Ok(()) => self.say(format!("OK! {words}")),
-                    Err(e) => self.say(e),
+                if let Err(e) = self.remember(entry, now) {
+                    self.say(e);
                 }
             }
             Request::FlipCoin => self.flip_coin(),

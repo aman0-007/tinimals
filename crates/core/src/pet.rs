@@ -49,12 +49,14 @@ const FUN: f32 = 0.7;
 const IN_SEASON: f32 = 0.4;
 const FUN_WITH_MUSIC: f32 = 0.7;
 /// Being swung about wears off in about this many seconds. Further than
-/// `ROUGH_RIDE` body widths within that time now and then upsets its stomach,
-/// and a `WILD_RIDE` surely does.
+/// `ROUGH_RIDE` body widths within that time once in a while upsets its
+/// stomach, more likely up to a `WILD_RIDE`. Then it is fine for `RECOVERY` seconds.
 const RIDE: f32 = 0.4;
-const ROUGH_RIDE: f32 = 3.5;
-const WILD_RIDE: f32 = 10.0;
-const LEAST_UPSET: f32 = 0.3;
+const ROUGH_RIDE: f32 = 6.0;
+const WILD_RIDE: f32 = 16.0;
+const LEAST_UPSET: f32 = 0.05;
+const MOST_UPSET: f32 = 0.4;
+const RECOVERY: f32 = 600.0;
 const MOVING_TICK: f32 = 1.0 / 30.0;
 /// Physics never advances further than this in one step.
 const MAX_STEP: f32 = 1.0 / 60.0;
@@ -211,6 +213,8 @@ pub struct Pet {
     ride: f32,
     roughest: f32,
     is_queasy: bool,
+    /// Seconds until it can get sick again.
+    settled: f32,
     bed: Option<Bed>,
     /// Where it walks to.
     heading: Option<f32>,
@@ -269,6 +273,7 @@ impl Pet {
             ride: 0.0,
             roughest: 0.0,
             is_queasy: false,
+            settled: 0.0,
             bed: None,
             heading: None,
             went_home: false,
@@ -317,6 +322,7 @@ impl Pet {
         self.animate(dt, c);
         self.left -= dt;
         self.alone += dt;
+        self.settled = (self.settled - dt).max(0.0);
         self.mood.pass(dt, self.state == State::Sleep, self.state.activity() == Activity::Active);
         match self.state {
             State::Walk => self.walk(WALK_WIDTHS, dt.min(0.1), world),
@@ -446,6 +452,7 @@ impl Pet {
             return self.enter(State::Sleep, f32::INFINITY);
         }
         if std::mem::take(&mut self.is_queasy) && c.animations.contains_key(Move::Sick.name()) {
+            self.settled = RECOVERY;
             return self.perform(Move::Sick, c);
         }
         if let Some(vehicle) = self.vehicle {
@@ -613,7 +620,11 @@ impl Pet {
     /// The whole phone was shaken, for the second time already if it is `again`.
     pub fn shake(&mut self, again: bool, c: &Character) {
         self.notice();
-        let m = if again { Move::Sick } else { Move::Dizzy };
+        let is_sick = again && self.settled == 0.0;
+        if is_sick {
+            self.settled = RECOVERY;
+        }
+        let m = if is_sick { Move::Sick } else { Move::Dizzy };
         self.perform(m, c);
     }
 
@@ -811,8 +822,9 @@ impl Pet {
         if vx.hypot(vy) > ROUGH {
             self.mood.thrown();
         }
-        let upset = LEAST_UPSET + (1.0 - LEAST_UPSET) * (self.roughest - ROUGH_RIDE) / (WILD_RIDE - ROUGH_RIDE);
-        self.is_queasy = self.roughest > ROUGH_RIDE && self.random() < upset;
+        let wildness = ((self.roughest - ROUGH_RIDE) / (WILD_RIDE - ROUGH_RIDE)).min(1.0);
+        let upset = LEAST_UPSET + (MOST_UPSET - LEAST_UPSET) * wildness;
+        self.is_queasy = wildness > 0.0 && self.settled == 0.0 && self.random() < upset;
         if self.gravity {
             self.vx = vx.clamp(-MAX_SPEED, MAX_SPEED);
             self.vy = vy.clamp(-MAX_SPEED, MAX_SPEED);

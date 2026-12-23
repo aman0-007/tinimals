@@ -206,6 +206,22 @@ fn takes_water_breaks() {
 }
 
 #[test]
+fn a_new_timer_shows_its_clock_at_once() {
+    let c = &mut companion();
+    c.say("Something else");
+    c.obey(&["set a timer for 10 seconds".to_string()], &[], &NOW);
+    for secs in 0..3 {
+        assert_eq!(c.speech(&later(secs)), Some(Speech::Ticker(format!("0:{:02}", 10 - secs))));
+        c.advance(1.0, &later(secs), true);
+    }
+    c.obey(&["set a timer for 5 minutes".to_string()], &[], &later(3));
+    assert_eq!(c.speech(&later(3)), Some(Speech::Say("OK! Timer in 5:00".into())), "its clock comes later");
+    let c = &mut companion();
+    c.toggle_stopwatch(&NOW);
+    assert_eq!(c.speech(&later(1)), Some(Speech::Ticker("0:01".into())));
+}
+
+#[test]
 fn feels_the_phone() {
     let c = &mut companion();
     c.shake();
@@ -215,7 +231,7 @@ fn feels_the_phone() {
     assert_eq!(c.pet.state(), State::Do(Move::Sick));
     run(c, 4, 30, |_| {});
     c.shake();
-    assert_eq!(c.pet.state(), State::Do(Move::Dizzy), "that was long ago");
+    assert_eq!(c.pet.state(), State::Do(Move::Dizzy), "not again so soon");
     run(c, 30, 40, |_| {});
     c.dazzle();
     assert_eq!(c.pet.state(), State::Do(Move::Dazzled));
