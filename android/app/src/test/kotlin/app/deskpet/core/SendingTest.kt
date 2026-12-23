@@ -33,6 +33,9 @@ class SendingTest {
     }
     private val brain = Brain(context, Forecast { throw IOException() }, advisor, { phone }).apply { isVisible = true }
 
+    private fun moves(act: String, text: String) =
+        JSONObject().put("moves", JSONArray(listOf(JSONObject().put("act", act).put("at", 0).put("text", text))))
+
     private fun pass(millis: Long) = shadowOf(context.mainLooper).idleFor(Duration.ofMillis(millis))
 
     /** Until the message is written, and waits to be sent. */
@@ -109,7 +112,7 @@ class SendingTest {
             assertTrue(isOver())
         }
         brain.settings.mindKey = "key"
-        advice = JSONObject().put("act", "done").put("at", 0).put("text", "Mom asks where you are")
+        advice = moves("done", "Mom asks where you are")
         val permission = context.getString(app.deskpet.R.string.mind_may_see)
         brain.obey("read the last message")
         wait { brain.question == permission }
@@ -132,8 +135,7 @@ class SendingTest {
     fun `a task for the screen is carried out there`() {
         brain.settings.mindKey = "key"
         brain.settings.mindSees = true
-        advice = JSONObject().put("do", JSONArray(listOf("on the screen: tell what Mom wrote"))).put("say", "")
-            .put("act", "ask").put("at", 0).put("text", "Which Mom?")
+        advice = moves("ask", "Which Mom?").put("do", JSONArray(listOf("on the screen: tell what Mom wrote"))).put("say", "")
         brain.obey("what does she want from me today")
         for (i in 1..1000) if (brain.speech?.text != "Which Mom?") { Thread.sleep(5); pass(0) }
         assertEquals("Which Mom?", brain.speech?.text)

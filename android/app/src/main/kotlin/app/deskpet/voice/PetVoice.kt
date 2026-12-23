@@ -77,6 +77,11 @@ class PetVoice(private val context: Context) {
         }
     }
 
+    /** Loads the voice, so that the first words come at once. */
+    fun warmUp() {
+        if (saying == null) load { main.postDelayed(rest, REST_MILLIS) }
+    }
+
     fun stop() {
         sound?.release()
         sound = null
@@ -161,7 +166,7 @@ class PetVoice(private val context: Context) {
 
         /** Of the signature sounds in characters/. */
         private const val SAMPLE_RATE = 22_050
-        private const val REST_MILLIS = 60_000L
+        private const val REST_MILLIS = 180_000L
 
         /** Pictures such as 🎉 would be read out by their names. */
         private val PICTURES = Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D&&[^°]]+")

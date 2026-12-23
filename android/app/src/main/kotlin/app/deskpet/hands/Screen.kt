@@ -51,6 +51,9 @@ class Screen(val app: String, val elements: List<Element>) {
             "search" in part.id || SEARCH.any { part.label.startsWith(it, ignoreCase = true) }
         }
 
+    /** The same number as long as nothing moves or changes. */
+    fun traits() = elements.fold(app.hashCode()) { sum, it -> (sum * 31 + it.area.hashCode()) * 31 + it.label.hashCode() }
+
     fun named(id: String) = elements.firstOrNull { it.id == id }
 
     /** What a tap on [element] really presses. */
@@ -72,6 +75,9 @@ class Screen(val app: String, val elements: List<Element>) {
 interface Phone {
     /** What is open now, or null while nothing can be read. */
     fun screen(): Screen?
+
+    /** The package name of what is open, much quicker than the whole [screen]. */
+    fun app(): String?
     fun press(key: Touch.Key)
     fun tap(x: Int, y: Int)
     fun hold(x: Int, y: Int)

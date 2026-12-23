@@ -32,6 +32,7 @@ import app.deskpet.hands.CannotDo
 import app.deskpet.hands.TaskNames
 import app.deskpet.ui.PetPortrait
 import app.deskpet.mind.Advice
+import app.deskpet.mind.AboutScreen
 import app.deskpet.mind.Advisor
 import app.deskpet.mind.NoAdvice
 import app.deskpet.mind.Trouble
@@ -402,7 +403,12 @@ class Brain(
         confirmed = asked.takeIf { isReply }
         asked = null
         isAdvisorAsking = false
-        if (settings.mindKey.isNotEmpty() && (isReply || !engine.isSure(texts, appNames()))) consult(texts) else obeyAlone(texts)
+        if (settings.mindKey.isNotEmpty() && (isReply || !engine.isSure(texts, appNames()))) {
+            // One question less, where there is no doubt who has to answer it.
+            if (settings.mindSees == true && phone() != null && (isReply && confirmed != null || AboutScreen.isLikely(texts.first()))) lookFor(texts) else consult(texts)
+        } else {
+            obeyAlone(texts)
+        }
     }
 
     /** Uses one thread, and never two sentences at once. */
@@ -429,7 +435,7 @@ class Brain(
         val (key, asked) = settings.mindKey to consultation
         val (language, isSeeing) = replyLanguage() to (settings.mindSees == true)
         thinker.execute {
-            val app = if (isSeeing) phone()?.screen()?.app?.let(apps::nameOf).orEmpty() else ""
+            val app = if (isSeeing) phone()?.app()?.let(apps::nameOf).orEmpty() else ""
             val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime(), app) }
             main.post {
                 if (asked != consultation) return@post
@@ -488,6 +494,14 @@ class Brain(
         return allowed.flatMap { stepsOf(it, apps) }
     }
 
+    /** Goes straight to the screen with [texts]. */
+    private fun lookFor(texts: List<String>) {
+        if (isGuess) ask(null)
+        engine.listen(null)
+        errands.stop()
+        begin(listOf(pursue(texts, "")), texts)
+    }
+
     private fun replyLanguage() = if (settings.language == SpokenLanguage.HINDI) "Hinglish in Latin letters" else "English"
 
     /** Lets Gemini find the way to what [texts] ask for, one look at the screen after the other. */
@@ -495,8 +509,16 @@ class Brain(
         val (key, goal) = settings.mindKey to texts.first()
         val briefing = JSONObject().put("reply_in", replyLanguage()).put("now", timeNow()).put("task", task).put("earlier", advisor.earlier())
         val mind = Mind { situation, picture ->
+            fun next() = advisor.next(key, situation, picture)
             try {
-                advisor.next(key, situation, picture)
+                try {
+                    next()
+                } catch (e: NoAdvice) {
+                    if (e.trouble != Trouble.BUSY) throw e
+                    // Too many questions within a minute, or a crowded moment.
+                    Thread.sleep(BUSY_MILLIS)
+                    next()
+                }
             } catch (e: NoAdvice) {
                 throw CannotDo(context.getString(MindForm.messageOf(e.trouble)), isFinal = true)
             }
@@ -628,6 +650,8 @@ class Brain(
         changed()
         isHearing = false
         session.start(single)
+        if (settings.mindKey.isNotEmpty()) advisor.warmUp()
+        if (settings.voice != VoiceStyle.SILENT) voice.warmUp()
         changed()
     }
 
@@ -796,6 +820,7 @@ class Brain(
         /** How advisor.txt begins what needs a look at the screen. */
         const val LOOKING = "on the screen:"
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
+        const val BUSY_MILLIS = 2_000L
         const val MUSIC_MILLIS = 5_000L
         const val MUSIC_STARTS_MILLIS = 2_000L
         const val WEATHER_MILLIS = 30 * 60_000L

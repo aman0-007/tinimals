@@ -56,6 +56,8 @@ class HandsService : AccessibilityService(), Phone {
         return rootInActiveWindow?.let(::screenOf)
     }
 
+    override fun app() = if (isCovered) null else rootInActiveWindow?.packageName?.toString()
+
     override fun press(key: Touch.Key) {
         when (key) {
             Touch.Key.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)

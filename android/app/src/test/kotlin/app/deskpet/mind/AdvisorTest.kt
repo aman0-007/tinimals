@@ -64,6 +64,22 @@ class AdvisorTest {
     }
 
     @Test
+    fun `does not wait for a slow model`() {
+        answer = { if (it == "gemini-3.5-flash-lite") Thread.sleep(6_000); suggest("go home") }
+        val began = System.nanoTime()
+        assertEquals(listOf("go home"), ask("take me away").commands)
+        assertTrue((System.nanoTime() - began) / 1_000_000 < 4_000)
+    }
+
+    @Test
+    fun `knows what is about the screen`() {
+        for (text in listOf("summarise this chat", "reply to her that I am late", "what is the price of this phone", "isme kya likha hai"))
+            assertTrue(text, AboutScreen.isLikely(text))
+        for (text in listOf("who is the president of France", "remind me to send a message", "tell me a joke", "how is the weather this week"))
+            assertFalse(text, AboutScreen.isLikely(text))
+    }
+
+    @Test
     fun `finds places`() {
         fun says(content: String) = Reply(200, JSONObject().put("choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))).toString())
         answer = { says("""{"name":"Amazon rainforest","latitude":-3.4,"longitude":-62.2}""") }
