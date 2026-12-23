@@ -133,6 +133,7 @@ class ListenerTest : Listener.Callback {
 
     @Test
     fun `listens on before it does what was said`() {
+        brain.settings.voice = VoiceStyle.SILENT
         listen(single = false)
         val first = recognizer
         recognizer.triggerOnResults(words("what time is it"))
@@ -155,6 +156,68 @@ class ListenerTest : Listener.Callback {
         }
         pass()
         assertTrue("ten quiet minutes later", brain.inSession)
+        recognizer.triggerOnResults(words("stop listening"))
+        pass()
+        assertFalse(brain.isListening)
+    }
+
+    @Test
+    fun `listens from the start, through taps, calls and locked screens, until it is told to stop`() {
+        brain.isVisible = true
+        brain.resumeListening()
+        assertFalse("not without the microphone", brain.isListening)
+        brain.mayHear = true
+        brain.resumeListening()
+        assertTrue(brain.inSession)
+        brain.poke()
+        assertTrue("a tap is only a tap", brain.inSession)
+        brain.isInCall = true
+        assertFalse(brain.isListening)
+        brain.resumeListening()
+        assertFalse("the call comes first", brain.isListening)
+        brain.isInCall = false
+        assertTrue(brain.inSession)
+        brain.pauseListening()
+        brain.resumeListening()
+        assertTrue(brain.inSession)
+        pass()
+        recognizer.triggerOnResults(words("stop listening"))
+        pass()
+        brain.resumeListening()
+        assertFalse(brain.isListening)
+        brain.startListening()
+        assertTrue(brain.inSession && brain.settings.listening)
+        brain.stopListening()
+        brain.mayHear = false
+    }
+
+    @Test
+    fun `leaves the talk of others alone`() {
+        brain.settings.voice = VoiceStyle.SILENT
+        listen(single = false)
+        pass(70_000)
+        recognizer.triggerOnPartialResults(words("my aunt went to the market"))
+        assertEquals("", said)
+        recognizer.triggerOnResults(words("my aunt went to the market"))
+        pass()
+        assertEquals("", said)
+        recognizer.triggerOnResults(words("what time is it"))
+        pass()
+        assertTrue(said, said.startsWith("It's "))
+        recognizer.triggerOnResults(words("my aunt went to the market"))
+        pass()
+        assertTrue("just talked to", said.startsWith("I heard"))
+        brain.stopListening()
+    }
+
+    @Test
+    fun `goes on trying when the internet is gone`() {
+        listen(single = false)
+        repeat(40) {
+            recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+            pass(31_000)
+        }
+        assertTrue(brain.inSession)
         recognizer.triggerOnResults(words("stop listening"))
         pass()
         assertFalse(brain.isListening)

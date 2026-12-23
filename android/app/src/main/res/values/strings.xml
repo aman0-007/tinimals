@@ -14,7 +14,7 @@
     <string name="cannot_open">I can\'t open that</string>
     <string name="no_flashlight">The flashlight isn\'t available right now</string>
 
-    <string name="deaf">Double-tap me once so I can hear my name again</string>
+    <string name="deaf">Double-tap me once so I can hear you again</string>
     <string name="talking">Talking</string>
     <string name="voice">Voice</string>
     <string name="voice_butler">Butler: calm, deep British man</string>
@@ -105,6 +105,45 @@
         <item>sunna band karo</item>
     </string-array>
 
+    <!-- Messages and calls -->
+    <string name="inbox">Messages and calls</string>
+    <string name="inbox_service">Tinimals: messages and calls</string>
+    <string name="inbox_help">Your pet tells you who wrote or calls, reads it out and answers when you say so. It leaves out banks, payment apps and one-time codes. Everything stays on this phone, unless you switch on Gemini below.</string>
+    <string name="inbox_allow">Know my notifications</string>
+    <string name="inbox_messages">New messages</string>
+    <string name="news_ask">Ask, then read</string>
+    <string name="news_read">Read at once</string>
+    <string name="news_off">Say nothing</string>
+    <string name="inbox_calls">Say who is calling</string>
+    <string name="inbox_answer">Pick up or reject calls when I say so</string>
+    <string name="inbox_mind">Let Gemini tell what is important</string>
+    <string name="inbox_examples">Say: any new messages · reply that I am on my way · anything important · pick up the phone · reject the call</string>
+    <string name="inbox_off">Allow me to know your notifications in my app first</string>
+    <string name="inbox_empty">Nothing new</string>
+    <string name="inbox_may_read">For this I have to send your notifications to Google\'s Gemini, chats too. With a free key, Google may use them. Never banks or one-time codes. OK?</string>
+    <string name="inbox_stays">OK, they stay on this phone. Say “read my notifications” instead</string>
+    <string name="wrote_one">%1$s wrote on %2$s. Shall I read it?</string>
+    <string name="wrote_many">New messages from %1$s. Shall I read them?</string>
+    <string name="says_on">%1$s on %2$s: %3$s</string>
+    <string name="more_notices">And %1$d more</string>
+    <string name="reply_about">Sending “%1$s” to %2$s</string>
+    <string name="cannot_reply">I can\'t answer that one from here any more</string>
+    <string name="nobody_to_answer">I don\'t know whom to answer</string>
+    <string name="calling">%1$s is calling! Say “pick up” or “reject”</string>
+    <string name="somebody">Somebody</string>
+    <string name="nobody_calls">Nobody is calling</string>
+    <string name="cannot_call">I couldn\'t do that. Allow me to take calls in my app</string>
+    <string name="listen_always">Listen all the time</string>
+    <string name="listen_always_help">From the start until you say “stop listening”. Taps don\'t end it. The phone\'s speech recognition may send what it hears to Google, also when you talk to others. It needs more battery, and the small sounds of notifications stay silent meanwhile.</string>
+    <string name="allow_microphone">Hear you</string>
+
+    <!-- Games -->
+    <string name="games">Games…</string>
+    <string name="roll_die">Roll a die</string>
+    <string name="play_hands">Rock, paper, scissors</string>
+    <string name="guess_number">Guess my number</string>
+    <string name="tell_fortune">Ask the crystal ball</string>
+
     <!-- Listening session -->
     <string name="start_listening">Start listening</string>
     <string name="mind">Smart mind (Gemini AI)</string>
@@ -126,7 +165,7 @@
     <string name="task_look">Looking</string>
     <string name="sending_to">Sending to %1$s</string>
     <string name="pressing">Pressing “%1$s”</string>
-    <string name="session_over">OK, I stopped listening</string>
+    <string name="session_over">OK, I stopped listening. Double-tap me to start again</string>
 
     <!-- Using other apps -->
     <string name="hands">Use my phone by voice</string>
@@ -229,7 +268,7 @@
     <string name="cannot_edit">That isn\'t possible in this text</string>
     <string name="cannot_brighten">Allow me to change the brightness in my app first</string>
     <string name="hands_brightness">Change the brightness</string>
-    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
+    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · read a book · fly a kite · look at the stars · roll a dice · rock paper scissors · guess the number · crystal ball · choose between tea and coffee · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
 
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>

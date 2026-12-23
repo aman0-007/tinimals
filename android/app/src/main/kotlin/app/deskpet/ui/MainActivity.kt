@@ -34,10 +34,15 @@ class MainActivity : Activity() {
     // Parts that change while the page is open.
     private val showPet by lazy {
         toggle(R.string.show_pet, settings.enabled) {
-            if (it != settings.enabled) settings.enabled = it
-            PetService.sync(this)
+            if (it != settings.enabled) {
+                settings.enabled = it
+                if (it) settings.listening = true
+            }
+            needMicrophone(it)
         }
     }
+    private val listening by lazy { toggle(R.string.listen_always, settings.listening, ::setListening) }
+    private val inbox by lazy { InboxCard(this, settings) }
     private val wake by lazy { toggle(R.string.wake_by_name, settings.wakeByName, ::setWake) }
     private val portrait by lazy { PetPortrait(this, brain.character, PetPortrait.SITTING) }
     private val names by lazy { NamesForm(this, brain) }
@@ -69,6 +74,7 @@ class MainActivity : Activity() {
                 addView(voiceCard())
                 addView(card(R.string.mind) { addView(MindForm(context, brain)) })
                 addView(hands.view)
+                addView(inbox.view)
                 addView(settingsCard())
             },
         )
@@ -79,6 +85,7 @@ class MainActivity : Activity() {
         brain.addListener(refresh)
         showSetup()
         hands.refresh()
+        inbox.refresh()
         refresh()
         PetService.sync(this)
     }
@@ -90,13 +97,14 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
-        if (code == ASK_MICROPHONE) {
+        if (code == MICROPHONE) {
             // Switching back also stops listening.
             if (results.firstOrNull() != PERMISSION_GRANTED) wake.isChecked = false
             PetService.sync(this)
         }
         showSetup()
         hands.refresh()
+        inbox.refresh()
     }
 
     private fun header() = LinearLayout(this).apply {
@@ -141,6 +149,8 @@ class MainActivity : Activity() {
             startActivity(Intent(context, VoiceTestActivity::class.java))
         }))
         addView(lessons)
+        addView(listening)
+        addView(text(getString(R.string.listen_always_help), 13f, R.color.muted))
         addView(wake)
         addView(names)
     }
@@ -182,10 +192,20 @@ class MainActivity : Activity() {
         brain.say(getString(R.string.new_pet, getString(animal.label)))
     }
 
+    private fun setListening(on: Boolean) {
+        if (on == settings.listening) return
+        if (on) settings.listening = true else brain.stopListening()
+        needMicrophone(on)
+    }
+
     private fun setWake(on: Boolean) {
         settings.wakeByName = on
+        needMicrophone(on)
+    }
+
+    private fun needMicrophone(on: Boolean) {
         if (on && checkSelfPermission(RECORD_AUDIO) != PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(RECORD_AUDIO), ASK_MICROPHONE)
+            requestPermissions(arrayOf(RECORD_AUDIO), MICROPHONE)
         } else {
             PetService.sync(this)
         }
@@ -219,6 +239,7 @@ class MainActivity : Activity() {
 
     private fun showStatus(status: Status) {
         showPet.isChecked = settings.enabled
+        listening.isChecked = settings.listening
         mood.text = getString(
             R.string.mood, status.feeling, status.routine, percent(status.energy), percent(status.joy),
         )
@@ -237,7 +258,6 @@ class MainActivity : Activity() {
     private fun percent(value: Float) = (value * 100).roundToInt()
 
     private companion object {
-        const val ASK_MICROPHONE = 1
         val LEGEND = listOf(
             R.string.sleep to R.color.day_sleep,
             R.string.rest to R.color.day_rest,

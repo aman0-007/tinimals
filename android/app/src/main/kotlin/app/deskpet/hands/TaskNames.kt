@@ -11,6 +11,7 @@ class TaskNames(private val context: Context) {
         is Step.Do -> step.name?.let { text(R.string.task_open, it) } ?: text(R.string.task)
         is Step.Find -> text(R.string.task_find, step.text)
         is Step.Close -> step.name?.let { text(R.string.task_close, it) } ?: text(R.string.task_close_this)
+        is Step.Agree -> text(R.string.task_send)
         is Step.Pursue -> text(R.string.task_look)
         is Step.Use -> of(step.touch)
     }

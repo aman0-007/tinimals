@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
@@ -36,6 +37,12 @@ class PetService : Service() {
     private var animal: Animal? = null
     private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this, session = true) } }
     private val update = { updateVisibility() }
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+
+    /** The microphone belongs to the call as long as it lasts. */
+    private val onAudioMode = AudioManager.OnModeChangedListener {
+        brain.isInCall = it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -60,13 +67,15 @@ class PetService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
         }
         registerReceiver(receiver, events)
+        audio.addOnModeChangedListener(mainExecutor, onAudioMode)
+        onAudioMode.onModeChanged(audio.mode)
         brain.addListener(update)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(FROM_PAGE, false) == true) {
             allowHearing()
-        } else if (!brain.mayHear && brain.settings.wakeByName) {
+        } else if (!brain.mayHear && (brain.settings.wakeByName || brain.settings.listening && hasMicrophone())) {
             brain.say(getString(R.string.deaf))
         }
         updateVisibility()
@@ -82,6 +91,7 @@ class PetService : Service() {
         brain.removeListener(update)
         brain.mayHear = false
         unregisterReceiver(receiver)
+        audio.removeOnModeChangedListener(onAudioMode)
         wakeListener.stop()
         hidePet()
         super.onDestroy()
@@ -108,7 +118,7 @@ class PetService : Service() {
 
     /** Nobody should be listened to by a pet they cannot see. */
     private fun hidePet() {
-        brain.stopListening()
+        brain.pauseListening()
         overlay.hide()
     }
 
@@ -125,9 +135,10 @@ class PetService : Service() {
         }
     }
 
-    /** Waits for the pet's name only while the pet can be seen. */
+    /** Listens to everything or, if the user wants that, for the pet's name; only while the pet can be seen. */
     @SuppressLint("MissingPermission") // Checked before mayHear is set, and Android restarts the app if it is taken away.
     private fun updateHearing() {
+        brain.resumeListening()
         val name = if (brain.mayHear && brain.isVisible) brain.wakeWord else null
         if (name != null) wakeListener.start(name) else wakeListener.stop()
     }

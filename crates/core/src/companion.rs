@@ -2,6 +2,7 @@
 //! An app calls `advance` whenever `next_wake` says so, shows the pet where
 //! `pet` is, and acts on the returned `News`.
 
+use crate::games::{Play, FORTUNES};
 use crate::launch::{Launch, Music};
 use crate::since::Since;
 use crate::sky::{Scene, Sky, Weather, VISIT};
@@ -69,6 +70,8 @@ pub struct News {
     pub unseen: Vec<String>,
     /// The pet just began its own special move, which has a sound.
     pub signature: bool,
+    /// The speech is an answer, so it is worth being heard.
+    pub aloud: bool,
     /// Something changed that must not get lost.
     pub save: bool,
 }
@@ -95,6 +98,9 @@ pub enum Deed {
     Ask(String),
     /// Give up whatever is still being done.
     Stop,
+    Inbox { important: bool },
+    Reply(String),
+    Call { pick_up: bool },
 }
 
 /// Something that was not understood, and what it may have meant.
@@ -132,6 +138,9 @@ pub struct Companion {
     has_numbers: bool,
     lessons: Lessons,
     toss: Option<Toss>,
+    game: Option<Play>,
+    /// What it says now is an answer, and was not reported yet.
+    is_telling: bool,
     /// Seconds since the flashlight went on.
     lamp: Option<Since>,
     battery: Option<(u8, bool)>,
@@ -167,6 +176,8 @@ impl Companion {
             hearing: None,
             in_session: false,
             toss: None,
+            game: None,
+            is_telling: false,
             lamp: None,
             battery: None,
             sky: Sky::default(),
@@ -276,6 +287,12 @@ impl Companion {
         self.said = Some((text, secs));
     }
 
+    /// Says something the user has asked for, which should also be heard.
+    fn tell(&mut self, text: impl Into<String>) {
+        self.say(text);
+        self.is_telling = true;
+    }
+
     pub fn dismiss(&mut self) {
         self.said = None;
         self.stop_ringing();
@@ -313,14 +330,65 @@ impl Companion {
 
     pub fn flip_coin(&mut self) {
         let heads = self.pet.random() < 0.5;
+        self.throw(Toss::coin(heads));
+    }
+
+    pub fn roll_die(&mut self) {
+        let number = 1 + (self.pet.random() * 6.0).min(5.0) as u8;
+        self.throw(Toss::die(number, format!("{number}!")));
+    }
+
+    fn throw(&mut self, toss: Toss) {
         self.said = None;
-        self.toss = Some(Toss::new(heads));
+        self.toss = Some(toss);
         self.pet.pose(State::Watch, 3.0);
+    }
+
+    pub fn play_hands(&mut self, now: &Clock) {
+        let (play, says) = Play::hands(now.unix);
+        self.game = Some(play);
+        self.tell(says);
+    }
+
+    pub fn guess_number(&mut self, now: &Clock) {
+        let (play, says) = Play::number(self.pet.random(), now.unix);
+        self.game = Some(play);
+        self.tell(says);
+    }
+
+    pub fn tell_fortune(&mut self) {
+        let roll = self.pet.random();
+        self.throw(Toss::orb(self.pick(&FORTUNES, roll).to_string()));
+    }
+
+    fn pick<'a, T>(&self, from: &'a [T], roll: f32) -> &'a T {
+        &from[((roll * from.len() as f32) as usize).min(from.len() - 1)]
+    }
+
+    /// Whether `texts` are a move in the game that is on.
+    fn is_move(&self, texts: &[String], now: &Clock) -> Option<String> {
+        let game = self.game.as_ref().filter(|g| !g.is_over(now.unix))?;
+        texts.iter().find(|t| game.takes(t)).cloned()
+    }
+
+    fn play_on(&mut self, word: &str, now: &Clock) {
+        let roll = self.pet.random();
+        let Some(turn) = self.game.as_mut().and_then(|g| g.take(word, roll, now.unix)) else { return };
+        if turn.is_over {
+            self.game = None;
+        }
+        match turn.shows {
+            Some(hand) => self.throw(Toss::hand(hand, turn.says)),
+            None => self.tell(turn.says),
+        }
+        if turn.user_won && turn.shows.is_none() {
+            self.pet.perform(Move::Cheer, &self.character);
+        }
     }
 
     /// The coin in the air or on the pet's head, if there is one.
     pub fn coin(&self) -> Option<Coin> {
-        self.toss.as_ref().map(Toss::coin)
+        self.toss.as_ref().map(Toss::view)
     }
 
     /// Holds up the camera while the app counts down.
@@ -381,7 +449,8 @@ impl Companion {
         } else if self.task.is_some() {
             Some(State::Work)
         } else {
-            (self.hearing.is_some() || self.in_session).then_some(State::Watch)
+            // While it listens all day, it lives its own life until somebody talks to it.
+            self.hearing.as_ref().is_some_and(|words| !self.in_session || !words.is_empty()).then_some(State::Watch)
         }
     }
 
@@ -395,7 +464,9 @@ impl Companion {
             return;
         };
         let is_free = matches!(state, State::Idle | State::Walk | State::Run | State::Sit | State::Watch | State::Think | State::Work)
-            || state == State::Sleep && !self.may_nap;
+            || state == State::Sleep && !self.may_nap
+            // Whatever it plays can wait while somebody talks to it.
+            || matches!(state, State::Do(_)) && wanted != State::Work;
         if is_free && state != wanted {
             self.pet.pose(wanted, LISTENING);
         }
@@ -405,7 +476,7 @@ impl Companion {
         self.in_session = on;
         self.hearing = None;
         self.is_thinking = false;
-        self.pet.pose(if on { State::Watch } else { State::Happy }, if on { LISTENING } else { 1.0 });
+        self.pet.pose(if on { State::Watch } else { State::Happy }, if on { 2.0 } else { 1.0 });
     }
 
     /// What the app is busy with for the user, or None once it is done.
@@ -431,7 +502,7 @@ impl Companion {
         self.pet.set_music(on);
         self.sky.has_music = on;
         let is_free = matches!(self.pet.state(), State::Idle | State::Walk | State::Run | State::Sit | State::Groom);
-        if on && is_free && self.ringing.is_none() && !self.in_session {
+        if on && is_free && self.ringing.is_none() {
             self.pet.perform(Move::Groove, &self.character);
         }
     }
@@ -445,7 +516,7 @@ impl Companion {
 
     /// Shows the weather of somewhere else for a moment, as if the pet was there.
     pub fn visit(&mut self, weather: Weather) {
-        self.say(weather.describe());
+        self.tell(weather.describe());
         self.sky.visit(weather);
         self.pet.pose(State::Sit, VISIT);
     }
@@ -475,6 +546,7 @@ impl Companion {
             || is_name(text)
             || self.in_session && is_unfinished(text)
             || self.called(&clear).is_some()
+            || self.is_move(texts, now).is_some()
             || !is_vague(&clear, apps, now);
         if !is_sure {
             self.begun = None;
@@ -499,6 +571,10 @@ impl Companion {
         }
         if is_name(text) {
             self.say("I'm listening!");
+            return Vec::new();
+        }
+        if let Some(word) = self.is_move(texts, now) {
+            self.play_on(&word, now);
             return Vec::new();
         }
         let begun = self.begun.take().filter(|(_, at)| now.unix - at <= PAUSE);
@@ -592,7 +668,7 @@ impl Companion {
     /// The user is back, so it waves, unless it has something better to do.
     pub fn greet(&mut self) {
         let is_free = matches!(self.pet.state(), State::Idle | State::Walk | State::Run | State::Sit | State::Groom);
-        if is_free && self.ringing.is_none() && !self.in_session {
+        if is_free && self.ringing.is_none() {
             self.pet.perform(Move::Wave, &self.character);
         }
     }
@@ -644,6 +720,22 @@ impl Companion {
                 }
             }
             Request::FlipCoin => self.flip_coin(),
+            Request::RollDie => self.roll_die(),
+            Request::PlayHands => self.play_hands(now),
+            Request::GuessNumber => self.guess_number(now),
+            Request::Fortune => self.tell_fortune(),
+            Request::Choose(from) => {
+                let roll = self.pet.random();
+                let chosen = self.pick(&from, roll).clone();
+                self.tell(format!("I say: {chosen}!"));
+            }
+            Request::PickNumber(from, to) => {
+                let number = from + (self.pet.random() * (to - from + 1) as f32) as u32;
+                self.tell(format!("{}!", number.min(to)));
+            }
+            Request::Inbox { important } => return vec![Deed::Inbox { important }],
+            Request::Reply(text) => return vec![Deed::Reply(text)],
+            Request::Call { pick_up } => return vec![Deed::Call { pick_up }],
             Request::Pomodoro => self.toggle_pomodoro(now),
             Request::Stopwatch => self.toggle_stopwatch(now),
             Request::Sleep => {
@@ -652,19 +744,20 @@ impl Companion {
             }
             Request::Wake => self.say("I'm awake!"),
             Request::Stop => {
+                self.game = None;
                 self.dismiss();
                 return vec![Deed::Stop];
             }
-            Request::TellTime => self.say(format!("It's {}", crate::format_time(now.local()))),
+            Request::TellTime => self.tell(format!("It's {}", crate::format_time(now.local()))),
             Request::TellBattery => match self.battery {
-                Some((percent, _)) => self.say(format!("Battery is at {percent}%")),
+                Some((percent, _)) => self.tell(format!("Battery is at {percent}%")),
                 None => self.say("I can't tell"),
             },
             Request::WeatherIn(place) => return vec![Deed::Weather(place)],
             Request::TellWeather => match self.sky.weather(now.unix).map(Weather::describe) {
                 Some(text) => {
                     self.sky.show();
-                    self.say(text);
+                    self.tell(text);
                 }
                 None => self.say("I don't know yet. Is your town set in my app?"),
             },
@@ -745,17 +838,18 @@ impl Companion {
             }
         }
         self.poll_planner(now, visible, &mut news);
+        news.aloud = std::mem::take(&mut self.is_telling);
         news
     }
 
     fn advance_toss(&mut self, dt: f32) {
         let Some(toss) = &mut self.toss else { return };
-        let (landed, heads) = (toss.advance(dt), toss.heads);
+        let (landed, says) = (toss.advance(dt), toss.says.clone());
         if toss.is_over() {
             self.toss = None;
         }
         if landed {
-            self.say(if heads { "Heads!" } else { "Tails!" });
+            self.tell(says);
             self.pet.pose(State::Happy, 2.0);
         }
     }

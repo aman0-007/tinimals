@@ -288,7 +288,7 @@ class Hands(
         val text = screen.field?.typed.orEmpty()
         val app = screen.app
         val to = chats.title(screen)
-        if (chats.isChat(app) && text.isBlank()) cannot(R.string.nothing_to_send)
+        if (Chats.isChat(app) && text.isBlank()) cannot(R.string.nothing_to_send)
         return Question(context.getString(R.string.sending_to, to ?: nameOf(app))) {
             // Only what was agreed to: the same words to the same person.
             val now = until(patience) { it.app == app && it.sendButton != null }

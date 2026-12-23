@@ -6,6 +6,7 @@ mod character;
 mod clock;
 mod companion;
 mod diary;
+mod games;
 mod hindi;
 mod launch;
 mod lessons;

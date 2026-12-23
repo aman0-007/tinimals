@@ -116,7 +116,7 @@ const HINT: &str = "zara jara please plz jaldi ab abhi mera meri mere";
 const HINDI: &str = "karo karna kariye kijiye kardo kholo khol kholna kholiye kholdo bhejo bhej bhejna bhejdo bhejiye bolo kaho likho \
     batao jao jaao jaiye chalo aao neeche nichey upar uper oopar peeche wapas vapas jalao jalado bujhao band chalu chalao dabao dabaye \
     khincho kheecho khicho kheench nikalo padho sunao suno sunna sunte dikhao mitao hatao badhao badha ghatao ruko rukja chup nacho \
-    naacho kudo khao ghumo palto khelo dahado hilao uchalo mausam mosam barish baarish gana gaana gaane bajao baja agla pichla sikka kitne kitni kitna baje samay lagao yaad haan nahi nahin mat rehne bas lo";
+    naacho kudo khao ghumo palto khelo dahado hilao uchalo mausam mosam barish baarish gana gaana gaane bajao baja agla pichla sikka kitne kitni kitna baje samay lagao yaad haan nahi nahin mat rehne bas lo naya naye uthao kaato";
 
 const NUMBERS: [(&str, u32); 19] = [
     ("ek", 1), ("do", 2), ("teen", 3), ("char", 4), ("chaar", 4), ("paanch", 5), ("chhe", 6), ("chah", 6), ("saat", 7), ("aath", 8),
@@ -223,6 +223,18 @@ fn simple(words: &[Word], has: &dyn Fn(&str) -> bool) -> Option<String> {
             () if named.is_empty() => is("play music"),
             () => Some(format!("play {}", named.join(" "))),
         };
+    }
+    if has("pasa paasa") {
+        return is("roll a dice");
+    }
+    if has("phone call fon") && has("uthao utha uthaao") {
+        return is("answer the call");
+    }
+    if has("phone call fon") && has("kaato kato kaat kaatdo kat") {
+        return is("reject the call");
+    }
+    if has("naye naya koi") && has("message messages msg") && has("aaya aaye hai hain") {
+        return is("any new messages");
     }
     if has("sikka") {
         return is("flip a coin");

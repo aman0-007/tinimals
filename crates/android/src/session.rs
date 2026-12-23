@@ -37,6 +37,10 @@ pub enum Command {
     Aim,
     Snap,
     FlipCoin,
+    RollDie,
+    PlayHands,
+    GuessNumber,
+    Fortune,
     /// Its own special move.
     Trick,
     /// The user is back.
@@ -236,6 +240,10 @@ impl Session {
             Command::Visit { now: weather } => c.visit(weather),
             Command::Weather { now: weather } => c.set_weather(weather, now),
             Command::FlipCoin => c.flip_coin(),
+            Command::RollDie => c.roll_die(),
+            Command::PlayHands => c.play_hands(now),
+            Command::GuessNumber => c.guess_number(now),
+            Command::Fortune => c.tell_fortune(),
             Command::Flashlight { on } => c.set_flashlight(on),
             Command::Listen { words } => c.listen(words),
             Command::Think => c.think(),

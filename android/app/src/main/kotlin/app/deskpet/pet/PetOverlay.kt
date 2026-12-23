@@ -73,7 +73,7 @@ class PetOverlay(
         val screen = usableScreen()
         if (view.character != brain.character) {
             view.character = brain.character
-            coin.sheet = brain.character.coin
+            coin.coin = brain.character.coin
         }
         val scale = brain.settings.size.scale(context.resources.displayMetrics.density)
         if (screen != this.screen || scale != this.scale) {
@@ -154,10 +154,10 @@ class PetOverlay(
 
     override fun onTap() {
         menu.close()
-        if (brain.isListening) brain.stopListening() else brain.poke()
+        brain.poke()
     }
 
-    override fun onDoubleTap() = ListenActivity.open(context)
+    override fun onDoubleTap() = ListenActivity.open(context, session = true)
 
     override fun onHold() = menu.open(petArea(), screen)
 

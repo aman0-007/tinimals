@@ -12,6 +12,8 @@ sealed interface Step {
     class Find(val text: String) : Step
     /** Closes the app with this package name, or whichever is in front. */
     class Close(val app: String? = null, val name: String? = null) : Step
+    /** Does something the user has to agree to first, without touching any app. */
+    class Agree(val question: Question) : Step
     /** Finds its own way, looking at the screen after each move. */
     class Pursue(val pilot: Pilot) : Step
 }
@@ -42,7 +44,7 @@ class Errands(
     }
 
     private class Stopped : RuntimeException()
-    private class Pending(val question: Question, val rest: List<Step>, val rescue: Rescue?)
+    private class Pending(val question: Question, val rest: List<Step>, val rescue: Rescue?, val needsHands: Boolean = true)
 
     private var pending: Pending? = null
 
@@ -52,6 +54,7 @@ class Errands(
 
     /** Main thread only. */
     private var running = 0
+    val isBusy get() = running > 0 || pending != null
 
     /**
      * Begins at once, or as soon as everything asked before is done. If a step
@@ -62,6 +65,10 @@ class Errands(
         val first = steps.takeWhile { it is Step.Do && (running == 0 || it.opens == null) }.map { it as Step.Do }
         first.forEach { it.act() }
         val rest = steps.drop(first.size)
+        (rest.firstOrNull() as? Step.Agree)?.takeIf { running == 0 }?.let {
+            pending = Pending(it.question, rest.drop(1), rescue, needsHands = false)
+            return report.onQuestion(it.question.about)
+        }
         if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens, rescue)
     }
 
@@ -69,7 +76,14 @@ class Errands(
     fun answer(yes: Boolean): Boolean {
         val pending = pending ?: return false
         forget()
-        if (yes) run(pending.rest, null, pending.rescue, pending.question)
+        if (!yes) return true
+        if (pending.needsHands) run(pending.rest, null, pending.rescue, pending.question) else try {
+            pending.question.act()
+            report.onSent()
+            if (pending.rest.isNotEmpty()) run(pending.rest, null, pending.rescue)
+        } catch (e: CannotDo) {
+            report.onFailure(e.message.orEmpty())
+        }
         return true
     }
 
@@ -141,6 +155,7 @@ class Errands(
             }
             is Step.Find -> hands.find(step.text)
             is Step.Close -> hands.close(step.app, step.name)
+            is Step.Agree -> return step.question
             is Step.Use -> return hands.perform(step.touch)
             is Step.Pursue -> return step.pilot.fly(hands) { carryOut(hands, it, started) }
         }

@@ -17,7 +17,7 @@ class Picture {
     /** Brightness of the headlamp from 1 to 3, or 0 without one. */
     val lamp get() = raw[5].toInt()
 
-    /** Cell of the coin sheet, or -1 without a coin. */
+    /** Cell of the coin sheet or, counted on from there, of toys.png; -1 for nothing. */
     val coin get() = raw[6].toInt()
 
     /** How far the coin is above the pet, in sprite pixels. */
@@ -32,8 +32,8 @@ data class Speech(val text: String, val isTicker: Boolean)
 
 data class Ring(val text: String, val isAlarm: Boolean)
 
-/** [signature] is true when the pet begins its own special move. */
-data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val save: Boolean)
+/** [signature] is true when the pet begins its own special move, [aloud] when the speech is an answer to be heard. */
+data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val aloud: Boolean, val save: Boolean)
 
 data class Status(
     val feeling: String,
@@ -73,6 +73,11 @@ sealed interface Deed {
     /** Show this question, and pass on the yes or no. */
     data class Ask(val text: String) : Deed
     data object Stop : Deed
+    /** Tell what other apps reported, or only what matters. */
+    data class Inbox(val important: Boolean) : Deed
+    /** Answer the latest message. */
+    data class Reply(val text: String) : Deed
+    data class Call(val pickUp: Boolean) : Deed
     data class Use(val touch: Touch) : Deed
     data class Play(val music: Music) : Deed
     data class Open(val launch: Launch) : Deed
@@ -168,6 +173,10 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun startTimer(minutes: Int) = answer("timer", "minutes" to minutes)
     fun remove(index: Int) = run("remove", "index" to index)
     fun flipCoin() = run("flip_coin")
+    fun rollDie() = run("roll_die")
+    fun playHands() = run("play_hands")
+    fun guessNumber() = run("guess_number")
+    fun tellFortune() = run("fortune")
     fun aim() = run("aim")
     fun snap() = run("snap")
     fun setFlashlight(on: Boolean) = run("flashlight", "on" to on)
@@ -304,6 +313,7 @@ private fun readNews(json: JSONObject) = News(
     ring = json.optJSONObject("ring")?.let { Ring(it.getString("text"), it.getBoolean("alarm")) },
     unseen = json.getJSONArray("unseen").strings(),
     signature = json.getBoolean("signature"),
+    aloud = json.getBoolean("aloud"),
     save = json.getBoolean("save"),
 )
 
@@ -316,6 +326,9 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("launch") -> Deed.Open(readLaunch(json.getJSONObject("launch")))
     json is JSONObject && json.has("weather") -> Deed.Weather(json.getString("weather"))
     json is JSONObject && json.has("session") -> Deed.Session(json.getBoolean("session"))
+    json is JSONObject && json.has("inbox") -> Deed.Inbox(json.getJSONObject("inbox").getBoolean("important"))
+    json is JSONObject && json.has("reply") -> Deed.Reply(json.getString("reply"))
+    json is JSONObject && json.has("call") -> Deed.Call(json.getJSONObject("call").getBoolean("pick_up"))
     json is JSONObject && json.has("ask") -> Deed.Ask(json.getString("ask"))
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
