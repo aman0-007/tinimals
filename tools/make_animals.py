@@ -120,6 +120,7 @@ class Fox:
     feet = ((13, 1), (23, 1), (10, 0), (20, 0))  # where the legs are, and which are the far ones
     hand = None      # a raised paw, if it looks different from the feet
     sleeve = None    # and the arm it belongs to
+    wool = (44, 122, 140, 255), (30, 88, 106, 255)  # its sweater
 
     def tail(self, c, y, sway=0, x=0):
         """Standing. sway moves the tip down (+) or up (-)."""
@@ -163,7 +164,7 @@ class Panda(Fox):
     name = "Panda"
     fur, shade, light = (240, 240, 236, 255), (190, 194, 206, 255), (255, 255, 255, 255)
     pale, paw = (255, 255, 255, 255), (48, 46, 58, 255)
-    leg = paw
+    leg = shoulders = paw
     patch, lash = (66, 62, 78, 255), (226, 226, 232, 255)
 
     def tail(self, c, y, sway=0, x=0):
@@ -526,6 +527,7 @@ class Benny(Fox):
     cheek = (226, 124, 96, 255)
     hair, curl = (58, 40, 44, 255), (92, 64, 62, 255)
     jumper, sleeve, trousers = (42, 150, 150, 255), (30, 118, 124, 255), (66, 74, 112, 255)
+    wool = (206, 62, 72, 255), (150, 40, 56, 255)
     pack, flap, mat = (232, 146, 52, 255), (190, 104, 36, 255), (150, 196, 92, 255)
 
     def ears(self, c, x, y, droop):
@@ -1668,6 +1670,235 @@ def cheer(i):
     return c
 
 
+# What the season brings.
+
+SNOW, SHADOW, WOOD = (250, 252, 255, 255), (196, 214, 238, 255), (222, 172, 74, 255)
+WATER, SICK = (120, 184, 250, 255), (150, 196, 74, 255)
+
+
+def snowfall(c, i, count=7):
+    """Flakes that sink from cell to cell, over snow on the ground."""
+    for k in range(count):
+        c.px(-4 + 6 * k + (i + k) % 2, -4 + (k * 7 + 3 * i) % 26, SNOW)
+    return c
+
+
+def drift(c, x0, x1):
+    c.box((x0, 27, x1, 28), SNOW); c.d.line([(x0 + 1, 26), (x1 - 2, 26)], fill=SNOW); c.d.line([(x0, 28), (x1, 28)], fill=SHADOW)
+    return c
+
+
+def sphere(c, x, y, size, colour=SNOW, shade=SHADOW):
+    c.oval((x, y, x + size, y + size), N); c.oval((x + 1, y + 1, x + size - 1, y + size - 1), colour)
+    c.d.arc((x + 1, y + 1, x + size - 1, y + size - 1), 10, 110, fill=shade)
+
+
+def snowball(i):
+    """Packs one, throws it, and it bursts."""
+    c = drift(holding(i, ("half", "open", "glad", "glad")[i], (20, 5, 15, 12)[i], nod=(2, 0, 0, 0)[i]), 27, 39)
+    if i < 2:
+        sphere(c, 25, (16, 1)[i], 6)
+    elif i == 2:
+        sphere(c, 34, 7, 6); c.d.line([(29, 9), (32, 9)], fill=SHADOW); c.d.line([(30, 12), (32, 12)], fill=SHADOW)
+    else:
+        sparks(c, ((38, 6), (40, 9), (37, 11), (39, 13), (34, 8), (35, 5), (40, 4), (36, 14)), SNOW)
+    return snowfall(c, i)
+
+
+def snowman(i):
+    """Grows from cell to cell, until it has a hat and a carrot."""
+    c = holding(i, ("half", "open", "glad", "glad")[i], (18, 13, 9, 6)[i])
+    sphere(c, 27, 17, 11)
+    if i:
+        sphere(c, 29, 10, 8)
+    if i > 1:
+        sphere(c, 30, 4, 7)
+        c.px(32, 7, N); c.px(35, 7, N); c.box((34, 8, 37, 8), ORANGE)
+        c.box((30, 11, 36, 12), RED); c.px(33, 14, N); c.px(33, 20, N); c.px(33, 23, N)
+        c.box((29, 4, 38, 4), N); c.box((31, 0, 36, 4), N); c.box((31, 3, 36, 3), RED)
+    return snowfall(drift(c, 26, 40), i)
+
+
+def shiver(i):
+    """Teeth chattering, with its breath in the cold air."""
+    c = sit(0, "shut", (0, 1)[i], nod=2 + i, droop=True).moved((-1, 0)[i])
+    x, y = c.head
+    c.box((x + 5, y + 9, x + 10, y + 10), WHITE); c.d.line([(x + 6 + i, y + 9), (x + 6 + i, y + 10)], fill=N); c.d.line([(x + 9 - i, y + 9), (x + 9 - i, y + 10)], fill=N)
+    c.px(x + 2, y + 8, WATER); c.px(x + 12, y + 8, WATER)
+    puff = ((34, 15), (35, 14), (36, 15), (37, 16)) if i else ((34, 16), (36, 14), (38, 13), (37, 15), (39, 15))
+    sparks(c, puff, SILVER)
+    return sparks(c, ((3, 10 + i), (4, 14 - i), (36, 21 + i), (38, 24 - i)), Z)
+
+
+def cocoa(i):
+    """A mug that steams, a sip, and a warm belly."""
+    c = holding(i, ("half", "shut", "glad")[i], (18, 13, 18)[i], nod=(1, 0, 0)[i])
+    x, y = (27, 15) if i != 1 else (26, 10)
+    c.box((x, y, x + 7, y + 8), N); c.box((x + 1, y + 1, x + 6, y + 7), RED); c.box((x + 1, y + 1, x + 6, y + 1), BROWN)
+    c.box((x + 1, y + 4, x + 6, y + 4), WHITE); c.d.line([(x + 8, y + 2), (x + 9, y + 3), (x + 9, y + 5), (x + 8, y + 6)], fill=N)
+    if i != 1:
+        for k, dx in enumerate((1, 4, 6)):
+            sparks(c, ((x + dx, y - 2 - (k + i) % 2), (x + dx + 1, y - 4 - (k + i) % 2), (x + dx, y - 6)), WHITE)
+    if i == 2:
+        sparks(c, ((25, 5), (24, 4), (26, 4), (24, 5), (26, 5), (25, 6)), PINK)
+    return c
+
+
+def sweat(i):
+    """Tongue out in the heat, and a wipe over the forehead."""
+    c = sit(i % 2, ("half", "half", "shut")[i], -1, nod=2 + i % 2, droop=True, mouth=True)
+    x, y = c.head
+    c.box((x + 7, y + 10, x + 9, y + 12), N); c.box((x + 7, y + 10, x + 8, y + 11 + i % 2), P)
+    if i == 2:
+        arm(c, x + 10, y - 1)
+    c.glaze("ellipse", (x + 1, y + 6, x + 4, y + 9), (255, 90, 70, 110)); c.glaze("ellipse", (x + 10, y + 6, x + 13, y + 9), (255, 90, 70, 110))
+    for k, (dx, dy) in enumerate(((-3, 0), (16, -1), (18, 5), (-5, 6))):
+        dy += 2 * ((i + k) % 3)
+        c.box((x + dx, y + dy, x + dx + 1, y + dy + 1), WATER); c.px(x + dx, y + dy - 1, WATER)
+    return c
+
+
+def fan(i):
+    """Cools its face in front of a small fan."""
+    c = sit(1, "glad", i % 2, nod=-1).moved(-6)
+    c.box((32, 20, 34, 27), N); c.box((28, 27, 38, 28), N); c.box((29, 27, 37, 27), BLUE)
+    c.oval((26, 6, 40, 20), N); c.oval((27, 7, 39, 19), (214, 232, 250, 255))
+    for k in range(3):
+        a = 2 * math.pi * (k / 3 + i / 9)
+        x, y = 33 + 4 * math.cos(a), 13 + 4 * math.sin(a)
+        c.d.line([(33, 13), (round(x), round(y))], fill=BLUE, width=3)
+    c.box((32, 12, 34, 14), YELLOW)
+    for y in (9, 13, 17):
+        c.d.line([(22 + (i + y) % 3, y), (24 + (i + y) % 3, y)], fill=WHITE)
+    return c
+
+
+def ice_cream(i):
+    """A lick, another one, and it goes to the head."""
+    c = holding(i, ("open", "shut", "wide")[i], 17, nod=(0, 1, 0)[i])
+    c.poly([(25, 13), (33, 13), (29, 22)], N); c.poly([(27, 14), (31, 14), (29, 20)], WOOD)
+    for x, y, colour in ((25, 7, PINK), (28, 4 + 2 * (i > 0), BONE))[:3 - (i == 2)][: 2 if i < 2 else 1]:
+        sphere(c, x, y, 7, colour, (220, 150, 150, 255) if colour == PINK else DUST)
+    if i == 1:
+        c.px(24, 11, P); c.px(25, 11, P)
+    if i == 2:
+        x, y = c.head
+        sparks(c, ((x + 2, y - 5), (x + 3, y - 4), (x + 7, y - 6), (x + 7, y - 5), (x + 12, y - 5), (x + 11, y - 4)), Z)
+    return c
+
+
+def puddle(i):
+    """Jumps in with all four, and it splashes."""
+    c = (stand(1, "glad"), stand(-1, "glad", -1, ((-2, 2), (2, 2), (-2, 2), (2, 2))).moved(0, -4), stand(1, "shut", 1), stand(0, "glad", -1))[i]
+    c.box((2, 28, 35, 28), WATER)
+    c.d.line([(5, 28), (9, 28)], fill=WHITE); c.d.line([(25, 28), (28, 28)], fill=WHITE)
+    drops = (), (), ((0, 22), (3, 17), (-3, 25), (6, 13), (35, 21), (38, 17), (36, 25), (33, 12), (40, 23)), ((-3, 20), (1, 13), (38, 22), (36, 14))
+    for x, y in drops[i]:
+        c.box((x, y, x + 1, y + 1), WATER); c.px(x, y - 1, WHITE)
+    return c
+
+
+def boat(i):
+    """A paper boat sets sail on the rain water."""
+    c = holding(i, ("half", "open", "glad", "glad")[i], (20, 21, 14, 10)[i], nod=(2, 2, 1, 0)[i])
+    c.box((22, 27, 41, 28), WATER); c.d.line([(24 + i, 27), (27 + i, 27)], fill=WHITE); c.d.line([(35 - i, 28), (38 - i, 28)], fill=WHITE)
+    x, y = (26, 27, 29, 31)[i], (21, 22, 21, 22)[i]
+    c.poly([(x, y), (x + 9, y), (x + 7, y + 4), (x + 2, y + 4)], N); c.poly([(x + 2, y + 1), (x + 7, y + 1), (x + 6, y + 3), (x + 3, y + 3)], WHITE)
+    c.poly([(x + 5, y - 6), (x + 1, y), (x + 8, y)], N); c.poly([(x + 5, y - 4), (x + 3, y - 1), (x + 6, y - 1)], RED)
+    for k in range(5):
+        c.d.line([(-3 + 9 * k, -4 + (k + i) % 3 * 3), (-4 + 9 * k, -2 + (k + i) % 3 * 3)], fill=WATER)
+    return c
+
+
+def falling_leaf(i):
+    """Watches a leaf come down, right onto its head."""
+    c = sit(i % 2, ("up", "up", "up", "glad")[i], i % 2, nod=(-1, -1, 0, 1)[i])
+    x, y = ((4, -4), (30, -2), (12, 0), (c.head[0] + 4, c.head[1] - 4))[i]
+    leaf = ("..oo.\n.oror\norro.\n.do..", ".oo..\noroo.\n.orro\n..od.")[i % 2]
+    c.art(x, y, leaf, INK)
+    for px, py, colour in ((1, 27, RED), (4, 28, YELLOW), (33, 27, ORANGE), (36, 28, RED), (30, 28, YELLOW)):
+        c.box((px, py, px + 1, py), colour)
+    return c
+
+
+# For the festivals.
+
+def present(i):
+    """Shakes it, listens, and a star comes out."""
+    c = holding(i, ("open", "wide", "glad")[i], (20, 19, 12)[i])
+    y = (17, 15, 17)[i]
+    c.box((27, y, 38, y + 11), N); c.box((28, y + 1, 37, y + 10), GREEN); c.box((32, y, 33, y + 10), RED); c.box((28, y + 5, 37, y + 6), RED)
+    if i < 2:
+        c.box((29, y - 2, 31, y - 1), RED); c.box((34, y - 2, 36, y - 1), RED); c.box((32, y - 1, 33, y - 1), YELLOW)
+        return c if i == 0 else sparks(c, ((25, 14), (24, 18), (40, 14), (41, 18)), WHITE)
+    c.box((26, 15, 39, 17), N); c.box((27, 16, 38, 16), BROWN)
+    c.poly([(33, 2), (35, 6), (39, 7), (36, 10), (37, 14), (33, 12), (29, 14), (30, 10), (27, 7), (31, 6)], N)
+    c.poly([(33, 4), (34, 7), (37, 8), (35, 10), (35, 12), (33, 11), (31, 12), (31, 10), (29, 8), (32, 7)], YELLOW)
+    return sparks(c, ((25, 3), (40, 3), (41, 11), (24, 9)), PALE_GOLD)
+
+
+def sparkler(i):
+    """Holds a stick that rains light."""
+    c = holding(i, "glad", 15)
+    c.d.line([(27, 15), (33, 6)], fill=SILVER)
+    for k in range(10):
+        a, far = 2 * math.pi * (k + i / 3) / 10, 3 + (k + i) % 3 * 2
+        sparks(c, ((round(33 + far * math.cos(a)), round(5 + far * math.sin(a))),), (YELLOW, WHITE, ORANGE)[(k + i) % 3])
+    c.box((32, 4, 34, 6), WHITE)
+    return sparks(c, ((31 + i, 17), (35, 19 + i), (38 - i, 15 + i)), YELLOW)
+
+
+def powder(i):
+    """Throws colours into the air."""
+    c = holding(i, ("open", "glad", "glad")[i], (19, 6, 9)[i])
+    if i == 0:
+        c.oval((25, 14, 35, 22), N); c.oval((26, 15, 34, 21), WOOD); c.oval((26, 13, 34, 17), PINK)
+        return c
+    for k in range(30 if i == 1 else 40):
+        a, far = k * 2.4, (2 + k / 5, 3 + k / 4.2)[i - 1]
+        x, y = round((32, 27)[i - 1] + far * 1.1 * math.cos(a)), round((4, 5)[i - 1] + far * math.sin(a) * 0.8)
+        if -6 < x < 40 and -6 < y < 28:
+            c.box((x, y, x + 1, y + (k % 3 == 0)), (PINK, YELLOW, GREEN, BLUE, VIOLET)[k % 5])
+    return c
+
+
+def flag(i):
+    """Waves a small flag in three colours."""
+    c = holding(i, "glad", 14)
+    c.d.line([(26, 20), (26, -4)], fill=N, width=2)
+    for x in range(28, 41):
+        y = -3 + round(math.sin((x - 28) / 2.2 + i * 2.1))
+        c.box((x, y - 1, x, y + 10), N)
+        for k, colour in enumerate(((255, 153, 51, 255), WHITE, (36, 138, 60, 255))):
+            if x < 40:
+                c.box((x, y + 3 * k, x, y + 3 * k + 2), colour)
+        if x in (33, 34):
+            c.box((x, y + 4, x, y + 5), (40, 60, 160, 255))
+    return c
+
+
+def sick(i):
+    """Shaken too much: turns green, and it all comes up again."""
+    c = sit((0, 1, 0, 1, 0, 1)[i], ("dizzy", "wide", "shut", "shut", "half", "glad")[i], -1, nod=(2, 1, 4, 5, 3, 0)[i], droop=i < 5, mouth=i in (2, 3))
+    c.moved(-5)
+    x, y = c.head
+    if i < 5:
+        c.glaze("ellipse", (x, y + 1, x + 13, y + 10), (*SICK[:3], (120, 170, 130, 130, 80)[i]))
+    if i == 0:
+        sparks(c, ((x + 3, y - 5), (x + 5, y - 6), (x + 8, y - 5), (x + 10, y - 6)), SICK)
+    if i == 1:  # it holds its breath
+        for ex in (x - 1, x + 10):
+            c.oval((ex, y + 6, ex + 4, y + 10), SICK)
+    if i > 1:
+        wide = (4, 7, 7, 7)[i - 2]
+        c.oval((31 - wide, 26, 31 + wide, 29), SICK); c.d.line([(29, 27), (32, 27)], fill=PALE)
+        c.px(28, 27, ORANGE); c.px(34, 28, ORANGE)
+    if i in (2, 3):
+        c.poly([(x + 7, y + 9), (x + 11, y + 9), (33, 27), (28, 27)], SICK); c.d.line([(x + 9, y + 10), (30, 26)], fill=PALE)
+        sparks(c, ((34, 20 + i), (36, 23), (25, 24)), SICK)
+    return c
+
+
 # One more that only each of them knows.
 
 LEAVES = (214, 110, 40, 255), (232, 168, 58, 255), (178, 66, 42, 255)
@@ -1956,12 +2187,27 @@ def moves():
         "garden": Move(draw(garden, 4), [(0, 800), (1, 800), (2, 800), (3, 1700)], ["water the plant", "grow a flower", "plant a flower"], "It is growing!"),
         "stargaze": Move(draw(stargaze, 3), [(0, 900), (1, 900), (0, 700), (2, 1300)], ["look at the stars", "use your telescope", "telescope"], "Make a wish!"),
         "cheer": Move(draw(cheer, 2), each(2, 200, 7), ["cheer", "celebrate", "hooray"], "Hooray!"),
+        "snowball": Move(draw(snowball, 4), [(0, 700), (1, 350), (2, 180), (3, 900)] * 2, ["throw a snowball", "play in the snow", "snowball fight", "snowball"], "Snowball!"),
+        "snowman": Move(draw(snowman, 4), [(0, 1000), (1, 1000), (2, 1200), (3, 1800)], ["build a snowman", "make a snowman", "snowman"], "Do you like it?"),
+        "shiver": Move(draw(shiver, 2), each(2, 80, 18), ["shiver", "are you cold", "are you feeling cold"], "Brrr!"),
+        "cocoa": Move(draw(cocoa, 3), [(0, 1000), (1, 900), (0, 700), (1, 900), (2, 1500)], ["drink hot chocolate", "have a hot drink", "hot chocolate", "cocoa"], "So warm!"),
+        "sweat": Move(draw(sweat, 3), [(0, 350), (1, 350)] * 4 + [(2, 900), (0, 350), (1, 350)], ["sweat", "are you hot", "are you feeling hot"], "Phew, so hot!"),
+        "fan": Move(draw(fan, 3), each(3, 110, 13), ["cool down", "sit by the fan"], "Aaah, better!"),
+        "ice_cream": Move(draw(ice_cream, 3), [(0, 700), (1, 400)] * 3 + [(2, 1300)], ["eat ice cream", "have an ice cream", "ice cream"], "Brain freeze!"),
+        "puddle": Move(draw(puddle, 4), [(0, 400), (1, 260), (2, 220), (3, 450)] * 3, ["jump in the puddle", "splash around", "puddle"], "Splash!"),
+        "boat": Move(draw(boat, 4), [(0, 900), (1, 700), (2, 700), (3, 1000), (2, 500), (3, 1000)], ["make a paper boat", "sail your boat", "paper boat"], "Ahoy!"),
+        "falling_leaf": Move(draw(falling_leaf, 4), [(0, 600), (1, 600), (2, 600), (3, 1600)], ["catch a leaf", "falling leaf"]),
+        "present": Move(draw(present, 3), [(0, 900)] + [(1, 160), (0, 160)] * 4 + [(1, 700), (2, 1900)], ["open your present", "open a gift", "present"], "For me?"),
+        "sparkler": Move(draw(sparkler, 3), each(3, 110, 12), ["light a sparkler", "sparkler", "phuljhadi"], "So bright!"),
+        "powder": Move(draw(powder, 3), [(0, 800), (1, 300), (2, 1300)] * 2, ["play holi", "throw some colours", "throw colours"], "Colours for everyone!"),
+        "flag": Move(draw(flag, 3), each(3, 180, 9), ["wave the flag", "wave your flag"], "Hip hip hooray!"),
+        "sick": Move(draw(sick, 6), [(0, 900), (1, 600)] + [(2, 170), (3, 170)] * 4 + [(4, 1300), (5, 900)], ["throw up", "are you sick", "vomit"], "Bleurgh! Not so fast..."),
         "groove": Move(draw(groove, 4), each(4, 270, 6), ["vibe", "groove", "listen to music", "nod your head"]),
         **({"appear": Move(draw(time_back, 3), [(0, 200), (1, 200), (2, 900)], [])} if A.name == "Tocky" else {}),
     }
 
 
-# Clothes, one block of cells each, in the order of Outfit in the core.
+# Clothes, a sheet of the same cells each, in the order of Outfit in the core.
 
 def nightcap(c, x, y):
     c.poly([(x + 1, y + 1), (x + 12, y + 1), (x + 7, y - 6), (x + 2, y - 5)], BLUE)
@@ -2033,11 +2279,28 @@ def sun_wear(c, x, y):
     c.box((x + 7, y + 4, x + 8, y + 4), N); c.px(x + 13, y + 4, N); c.px(x + 2, y + 4, N)
 
 
-OUTFITS = nightcap, santa_hat, colours, diyas, rain_hat, winter_wear, sun_wear
+def sweater(c, x, y):
+    """Knitted over whatever can be seen of the body between the head and the legs."""
+    (wool, dark), light = A.wool, (240, 238, 226, 255)
+    is_curled_up = y > 15
+    body = {A.fur, A.shade, A.light, A.pale, *(getattr(A, part, A.fur) for part in ("jumper", "shoulders"))}
+    for px, py in c.dots():
+        dx, dy = px - x, py - y
+        is_face = -1 <= dx <= 14 and dy <= 10
+        is_covered = dx <= 1 and py <= 24 if is_curled_up else -9 <= dx <= 9 and 4 <= dy <= 15 and py <= 25
+        if is_covered and not is_face and c.under.at(px, py) in body:
+            c.px(px, py, light if dy % 5 == 1 or dy % 5 == 2 and px % 2 else dark if dy == 15 or py == 25 else wool)
+    for dx in range(3, 11):  # the collar
+        if c.under.at(x + dx, y + 11)[3]:
+            c.px(x + dx, y + 11, light if dx % 2 else dark)
+
+
+OUTFITS = nightcap, santa_hat, colours, diyas, rain_hat, winter_wear, sun_wear, sweater
 
 
 def dressed(frame, wear):
     c = Canvas()
+    c.under = frame
     if frame.head:
         wear(c, *frame.head)
     return c
@@ -2457,10 +2720,9 @@ for folder, A in ANIMALS.items():
     lay_out([headset(f) for f in cells]).save(out / "headset.png", optimize=True)
     heads, tails, metal = COINS[folder]
     coin(heads, tails, metal).save(out / "coin.png", optimize=True)
-    clothes = Image.new("RGBA", (sheet.width, sheet.height * len(OUTFITS)), CLEAR)
+    # One file each, as only what the pet wears is kept in memory.
     for i, wear in enumerate(OUTFITS):
-        clothes.paste(lay_out([dressed(f, wear) for f in cells]), (0, i * sheet.height))
-    clothes.save(out / "clothes.png", optimize=True)
+        lay_out([dressed(f, wear) for f in cells]).save(out / f"clothes{i + 1}.png", optimize=True)
     # The poses are the same for all, so their timing is too.
     (out / "character.toml").write_text("\n".join(
         [manifest.replace('name = "Fox"', f'name = "{A.name}"', 1), "", MARK, "", *for_fun]))

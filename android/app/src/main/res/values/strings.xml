@@ -290,7 +290,7 @@
     <string name="cannot_edit">That isn\'t possible in this text</string>
     <string name="cannot_brighten">Allow me to change the brightness in my app first</string>
     <string name="hands_brightness">Change the brightness</string>
-    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · read a book · fly a kite · look at the stars · roll a dice · rock paper scissors · guess the number · crystal ball · choose between tea and coffee · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
+    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · read a book · fly a kite · look at the stars · build a snowman · throw a snowball · eat ice cream · jump in the puddle · light a sparkler · roll a dice · rock paper scissors · guess the number · crystal ball · choose between tea and coffee · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
 
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>
@@ -332,9 +332,8 @@
     <string name="add">Add</string>
     <string name="remove">Remove %1$s</string>
     <string name="day">My pet\'s day</string>
-    <string name="mood">Feeling %1$s\nNow: %2$s\nEnergy %3$d%%, joy %4$d%%</string>
+    <string name="mood">Feeling %1$s, %2$s\nSeason: %3$s\nEnergy %4$d%%, joy %5$d%%</string>
     <string name="today">Today so far</string>
-    <string name="usual_day">Usual day</string>
     <string name="counts">Petted %1$dx, napped %2$dx</string>
     <string name="rest">Rest</string>
     <string name="out">Out</string>

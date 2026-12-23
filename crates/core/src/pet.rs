@@ -1,7 +1,7 @@
 //! The pet's behaviour and physics. Positions are in screen pixels and refer
 //! to the point between the pet's feet (bottom centre of the sprite).
 
-use crate::{Activity, Character, Feeling, Mood, Motion, Move, Routine, World};
+use crate::{Activity, Character, Feeling, Mood, Motion, Move, World};
 use std::time::Duration;
 
 const GRAVITY: f32 = 2400.0;
@@ -29,7 +29,29 @@ const JUMP_HEIGHTS: f32 = 1.1;
 const LEAP_WIDTHS: f32 = 2.2;
 /// A sideways stroke over the pet that is shorter than this rolls it over.
 const STROKE: f32 = 0.25;
+/// Left alone for this many seconds it finds itself something to do, and gets
+/// sleepy at its bedtime, which is a bit different every time.
+const WAITS: f32 = 60.0;
+const BEDTIME: f32 = 180.0;
+const MORE: f32 = 60.0;
+const MUSIC_KEEPS_UP: f32 = 4.0;
+const YAWN: f32 = 2.2;
+const YAWNS: u32 = 3;
+/// A nap lasts this long, and up to so much longer.
+const NAP: f32 = 480.0;
+const NAP_MORE: f32 = 720.0;
+/// How often it does something for fun when it is busy, how often that is for
+/// the season, and how often it follows the music.
+const FUN: f32 = 0.7;
+const IN_SEASON: f32 = 0.4;
 const FUN_WITH_MUSIC: f32 = 0.7;
+/// Being swung about wears off in about this many seconds. Further than
+/// `ROUGH_RIDE` body widths within that time now and then upsets its stomach,
+/// and a `WILD_RIDE` surely does.
+const RIDE: f32 = 0.4;
+const ROUGH_RIDE: f32 = 3.5;
+const WILD_RIDE: f32 = 10.0;
+const LEAST_UPSET: f32 = 0.3;
 const MOVING_TICK: f32 = 1.0 / 30.0;
 /// Physics never advances further than this in one step.
 const MAX_STEP: f32 = 1.0 / 60.0;
@@ -157,24 +179,31 @@ pub struct Pet {
     edge_peek: bool,
     /// How far to step back into view when it stops peeking.
     tucked: f32,
-    hour: u32,
+    /// Seconds since anybody took notice of it, and when that makes it sleepy.
+    alone: f32,
+    bedtime: f32,
+    yawns: u32,
+    is_dark: bool,
+    /// What it likes to do today, and at this time of the year.
+    festive: &'static [Move],
+    pastimes: &'static [Move],
+    /// What it did last for fun.
+    latest: Option<Move>,
+    /// How far it was carried just now, in body widths, and the most of it.
+    ride: f32,
+    roughest: f32,
+    is_queasy: bool,
     pub mood: Mood,
     rng: u64,
 }
 
-/// How often it does something for fun, whenever it looks for something to do.
-fn fun(feeling: Feeling, routine: Routine) -> f32 {
-    let mood = match feeling {
-        Feeling::Playful => 0.6,
-        Feeling::Happy | Feeling::Bored => 0.5,
-        Feeling::Calm => 0.45,
-        Feeling::Sleepy | Feeling::Grumpy => 0.0,
-    };
-    match routine {
-        Routine::Night => mood * 0.3,
-        Routine::Nap => mood * 0.6,
-        _ => mood,
-    }
+/// How the time without anybody goes by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Alone {
+    /// Somebody was here just now: it stays close, and waits.
+    NotYet,
+    Busy,
+    Drowsy,
 }
 
 impl Pet {
@@ -204,7 +233,16 @@ impl Pet {
             power: Power::Normal,
             edge_peek: false,
             tucked: 0.0,
-            hour: 10,
+            alone: 0.0,
+            bedtime: BEDTIME,
+            yawns: 0,
+            is_dark: false,
+            festive: &[],
+            pastimes: &[],
+            latest: None,
+            ride: 0.0,
+            roughest: 0.0,
+            is_queasy: false,
             mood: Mood::default(),
             rng: seed | 1,
         }
@@ -247,6 +285,7 @@ impl Pet {
     pub fn update(&mut self, dt: f32, world: &World, c: &Character) {
         self.animate(dt, c);
         self.left -= dt;
+        self.alone += dt;
         self.mood.pass(dt, self.state == State::Sleep, self.state.activity() == Activity::Active);
         match self.state {
             State::Walk => self.walk(WALK_WIDTHS, dt.min(0.1), world),
@@ -266,7 +305,10 @@ impl Pet {
                     rest -= step;
                 }
             }
-            State::Drag => self.stride += dt,
+            State::Drag => {
+                self.stride += dt;
+                self.ride *= (-dt / RIDE).exp();
+            }
             _ => {
                 if self.left <= 0.0 {
                     self.decide(c);
@@ -312,7 +354,38 @@ impl Pet {
         }
     }
 
-    /// Picks what to do next from the time of day and the mood.
+    /// Somebody spoke to it, touched it or needs it: it is wide awake.
+    pub fn notice(&mut self) {
+        self.stay_up(0.0);
+    }
+
+    /// Starts over as if it had been alone for `secs`.
+    fn stay_up(&mut self, secs: f32) {
+        self.alone = secs;
+        self.yawns = 0;
+        self.bedtime = BEDTIME + MORE * self.random();
+    }
+
+    fn alone(&self) -> Alone {
+        let bedtime = if self.music { MUSIC_KEEPS_UP } else { 1.0 } * self.bedtime;
+        match self.alone {
+            secs if secs < WAITS => Alone::NotYet,
+            secs if secs < bedtime && self.mood.feeling() != Feeling::Sleepy => Alone::Busy,
+            _ => Alone::Drowsy,
+        }
+    }
+
+    /// What it is up to, in words.
+    pub fn doing(&self) -> &'static str {
+        match (self.state, self.alone()) {
+            (State::Sleep, _) => "fast asleep",
+            (_, Alone::NotYet) => "waiting for you",
+            (_, Alone::Busy) => "keeping itself busy",
+            (_, Alone::Drowsy) => "getting sleepy",
+        }
+    }
+
+    /// Picks what to do next from the mood, and how long nobody was there.
     fn decide(&mut self, c: &Character) {
         if self.held {
             return self.rest();
@@ -323,63 +396,48 @@ impl Pet {
         if self.quiet {
             return self.enter(State::Sleep, f32::INFINITY);
         }
-        match self.state {
-            State::Yawn => return self.nap(),
-            // Waking up is followed by a good stretch.
-            State::Sleep => return self.enter(State::Stretch, STRETCH),
-            _ => {}
+        if std::mem::take(&mut self.is_queasy) && c.animations.contains_key(Move::Sick.name()) {
+            return self.perform(Move::Sick, c);
+        }
+        if self.state == State::Sleep {
+            // Up again by itself, for another round of play. A good stretch comes first.
+            self.stay_up(WAITS);
+            return self.enter(State::Stretch, STRETCH);
         }
         let peckish = self.power == Power::Charging && self.random() < 0.2;
         match self.power {
-            Power::Low if self.state != State::Tired => {
-                let secs = 15.0 + 20.0 * self.random();
-                return self.enter(State::Tired, secs);
-            }
-            Power::Low => return self.enter(State::Yawn, 2.2),
+            Power::Low => return self.save_power(),
             Power::Charging if peckish => return self.enter(State::Eat, EAT),
             _ => {}
         }
-        let routine = Routine::at(self.hour);
-        let feeling = self.mood.feeling();
-        // Not twice in a row, and not when it is late or in a bad mood.
-        let is_fit = !matches!(feeling, Feeling::Grumpy | Feeling::Sleepy) && !matches!(self.state, State::Do(_));
-        if is_fit && self.music && self.random() < FUN_WITH_MUSIC {
-            let m = if self.random() < 0.5 { Move::Dance } else { Move::Groove };
-            return self.perform(m, c);
+        let alone = self.alone();
+        if alone == Alone::Drowsy {
+            return self.doze_off();
         }
-        if is_fit && self.random() < fun(feeling, routine) {
-            let is_mealtime = matches!(self.hour, 8 | 13 | 20);
-            let roll = self.random();
-            if let Some(m) = Move::pick(c, roll, feeling, is_mealtime, routine == Routine::Night, self.gravity && !self.paused) {
+        let feeling = self.mood.feeling();
+        if feeling == Feeling::Grumpy {
+            return self.enter(State::Grumpy, 6.0);
+        }
+        // Not twice in a row.
+        if alone == Alone::Busy && !matches!(self.state, State::Do(_)) && self.random() < FUN {
+            if let Some(m) = self.pick(feeling, c) {
                 self.facing_left ^= self.random() < 0.3;
+                self.latest = Some(m);
                 return self.perform(m, c);
             }
         }
-        // Chances for: rest, sit, groom, walk, run, stretch, sleep.
-        let mut odds: [f32; 7] = match routine {
-            Routine::Morning => [4.0, 2.0, 3.0, 5.0, 0.5, 3.0, 0.3],
-            Routine::Exploring => [4.0, 2.0, 1.0, 8.0, 1.0, 0.5, 0.2],
-            Routine::Nap => [2.0, 4.0, 1.5, 2.0, 0.0, 0.5, 4.0],
-            Routine::Playtime => [3.0, 1.5, 1.0, 6.0, 3.0, 0.5, 0.2],
-            Routine::Evening => [3.0, 6.0, 3.0, 2.5, 0.2, 0.5, 1.0],
-            Routine::Night => [1.0, 2.0, 0.5, 0.5, 0.0, 0.3, 8.0],
+        // Chances for: rest, sit, groom, walk, run, stretch.
+        let mut odds: [f32; 6] = match alone {
+            Alone::NotYet => [5.0, 4.0, 1.5, 2.5, 0.0, 0.5],
+            _ => [2.0, 1.5, 1.0, 5.0, 1.5, 0.5],
         };
         match feeling {
-            Feeling::Playful => odds[4] += 3.0,
-            Feeling::Sleepy => {
-                odds[4] = 0.0;
-                odds[6] += 6.0;
-            }
-            Feeling::Bored => odds[1] += 4.0,
-            Feeling::Grumpy => return self.enter(State::Grumpy, 6.0),
-            Feeling::Happy | Feeling::Calm => {}
+            Feeling::Playful => odds[4] += 1.5,
+            Feeling::Bored => odds[1] += 3.0,
+            _ => {}
         }
         if !self.gravity || self.paused {
             (odds[3], odds[4]) = (0.0, 0.0);
-        }
-        // Never sleeps again right after getting up.
-        if self.state == State::Stretch {
-            odds[6] = 0.0;
         }
         let mut roll = self.random() * odds.iter().sum::<f32>();
         let pick = odds.iter().position(|o| {
@@ -388,7 +446,7 @@ impl Pet {
         });
         let more = self.random();
         match pick {
-            Some(1) => self.enter(State::Sit, 6.0 + 14.0 * more),
+            Some(1) => self.enter(State::Sit, 4.0 + 8.0 * more),
             Some(2) => self.enter(State::Groom, 2.3 + 3.0 * more),
             Some(3) | Some(4) => {
                 self.facing_left = self.random() < 0.5;
@@ -399,8 +457,49 @@ impl Pet {
                 }
             }
             Some(5) => self.enter(State::Stretch, STRETCH),
-            Some(6) => self.enter(State::Yawn, 2.2),
             _ => self.rest(),
+        }
+    }
+
+    /// Something for fun: to the music, for the season, or whatever suits the mood.
+    fn pick(&mut self, feeling: Feeling, c: &Character) -> Option<Move> {
+        if self.music && self.random() < FUN_WITH_MUSIC {
+            return Some(if self.random() < 0.5 { Move::Dance } else { Move::Groove });
+        }
+        let lists = [self.festive, self.pastimes];
+        let list = if lists[0].is_empty() || self.random() < 0.5 { lists[1] } else { lists[0] };
+        if !list.is_empty() && self.random() < IN_SEASON {
+            let m = list[((self.random() * list.len() as f32) as usize).min(list.len() - 1)];
+            let is_fit = !(m == Move::Kite && self.is_dark) && c.animations.contains_key(m.name());
+            if is_fit && self.latest != Some(m) {
+                return Some(m);
+            }
+        }
+        let roll = self.random();
+        Move::pick(c, roll, feeling, self.is_dark, self.gravity && !self.paused)
+    }
+
+    /// Yawns, blinks, yawns again, and is gone.
+    fn doze_off(&mut self) {
+        if self.state != State::Yawn {
+            self.yawns += 1;
+            self.enter(State::Yawn, YAWN);
+        } else if self.yawns < YAWNS {
+            let secs = 3.0 + 4.0 * self.random();
+            self.enter(State::Sit, secs);
+        } else {
+            self.nap();
+        }
+    }
+
+    fn save_power(&mut self) {
+        match self.state {
+            State::Tired => self.enter(State::Yawn, YAWN),
+            State::Yawn if self.alone() == Alone::Drowsy => self.nap(),
+            _ => {
+                let secs = 15.0 + 20.0 * self.random();
+                self.enter(State::Tired, secs);
+            }
         }
     }
 
@@ -438,12 +537,7 @@ impl Pet {
     }
 
     fn nap(&mut self) {
-        let (least, more) = match Routine::at(self.hour) {
-            Routine::Night => (900.0, 1800.0),
-            Routine::Nap => (240.0, 600.0),
-            _ => (40.0, 100.0),
-        };
-        let secs = least + more * self.random();
+        let secs = NAP + NAP_MORE * self.random();
         self.enter(State::Sleep, secs);
     }
 
@@ -524,18 +618,22 @@ impl Pet {
     }
 
     pub fn grab(&mut self, px: f32, py: f32) {
+        self.notice();
         self.grab = (self.x - px, self.y - py);
         (self.vx, self.vy) = (0.0, 0.0);
+        (self.ride, self.roughest, self.is_queasy) = (0.0, 0.0, false);
         self.enter(State::Drag, f32::INFINITY);
     }
 
     pub fn drag_to(&mut self, px: f32, py: f32) {
         if self.state == State::Drag {
-            let nx = px + self.grab.0;
+            let (nx, ny) = (px + self.grab.0, py + self.grab.1);
+            self.ride += (nx - self.x).hypot(ny - self.y) / self.w;
+            self.roughest = self.roughest.max(self.ride);
             if (nx - self.x).abs() > 2.0 {
                 self.facing_left = nx < self.x;
             }
-            (self.x, self.y) = (nx, py + self.grab.1);
+            (self.x, self.y) = (nx, ny);
         }
     }
 
@@ -545,6 +643,7 @@ impl Pet {
         if self.state != State::Drag {
             return;
         }
+        self.notice();
         if self.edge_peek && vx.hypot(vy) < ROUGH && self.is_at_edge(world) {
             return self.peek(world);
         }
@@ -560,17 +659,21 @@ impl Pet {
         if vx.hypot(vy) > ROUGH {
             self.mood.thrown();
         }
+        let upset = LEAST_UPSET + (1.0 - LEAST_UPSET) * (self.roughest - ROUGH_RIDE) / (WILD_RIDE - ROUGH_RIDE);
+        self.is_queasy = self.roughest > ROUGH_RIDE && self.random() < upset;
         if self.gravity {
             self.vx = vx.clamp(-MAX_SPEED, MAX_SPEED);
             self.vy = vy.clamp(-MAX_SPEED, MAX_SPEED);
             self.enter(State::Fall, f32::INFINITY);
         } else {
             self.rest();
+            self.decide(c);
         }
     }
 
     /// A click without dragging. Returns what the pet has to say about it.
     pub fn poke(&mut self) -> Option<&'static str> {
+        self.notice();
         if self.state == State::Sleep {
             self.mood.woken();
             self.enter(State::Stretch, STRETCH);
@@ -583,7 +686,7 @@ impl Pet {
                 return Some("Hmph.");
             }
             Feeling::Sleepy => {
-                self.enter(State::Yawn, 2.2);
+                self.enter(State::Yawn, YAWN);
                 return Some("So sleepy...");
             }
             Feeling::Playful => "Let's play!",
@@ -617,7 +720,7 @@ impl Pet {
         if on != self.quiet {
             self.quiet = on;
             if on && !matches!(self.state, State::Drag | State::Fall | State::Peek) {
-                self.enter(State::Yawn, 2.2);
+                self.enter(State::Yawn, YAWN);
             } else if !on {
                 self.wake();
             }
@@ -645,8 +748,9 @@ impl Pet {
         }
     }
 
-    /// Shows `state` for `secs`, unless the pet is in the air.
+    /// Shows `state` for `secs` to somebody, unless the pet is in the air.
     pub(crate) fn pose(&mut self, state: State, secs: f32) {
+        self.notice();
         if !matches!(self.state, State::Drag | State::Fall) {
             self.enter(state, secs);
         }
@@ -674,8 +778,13 @@ impl Pet {
         !world.is_open(self.x - near, y) || !world.is_open(self.x + near, y)
     }
 
-    pub fn set_hour(&mut self, hour: u32) {
-        self.hour = hour;
+    /// What there is to do for the festival, if it is one, and in this season.
+    pub(crate) fn set_season(&mut self, festive: &'static [Move], pastimes: &'static [Move]) {
+        (self.festive, self.pastimes) = (festive, pastimes);
+    }
+
+    pub fn set_dark(&mut self, is_dark: bool) {
+        self.is_dark = is_dark;
     }
 
     /// Sleeps until woken by a click, a drag or `wake`.
@@ -688,6 +797,7 @@ impl Pet {
     }
 
     pub fn wake(&mut self) {
+        self.notice();
         if self.state == State::Sleep {
             self.enter(State::Stretch, STRETCH);
         }
@@ -699,6 +809,7 @@ impl Pet {
     }
 
     pub fn set_held(&mut self, held: bool) {
+        self.notice();
         self.held = held;
         self.stop_walking();
     }

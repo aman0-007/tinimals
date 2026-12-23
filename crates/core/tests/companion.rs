@@ -1,4 +1,4 @@
-use deskpet_core::{Music, Scene, Touch, Weather, Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
+use deskpet_core::{sweater, Festival, Season, Music, Scene, Touch, Weather, Character, Clock, Companion, DAY, Deed, Memory, Move, Outfit, Rect, Speech, State, World, outfit, parse};
 
 /// Tuesday 22 Dec 2026, 15:00 local, in India (+5:30).
 const NOW: Clock = Clock { unix: 1_797_931_800, offset: 19_800 };
@@ -276,7 +276,7 @@ fn all_animals_have_every_animation() {
     };
     let (fox, toml) = load("fox");
     let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
-    assert_eq!(names.len(), 44);
+    assert_eq!(names.len(), 59);
     for id in ["panda", "lion", "stormy", "ember", "rusty", "gizmo", "tocky", "pockets", "benny"] {
         let (animal, toml) = load(id);
         assert_eq!((animal.width, animal.height), (fox.width, fox.height));
@@ -369,6 +369,65 @@ fn dresses_for_the_season() {
     assert_eq!(outfit(&at(xmas + 10, 12), false, None), None);
     assert_eq!(outfit(&at(xmas - 44, 12), false, None), Some(Outfit::Lamps), "8 November, Diwali");
     assert_eq!(outfit(&at(xmas + 90, 12), false, None), Some(Outfit::Colours), "22 March, Holi");
+}
+
+#[test]
+fn knows_the_seasons_and_their_festivals() {
+    let at = |days: i64| Clock { unix: days * DAY + 12 * 3600, offset: 0 };
+    let xmas = 20_809;
+    let year = [(0, Season::Winter, Some(Festival::Christmas)), (10, Season::Winter, Some(Festival::NewYear)),
+        (23, Season::Winter, Some(Festival::Sankranti)), (35, Season::Winter, Some(Festival::National)),
+        (60, Season::Winter, None), (90, Season::Spring, Some(Festival::Holi)), (150, Season::Summer, None),
+        (220, Season::Monsoon, None), (311, Season::Autumn, Some(Festival::Diwali))];
+    for (days, season, festival) in year {
+        let now = at(xmas + days);
+        assert_eq!((Season::at(&now), Festival::at(&now)), (season, festival), "{days} days on");
+    }
+    // Clothes for some of the hours only.
+    let hours = |day: i64, weather: Option<Weather>| {
+        (0..72).filter(|h| sweater(&Clock { unix: day * DAY + h * 3600, offset: 0 }, weather.as_ref()).is_some()).count()
+    };
+    assert!((30..60).contains(&hours(xmas, None)));
+    assert_eq!((hours(xmas + 150, None), hours(xmas, weather(0, true, 34.0))), (0, 0), "too hot");
+    assert!(hours(xmas + 150, weather(3, true, 8.0)) > 30, "cold in June");
+}
+
+/// What it plays by itself from a minute on, over many tries.
+fn plays(now: &Clock, weather: Option<Weather>) -> Vec<Move> {
+    let mut played = Vec::new();
+    let mut c = companion();
+    c.set_weather(weather.clone(), now);
+    let mut before = c.pet.state();
+    for i in 0..10 * 60 * 60 {
+        if i % (10 * 170) == 0 {
+            c.pet.poke();
+            c.set_weather(weather.clone(), now);
+        }
+        c.pet.mood = Default::default();
+        c.advance(0.1, now, true);
+        let state = c.pet.state();
+        if let State::Do(m) = state {
+            if state != before {
+                played.push(m);
+            }
+        }
+        before = state;
+    }
+    played
+}
+
+#[test]
+fn plays_what_the_season_brings() {
+    let summer = Clock { unix: NOW.unix + 150 * DAY, ..NOW };
+    let winter = plays(&NOW, None);
+    let count = |all: &[Move], wanted: &[Move]| all.iter().filter(|m| wanted.contains(m)).count() as f32 / all.len() as f32;
+    let (snow, heat, rain) = ([Move::Snowball, Move::Snowman, Move::Shiver, Move::Cocoa], [Move::Sweat, Move::Fan, Move::IceCream], [Move::Puddle, Move::Boat]);
+    assert!((0.1..0.6).contains(&count(&winter, &snow)), "now and then: {}", count(&winter, &snow));
+    assert!(winter.contains(&Move::Present), "it is Christmas");
+    assert_eq!((count(&winter, &heat), count(&winter, &rain)), (0.0, 0.0));
+    assert!(count(&plays(&summer, None), &heat) > 0.1);
+    let wet = plays(&summer, weather(63, true, 26.0));
+    assert!(count(&wet, &rain) > 0.1 && count(&wet, &heat) == 0.0, "the weather knows better");
 }
 
 #[test]
@@ -592,7 +651,7 @@ fn wakes_up_at_night_when_somebody_talks_to_it() {
     let pass = |c: &mut Companion| (0..300).for_each(|_| { c.advance(0.1, &night, true); });
     c.set_session(true);
     c.obey(&["what time is it".to_owned()], &[], &night);
-    (0..5).for_each(|_| pass(&mut c));
+    (0..11).for_each(|_| pass(&mut c));
     assert_eq!(c.pet.state(), State::Sleep, "nobody talks to it");
     c.listen(Some("what".into()));
     c.advance(0.1, &night, true);

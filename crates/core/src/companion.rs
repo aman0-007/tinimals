@@ -10,7 +10,7 @@ use crate::toss::Toss;
 use crate::touch::Touch;
 use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand_any, Request};
 use crate::hindi::{in_english, romanize};
-use crate::{format_date, format_time, outfit, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, World};
+use crate::{format_date, format_time, outfit, season, sweater, Festival, Season, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -737,6 +737,10 @@ impl Companion {
         for_now.or_else(|| outfit(now, is_asleep, weather))
     }
 
+    pub fn sweater(&self, now: &Clock) -> Option<Outfit> {
+        sweater(now, self.sky.weather(now.unix))
+    }
+
     fn carry_out(&mut self, request: Request, apps: &[String], now: &Clock) -> Vec<Deed> {
         match request {
             Request::Flashlight(on) => {
@@ -885,7 +889,9 @@ impl Companion {
     /// only the planner runs.
     pub fn advance(&mut self, mut dt: f32, now: &Clock, visible: bool) -> News {
         let mut news = News::default();
-        self.pet.set_hour(now.hour());
+        self.pet.set_dark(!(6..21).contains(&now.hour()));
+        let festive = Festival::at(now).map_or(&[][..], Festival::moves);
+        self.pet.set_season(festive, season::pastimes(Season::at(now), self.sky.weather(now.unix)));
         if now.unix - self.seen_at > AWAY {
             self.catch_up(now);
             // That time is accounted for.
@@ -900,6 +906,9 @@ impl Companion {
             let state = self.pet.state();
             let is_signature = |s| s == State::Do(Move::Signature);
             news.signature = is_signature(state) && !is_signature(self.shown);
+            if state == State::Do(Move::Sick) && self.shown != state {
+                self.say("Bleurgh! Not so fast...");
+            }
             self.shown = state;
             if state == State::Sleep && before != state {
                 self.diary.naps += 1;

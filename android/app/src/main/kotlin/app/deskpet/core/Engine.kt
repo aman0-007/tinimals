@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 /** Where to draw which sprite, and when to look again. Reused for every step. */
 class Picture {
-    internal val raw = FloatArray(11)
+    internal val raw = FloatArray(12)
     val left get() = raw[0]
     val top get() = raw[1]
     val sprite get() = raw[2].toInt()
@@ -24,7 +24,7 @@ class Picture {
     val coinHeight get() = raw[7]
     /** Cell of sky.png, or -1 for none. */
     val sky get() = raw[10].toInt()
-    val wears get() = Wears(lamp, raw[8] != 0f, raw[9].toInt())
+    val wears get() = Wears(lamp, raw[8] != 0f, raw[9].toInt(), raw[11].toInt())
 }
 
 /** What the bubble shows. A ticker is a running clock that touches pass through. */
@@ -37,12 +37,12 @@ data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, 
 
 data class Status(
     val feeling: String,
-    val routine: String,
+    val doing: String,
+    val season: String,
     val energy: Float,
     val joy: Float,
     /** One letter per half hour, see Activity in the Rust core. */
     val today: String,
-    val usual: String,
     val slot: Int,
     val pets: Int,
     val naps: Int,
@@ -400,11 +400,11 @@ private fun readTouch(json: JSONObject): Touch = when (val name = json.getString
 
 private fun readStatus(json: JSONObject) = Status(
     feeling = json.getString("feeling"),
-    routine = json.getString("routine"),
+    doing = json.getString("doing"),
+    season = json.getString("season"),
     energy = json.getDouble("energy").toFloat(),
     joy = json.getDouble("joy").toFloat(),
     today = json.getString("today"),
-    usual = json.getString("usual"),
     slot = json.getInt("slot"),
     pets = json.getInt("pets"),
     naps = json.getInt("naps"),

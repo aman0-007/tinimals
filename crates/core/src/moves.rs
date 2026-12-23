@@ -77,6 +77,23 @@ moves! {
     Scratch = "scratch", 1.0;
     Shake = "shake", 0.7;
     Wave = "wave", 0.3;
+    // In their season, or for a festival.
+    Snowball = "snowball", 0.0;
+    Snowman = "snowman", 0.0;
+    Shiver = "shiver", 0.0;
+    Cocoa = "cocoa", 0.0;
+    Sweat = "sweat", 0.0;
+    Fan = "fan", 0.0;
+    IceCream = "ice_cream", 0.0;
+    Puddle = "puddle", 0.0;
+    Boat = "boat", 0.0;
+    FallingLeaf = "falling_leaf", 0.0;
+    Present = "present", 0.0;
+    Sparkler = "sparkler", 0.0;
+    Powder = "powder", 0.0;
+    Flag = "flag", 0.0;
+    // After being swung about.
+    Sick = "sick", 0.0;
     // Only while music plays.
     Groove = "groove", 0.0;
     // Only follow another one.
@@ -101,17 +118,16 @@ impl Move {
         if favourites.contains(&self) { 3.0 } else { 1.0 }
     }
 
-    /// Picks one by `roll`, from 0 to 1, to suit the mood. Meals make it
-    /// hungry, and when it is late it leaves out its loud special move.
-    pub(crate) fn pick(c: &Character, roll: f32, feeling: Feeling, is_mealtime: bool, is_late: bool, may_move: bool) -> Option<Move> {
+    /// Picks one by `roll`, from 0 to 1, to suit the mood. In the dark
+    /// it leaves out its loud special move.
+    pub(crate) fn pick(c: &Character, roll: f32, feeling: Feeling, is_dark: bool, may_move: bool) -> Option<Move> {
         let odds = |m: Move| match c.animations.get(m.name()) {
             None => 0.0,
             Some(a) if a.motion != Motion::Stay && !may_move => 0.0,
-            Some(_) if m == Move::Signature && is_late => 0.0,
+            Some(_) if m == Move::Signature && is_dark => 0.0,
             // Nobody sees stars by day, nor a kite at night.
-            Some(_) if m == Move::Stargaze => if is_late { 6.0 } else { 0.0 },
-            Some(_) if m == Move::Kite && is_late => 0.0,
-            Some(_) if m == Move::Snack && is_mealtime => 12.0,
+            Some(_) if m == Move::Stargaze => if is_dark { 6.0 } else { 0.0 },
+            Some(_) if m == Move::Kite && is_dark => 0.0,
             Some(_) => m.odds() * m.suits(feeling),
         };
         let mut left = roll * Move::ALL.iter().map(|&m| odds(m)).sum::<f32>();

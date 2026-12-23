@@ -52,7 +52,6 @@ class MainActivity : Activity() {
     private val setup by lazy { card(R.string.setup) {} }
     private val mood by lazy { text("") }
     private val today by lazy { DayView(this) }
-    private val usual by lazy { DayView(this) }
     private val counts by lazy { text("", 13f, R.color.muted) }
     private val reminders by lazy { column {} }
 
@@ -124,8 +123,6 @@ class MainActivity : Activity() {
         addView(mood)
         addView(text(getString(R.string.today), 13f, R.color.muted).apply { setPadding(0, dp(10), 0, 0) })
         addView(today)
-        addView(text(getString(R.string.usual_day), 13f, R.color.muted).apply { setPadding(0, dp(6), 0, 0) })
-        addView(usual)
         addView(legend())
         addView(counts)
     }
@@ -245,10 +242,9 @@ class MainActivity : Activity() {
         showPet.isChecked = settings.enabled
         listening.isChecked = settings.listening
         mood.text = getString(
-            R.string.mood, status.feeling, status.routine, percent(status.energy), percent(status.joy),
+            R.string.mood, status.feeling, status.doing, status.season, percent(status.energy), percent(status.joy),
         )
         today.show(status.today, status.slot)
-        usual.show(status.usual, status.slot)
         counts.text = getString(R.string.counts, status.pets, status.naps)
         lessons.show(status.lessons)
         notes.show(status.notes)

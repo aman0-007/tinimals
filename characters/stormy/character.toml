@@ -222,7 +222,96 @@ ms = [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
 called = ["cheer", "celebrate", "hooray"]
 says = "Hooray!"
 
+[animations.snowball]
+frames = [129, 130, 131, 132, 129, 130, 131, 132]
+ms = [700, 350, 180, 900, 700, 350, 180, 900]
+called = ["throw a snowball", "play in the snow", "snowball fight", "snowball"]
+says = "Snowball!"
+
+[animations.snowman]
+frames = [133, 134, 135, 136]
+ms = [1000, 1000, 1200, 1800]
+called = ["build a snowman", "make a snowman", "snowman"]
+says = "Do you like it?"
+
+[animations.shiver]
+frames = [137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138, 137, 138]
+ms = [80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
+called = ["shiver", "are you cold", "are you feeling cold"]
+says = "Brrr!"
+
+[animations.cocoa]
+frames = [139, 140, 139, 140, 141]
+ms = [1000, 900, 700, 900, 1500]
+called = ["drink hot chocolate", "have a hot drink", "hot chocolate", "cocoa"]
+says = "So warm!"
+
+[animations.sweat]
+frames = [142, 143, 142, 143, 142, 143, 142, 143, 144, 142, 143]
+ms = [350, 350, 350, 350, 350, 350, 350, 350, 900, 350, 350]
+called = ["sweat", "are you hot", "are you feeling hot"]
+says = "Phew, so hot!"
+
+[animations.fan]
+frames = [145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147, 145, 146, 147]
+ms = [110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110]
+called = ["cool down", "sit by the fan"]
+says = "Aaah, better!"
+
+[animations.ice_cream]
+frames = [148, 149, 148, 149, 148, 149, 150]
+ms = [700, 400, 700, 400, 700, 400, 1300]
+called = ["eat ice cream", "have an ice cream", "ice cream"]
+says = "Brain freeze!"
+
+[animations.puddle]
+frames = [151, 152, 153, 154, 151, 152, 153, 154, 151, 152, 153, 154]
+ms = [400, 260, 220, 450, 400, 260, 220, 450, 400, 260, 220, 450]
+called = ["jump in the puddle", "splash around", "puddle"]
+says = "Splash!"
+
+[animations.boat]
+frames = [155, 156, 157, 158, 157, 158]
+ms = [900, 700, 700, 1000, 500, 1000]
+called = ["make a paper boat", "sail your boat", "paper boat"]
+says = "Ahoy!"
+
+[animations.falling_leaf]
+frames = [159, 160, 161, 162]
+ms = [600, 600, 600, 1600]
+called = ["catch a leaf", "falling leaf"]
+
+[animations.present]
+frames = [163, 164, 163, 164, 163, 164, 163, 164, 163, 164, 165]
+ms = [900, 160, 160, 160, 160, 160, 160, 160, 160, 700, 1900]
+called = ["open your present", "open a gift", "present"]
+says = "For me?"
+
+[animations.sparkler]
+frames = [166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168, 166, 167, 168]
+ms = [110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110]
+called = ["light a sparkler", "sparkler", "phuljhadi"]
+says = "So bright!"
+
+[animations.powder]
+frames = [169, 170, 171, 169, 170, 171]
+ms = [800, 300, 1300, 800, 300, 1300]
+called = ["play holi", "throw some colours", "throw colours"]
+says = "Colours for everyone!"
+
+[animations.flag]
+frames = [172, 173, 174, 172, 173, 174, 172, 173, 174, 172, 173, 174, 172, 173, 174, 172, 173, 174, 172, 173, 174, 172, 173, 174, 172, 173, 174]
+ms = [180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180, 180]
+called = ["wave the flag", "wave your flag"]
+says = "Hip hip hooray!"
+
+[animations.sick]
+frames = [175, 176, 177, 178, 177, 178, 177, 178, 177, 178, 179, 180]
+ms = [900, 600, 170, 170, 170, 170, 170, 170, 170, 170, 1300, 900]
+called = ["throw up", "are you sick", "vomit"]
+says = "Bleurgh! Not so fast..."
+
 [animations.groove]
-frames = [129, 130, 131, 132, 129, 130, 131, 132, 129, 130, 131, 132, 129, 130, 131, 132, 129, 130, 131, 132, 129, 130, 131, 132]
+frames = [181, 182, 183, 184, 181, 182, 183, 184, 181, 182, 183, 184, 181, 182, 183, 184, 181, 182, 183, 184, 181, 182, 183, 184]
 ms = [270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270]
 called = ["vibe", "groove", "listen to music", "nod your head"]

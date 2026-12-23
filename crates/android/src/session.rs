@@ -2,7 +2,7 @@
 //! JSON commands for everything that happens rarely.
 
 use deskpet_core::{
-    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Routine, Speech, State, Weather, World, SLOTS,
+    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Season, Festival, Speech, State, Weather, World, SLOTS,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -11,9 +11,9 @@ use std::time::Duration;
 /// left, top, sprite cell, flipped (0 or 1), milliseconds until the next step,
 /// headlamp brightness (0 to 3), coin cell (-1 for none), the coin's height
 /// above the pet in sprite pixels, whether it wears the headset (0 or 1),
-/// its clothes (0 for none, or their block in clothes.png), and the cell of
-/// sky.png above it (-1 for none).
-pub type Picture = [f32; 11];
+/// its clothes (0 for none, or their number in clothes*.png), and the cell of
+/// sky.png above it (-1 for none), and its sweater like its clothes.
+pub type Picture = [f32; 12];
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -106,12 +106,12 @@ struct Reply {
 #[derive(Serialize)]
 struct Status {
     feeling: &'static str,
-    routine: &'static str,
+    doing: &'static str,
+    season: String,
     energy: f32,
     joy: f32,
     /// One letter per half hour: s(leep), r(est), a(ctive), p(lay) or '.'.
     today: String,
-    usual: String,
     slot: usize,
     pets: u32,
     naps: u32,
@@ -194,6 +194,7 @@ impl Session {
             f32::from(u8::from(self.companion.wears_headset())),
             self.companion.outfit(&now).map_or(0.0, |o| f32::from(o as u8)),
             self.companion.sky(&now).map_or(-1.0, |cell| cell as f32),
+            self.companion.sweater(&now).map_or(0.0, |o| f32::from(o as u8)),
         ];
         if speech == self.speech && news == News::default() {
             return None;
@@ -283,17 +284,14 @@ impl Session {
         let lessons = self.companion.lessons().describe();
         let (facts, notes) = (self.companion.notes().facts().to_vec(), self.companion.notes().describe());
         let c = &self.companion;
-        let letters = |slot: &dyn Fn(usize) -> Option<deskpet_core::Activity>| {
-            (0..SLOTS).map(|i| slot(i).map_or('.', deskpet_core::Activity::letter)).collect()
-        };
         let due = c.planner.next_due(now);
         Status {
             feeling: c.pet.mood.feeling().name(),
-            routine: Routine::at(now.hour()).name(),
+            doing: c.pet.doing(),
+            season: [Some(Season::at(now).name()), Festival::at(now).map(Festival::name)].into_iter().flatten().collect::<Vec<_>>().join(", "),
             energy: c.pet.mood.energy,
             joy: c.pet.mood.joy,
-            today: letters(&|i| c.diary().slot(i)),
-            usual: letters(&|i| Some(Routine::at(i as u32 / 2).usual())),
+            today: (0..SLOTS).map(|i| c.diary().slot(i).map_or('.', deskpet_core::Activity::letter)).collect(),
             slot: Diary::slot_at(now),
             pets: c.diary().pets,
             naps: c.diary().naps,

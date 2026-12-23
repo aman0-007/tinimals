@@ -63,13 +63,21 @@ impl Weather {
         }
     }
 
+    pub(crate) fn is_cold(&self) -> bool {
+        self.celsius < COLD
+    }
+
+    pub(crate) fn is_hot(&self) -> bool {
+        self.celsius >= HOT
+    }
+
     pub fn outfit(&self) -> Option<Outfit> {
         match self.scene() {
             Scene::Rain | Scene::Storm => Some(Outfit::RainHat),
             Scene::Snow => Some(Outfit::Scarf),
-            _ if self.celsius < COLD => Some(Outfit::Scarf),
+            _ if self.is_cold() => Some(Outfit::Scarf),
             Scene::Sun => Some(Outfit::SunHat),
-            _ if self.is_day && self.celsius >= HOT => Some(Outfit::SunHat),
+            _ if self.is_day && self.is_hot() => Some(Outfit::SunHat),
             _ => None,
         }
     }
