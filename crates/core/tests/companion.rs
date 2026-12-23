@@ -561,7 +561,7 @@ fn waits_for_the_rest_after_a_pause() {
     // Too late, or something else.
     let deeds = in_a_row(c, &[(20, "open"), (40, "whatsapp"), (60, "open Rahul's chat and"), (62, "stop"), (64, "open"), (66, "scroll down")]);
     assert!(deeds[1] != vec![Deed::OpenApp(0)], "{deeds:?}");
-    assert_eq!(deeds[3], [Deed::Stop]);
+    assert_eq!(deeds[3], [Deed::Stop { done: false }]);
     assert_eq!(deeds[5].len(), 1);
 }
 
@@ -767,4 +767,38 @@ fn passes_on_what_is_about_messages_and_calls() {
     }
     let to_someone = companion().obey(&["reply to Rahul saying hello".to_string()], &[], &NOW);
     assert!(!matches!(to_someone[..], [Deed::Reply(_)]));
+}
+
+#[test]
+fn stop_ends_what_is_in_front() {
+    let say = |c: &mut Companion, text: &str| c.obey(&[text.to_owned()], &[], &NOW);
+    let words = |c: &Companion| match c.speech(&NOW) {
+        Some(Speech::Say(text) | Speech::Ticker(text)) => text,
+        other => format!("{other:?}"),
+    };
+    let c = &mut companion();
+    say(c, "tea 5m");
+    say(c, "timer 10 minutes");
+    // The app knows whether it is busy with something else, so it decides.
+    assert_eq!(say(c, "stop"), [Deed::Stop { done: false }]);
+    assert_eq!(c.planner.entries().len(), 2);
+    assert!(c.stop_clock(&NOW));
+    assert!(words(c).to_lowercase().contains("tea cancelled"), "{}", words(c));
+    assert_eq!(say(c, "cancel the timer"), []);
+    assert_eq!(words(c), "OK! Timer cancelled");
+    assert!(c.planner.entries().is_empty());
+    say(c, "stop the timer");
+    assert_eq!(words(c), "No timer is running");
+    say(c, "start stopwatch");
+    assert!(c.stop_clock(&NOW) && !c.planner.stopwatch_running());
+    say(c, "start pomodoro");
+    assert!(c.stop_clock(&NOW) && c.planner.phase().is_none() && !c.stop_clock(&NOW));
+    // A sound comes first, and the other timer runs on.
+    say(c, "timer 1 minute");
+    say(c, "timer 10 minutes");
+    c.advance(0.1, &Clock { unix: NOW.unix + 61, ..NOW }, true);
+    assert!(c.ringing().is_some());
+    assert_eq!(say(c, "stop"), [Deed::Stop { done: true }]);
+    assert!(c.ringing().is_none());
+    assert_eq!(c.planner.entries().len(), 1);
 }

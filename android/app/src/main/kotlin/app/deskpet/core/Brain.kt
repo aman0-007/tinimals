@@ -40,6 +40,7 @@ import app.deskpet.hands.Pilot
 import app.deskpet.hands.Mind
 import app.deskpet.hands.CannotDo
 import app.deskpet.hands.Chats
+import app.deskpet.hands.Progress
 import app.deskpet.hands.TaskNames
 import app.deskpet.hands.inWords
 import app.deskpet.ui.PetPortrait
@@ -132,6 +133,9 @@ class Brain(
 
     /** Waits for the photo that is being taken, and gets the reason if there is none. */
     private var onPhoto: ((trouble: String?) -> Unit)? = null
+
+    /** Closes the camera, while it counts down. */
+    var cancelPhoto: (() -> Unit)? = null
     private val voice = PetVoice(context)
     private val main = Handler(Looper.getMainLooper())
     val silencer = Silencer(AndroidSounds(context))
@@ -166,8 +170,8 @@ class Brain(
             ask(null)
         }
 
-        override fun onStep(step: Step?) {
-            engine.setTask(step?.let(taskNames::of))
+        override fun onStep(step: Step?, progress: Progress?) {
+            engine.setTask(step?.let { taskNames.of(it, progress) })
             changed()
         }
 
@@ -556,9 +560,17 @@ class Brain(
         isHearing = words != null
         isHearingWords = !words.isNullOrBlank()
         if (isHearingWords && isSending) countdown.extend()
+        // Three seconds are too short to wait for the end of the sentence.
+        if (cancelPhoto != null && words.orEmpty().lowercase().split(' ').last().trim('.', '!') in STOP_WORDS) {
+            stopErrands()
+            stoppedAt = SystemClock.elapsedRealtime()
+        }
         engine.listen(words)
         changed()
     }
+
+    /** When it stopped before the end of a sentence, which must not stop something else too. */
+    private var stoppedAt = -STOPPING_MILLIS
 
     /** When the user last talked with the pet, or it asked something. */
     private var lastTalk = -ATTENTION_MILLIS
@@ -709,10 +721,8 @@ class Brain(
     private fun pursue(texts: List<String>, task: String, done: List<String> = emptyList(), trouble: String? = null): Step.Pursue {
         val (key, goal) = settings.mindKey to texts.first()
         val briefing = JSONObject().put("reply_in", replyLanguage()).put("now", timeNow()).put("task", task).put("earlier", advisor.earlier())
-        var plan = ""
         val mind = Mind { situation, picture ->
-            if (plan.isNotEmpty()) situation.put("plan", plan)
-            fun next() = advisor.next(key, situation, picture).also { plan = it.plan }.moves
+            fun next() = advisor.next(key, situation, picture)
             try {
                 try {
                     next()
@@ -740,7 +750,7 @@ class Brain(
 
     /** The steps of a [command], for a thread that waits for them. */
     private fun understand(command: String): List<Step> =
-        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it == Deed.Stop || it is Deed.Session || it == Deed.Hide || it is Deed.Reply || it is Deed.Call || it is Deed.Do || it is Deed.LookAt }) }
+        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it is Deed.Stop || it is Deed.Session || it == Deed.Hide || it is Deed.Reply || it is Deed.Call || it is Deed.Do || it is Deed.LookAt }) }
             .also(main::post).get()
 
     /** For when the pet's own way fails: Gemini may know another. */
@@ -806,7 +816,7 @@ class Brain(
                 isGuess = true
                 ask(only.text)
             }
-            Deed.Stop -> stopErrands()
+            is Deed.Stop -> stop(only.isDone)
             // Without a chat in front, the last message is the one that came last.
             Deed.Use(Touch.ReadLast) -> if (inbox.unheard().any { it.isMessage } && phone()?.app()?.let(Chats::isChat) != true) readNews() else begin(listOf(Step.Use(Touch.ReadLast)), texts)
             is Deed.Do -> obey(only.text)
@@ -845,7 +855,7 @@ class Brain(
         is Deed.Session -> Step.Do { if (deed.on) startListening() else stopListening() }
         is Deed.Answer -> Step.Do { answer(deed.yes) }
         is Deed.Ask -> Step.Do { ask(deed.text) }
-        Deed.Stop -> Step.Do(act = ::stopErrands)
+        is Deed.Stop -> Step.Do { stop(deed.isDone) }
         is Deed.Use -> Step.Use(deed.touch)
         is Deed.Play -> Step.Do { play(deed.music) }
         is Deed.Inbox -> Step.Do { if (deed.important) sumUp() else readNews() }
@@ -1057,7 +1067,11 @@ class Brain(
             return it(yes)
         }
         if (isGuess) return obeyAlone(listOf(if (yes) "yes" else "no"))
-        if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
+        if (errands.answer(yes)) {
+            if (!yes) say(context.getString(R.string.not_sent))
+        } else if (!yes && isWorking) {
+            stop(isDone = true)
+        }
     }
 
     /** Whoever asks for something else, such as a better word, does not want it sent as it is. */
@@ -1067,12 +1081,31 @@ class Brain(
         errands.start(steps, if (texts.isEmpty()) null else rescue(texts))
     }
 
+    private val isWorking get() = errands.isBusy || consulting > 0 || cancelPhoto != null
+
+    /** Ends what the user most likely means: a task, a question, or else the timer, unless that [isDone]. */
+    private fun stop(isDone: Boolean) {
+        val isCertain = isWorking || question != null || isAdvisorAsking
+        val isSilent = isSending || cancelPhoto != null || !isWorking
+        stopErrands()
+        when {
+            isCertain -> {
+                ask(null)
+                if (!isSilent) say(context.getString(R.string.stopped))
+            }
+            !isDone && SystemClock.elapsedRealtime() - stoppedAt > STOPPING_MILLIS -> act { engine.stopClock() }
+        }
+    }
+
     private fun stopErrands() {
         if (isSending) say(context.getString(R.string.not_sent))
         consultation++
         consulting = 0
         isAdvisorAsking = false
         errands.stop()
+        // Nobody waits for the photo any more.
+        onPhoto = null
+        cancelPhoto?.invoke()
     }
 
     /** The pet's hands, or null without Android's permission. Called on the worker's thread. */
@@ -1285,6 +1318,8 @@ class Brain(
 
     private companion object {
         /** How advisor.txt begins what needs a look at the screen. */
+        val STOP_WORDS = setOf("stop", "cancel", "ruko", "ruk", "रुको")
+        const val STOPPING_MILLIS = 3_000L
         const val LOOKING = "on the screen:"
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
         const val BUSY_MILLIS = 2_000L

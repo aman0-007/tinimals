@@ -1,7 +1,9 @@
 package app.deskpet.mind
 
 import app.deskpet.device.Place
+import app.deskpet.hands.Course
 import app.deskpet.hands.Move
+import app.deskpet.hands.Progress
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -17,9 +19,6 @@ import java.util.concurrent.TimeUnit
 
 /** What Gemini suggests: [commands] in the pet's own words, or something to [say]. */
 data class Advice(val commands: List<String>, val say: String)
-
-/** What to do next on the screen, and the [plan] behind it. */
-data class Course(val plan: String, val moves: List<Move>)
 
 enum class Trouble { KEY, BUSY, OFFLINE }
 
@@ -93,7 +92,10 @@ class Advisor(
         return call(key, { request(it, messages, MOVE) }) { body ->
             val answer = JSONObject(contentOf(body))
             val moves = answer.getJSONArray("moves")
-            Course(answer.optString("thought"), List(moves.length()) { moves.getJSONObject(it) }.map { Move(it.getString("act"), it.optInt("at"), it.optString("text").trim()) })
+            Course(
+                List(moves.length()) { moves.getJSONObject(it) }.map { Move(it.getString("act"), it.optInt("at"), it.optString("text").trim()) },
+                answer.optString("thought"), Progress.of(answer.optInt("part"), answer.optInt("parts")),
+            )
         }
     }
 
@@ -235,7 +237,7 @@ class Advisor(
         const val PLACE =
             """{"type":"object","properties":{"name":{"type":"string"},"latitude":{"type":"number"},"longitude":{"type":"number"}},"required":["name","latitude","longitude"]}"""
         const val MOVE =
-            """{"type":"object","properties":{"thought":{"type":"string"},"moves":{"type":"array","items":{"type":"object","properties":{"act":{"type":"string","enum":["tap","hold","type","enter","send","down","up","left","right","back","wait","see","point","command","done","ask","fail"]},"at":{"type":"integer"},"text":{"type":"string"}},"required":["act","at","text"]}}},"required":["thought","moves"]}"""
+            """{"type":"object","properties":{"thought":{"type":"string"},"part":{"type":"integer"},"parts":{"type":"integer"},"moves":{"type":"array","items":{"type":"object","properties":{"act":{"type":"string","enum":["tap","hold","type","enter","send","down","up","left","right","back","wait","see","point","command","done","ask","fail"]},"at":{"type":"integer"},"text":{"type":"string"}},"required":["act","at","text"]}}},"required":["thought","part","parts","moves"]}"""
         const val PATIENCE = 8_000
         const val SUM_UP = "These are the notifications on somebody's phone. Tell them aloud, in at most three short sentences, what matters: " +
             "people who wait for an answer, anything urgent, and appointments. Leave out advertisements. If nothing matters, say so. " +

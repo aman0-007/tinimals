@@ -34,7 +34,8 @@ class PilotTest : Errands.Report {
     override fun onFailure(text: String) { failure = text }
     override fun onNotAllowed() {}
     override fun onSent() {}
-    override fun onStep(step: Step?) {}
+    override fun onStep(step: Step?, progress: Progress?) { shown += progress }
+    private val shown = mutableListOf<Progress?>()
 
     /** Each move is an act, a word of the line to touch, and a text. */
     private fun pilot(goal: String, vararg moves: Triple<String, String, String>): Step.Pursue {
@@ -44,7 +45,7 @@ class PilotTest : Errands.Report {
             if (picture != null) pictures++
             val (act, thing, text) = left.removeFirstOrNull() ?: Triple("fail", "", "no more ideas")
             val line = situation.getString("screen").lines().firstOrNull { thing.isNotEmpty() && thing in it && it.startsWith("[") }
-            listOf(Move(act, line?.substringAfter('[')?.substringBefore(']')?.toInt() ?: 0, text))
+            Course(listOf(Move(act, line?.substringAfter('[')?.substringBefore(']')?.toInt() ?: 0, text)), "step ${seen.size}")
         }
         val understand = { command: String ->
             when (command) {
@@ -54,6 +55,21 @@ class PilotTest : Errands.Report {
             }
         }
         return Step.Pursue(Pilot(context, goal, JSONObject(), mind, understand) { outcome = it })
+    }
+
+    @Test
+    fun `tells how far it is, and keeps its plan`() {
+        val courses = mutableListOf(1 to 3, 2 to 3, 1 to 3, 7 to 3, 3 to 3)
+        val plans = mutableListOf<String>()
+        val mind = Mind { situation, _ ->
+            plans += situation.optString("plan")
+            val (part, parts) = courses.removeFirst()
+            Course(listOf(if (courses.isEmpty()) Move("done") else Move(if (courses.size % 2 == 0) "up" else "down")), "plan ${plans.size}", Progress.of(part, parts))
+        }
+        errands.start(listOf(Step.Pursue(Pilot(context, "do it", JSONObject(), mind, { emptyList() }) { outcome = it })))
+        assertEquals(listOf("", "plan 1", "plan 2", "plan 3", "plan 4"), plans)
+        assertEquals("never backwards", listOf(1, 2, 3), shown.mapNotNull { it?.part }.distinct())
+        assertNull("over", shown.last())
     }
 
     private var photos = 0
@@ -164,7 +180,7 @@ class PilotTest : Errands.Report {
             listOf(Move("tap", 2), Move("done", text = "Opened")),
         )
         var asked = 0
-        val pilot = Pilot(context, "open it", JSONObject(), { _, _ -> asked++; answers.removeFirst() }, { emptyList() }) { outcome = it }
+        val pilot = Pilot(context, "open it", JSONObject(), { _, _ -> asked++; Course(answers.removeFirst()) }, { emptyList() }) { outcome = it }
         errands.start(listOf(Step.Pursue(pilot)))
         assertEquals("Opened", outcome!!.text)
         assertEquals(2, asked)

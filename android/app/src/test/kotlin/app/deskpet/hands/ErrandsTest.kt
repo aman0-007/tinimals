@@ -51,7 +51,7 @@ class ErrandsTest : Errands.Report {
     override fun onFailure(text: String) { failure = text }
     override fun onNotAllowed() { failure = "not allowed" }
     override fun onSent() { sentCount++ }
-    override fun onStep(step: Step?) { tasks += step?.let(names::of) }
+    override fun onStep(step: Step?, progress: Progress?) { tasks += step?.let { names.of(it, progress) } }
     private val names = TaskNames(context)
     private val tasks = mutableListOf<String?>()
 
@@ -292,7 +292,7 @@ class ErrandsTest : Errands.Report {
         assertNull(failure)
         assertEquals("Sending to Mom", question)
         assertTrue(naps > 60)
-        assertEquals("Opening the chat with Mom", tasks.first())
+        assertEquals("Step 1 of 3\nOpening the chat with Mom", tasks.first())
         assertNull("nothing is left to do", tasks.last())
     }
 
@@ -450,6 +450,7 @@ class ErrandsTest : Errands.Report {
         onSleep = { if (++waited == 5) { order += "saved"; end!!(null) } }
         errands.start(listOf(photo, next))
         assertEquals(listOf("camera", "saved", "WhatsApp"), order)
+        assertEquals(listOf("Step 1 of 2\nTaking a photo", "Step 2 of 2\nOn it", null), tasks.distinct())
         order.clear()
         onSleep = { end!!("the camera is busy") }
         errands.start(listOf(photo, next))
@@ -463,7 +464,9 @@ class ErrandsTest : Errands.Report {
         isAllowed = false
         failure = null
         onSleep = { end!!(null) }
+        tasks.clear()
         errands.start(listOf(photo))
         assertNull(failure)
+        assertTrue("the countdown says enough", tasks.all { it == null })
     }
 }

@@ -35,6 +35,21 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         page.contentDescription = getString(R.string.cancel_photo)
+        brain.cancelPhoto = cancel
+    }
+
+    private val cancel = {
+        letGo()
+        finish()
+    }
+
+    private fun letGo() {
+        if (brain.cancelPhoto === cancel) brain.cancelPhoto = null
+    }
+
+    override fun onDestroy() {
+        letGo()
+        super.onDestroy()
     }
 
     @SuppressLint("MissingPermission") // Checked before begin().
@@ -81,6 +96,7 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
         stop()
         if (jpeg == null) return fail(R.string.no_camera)
         isTold = true
+        letGo()
         question?.let { brain.examine(jpeg, it) } ?: brain.develop(jpeg)
         finish()
     }

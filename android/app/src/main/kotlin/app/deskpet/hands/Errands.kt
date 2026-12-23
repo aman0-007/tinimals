@@ -51,8 +51,16 @@ val Step.isOnce
 /** Given the reason of a failure and the steps that were [done] before, another way to do the rest, or null. */
 typealias Rescue = (reason: String, done: List<Step>) -> Step?
 
-/** The same, but for a list of steps of which only some are [left]. */
-private typealias Detour = (reason: String, left: Int) -> Step?
+/** All that was asked for in one go, to know how far it is. */
+private class Trip(private val steps: List<Step>, private val rescue: Rescue?) {
+    val hasRescue get() = rescue != null
+
+    /** Another way to do the rest, if [left] steps and the one that failed are not done. */
+    fun detour(reason: String, left: Int) = rescue?.invoke(reason, steps.dropLast(left + 1))
+
+    /** While [left] steps follow after this one. */
+    fun progress(left: Int) = Progress.of(steps.size - left, steps.size)
+}
 
 /**
  * Works through what was asked, one step after the other, and waits for a yes
@@ -72,12 +80,12 @@ class Errands(
         fun onFailure(text: String)
         fun onNotAllowed()
         fun onSent()
-        /** What is being done now, or null once everything is. */
-        fun onStep(step: Step?)
+        /** What is being done now, and how far it is if there are several steps, or null once everything is done. */
+        fun onStep(step: Step?, progress: Progress?)
     }
 
     private class Stopped : RuntimeException()
-    private class Pending(val question: Question, val rest: List<Step>, val detour: Detour?, val needsHands: Boolean = true)
+    private class Pending(val question: Question, val rest: List<Step>, val trip: Trip, val needsHands: Boolean = true)
 
     private var pending: Pending? = null
 
@@ -98,12 +106,12 @@ class Errands(
         val first = steps.takeWhile { it is Step.Do && (running == 0 || it.opens == null) }.map { it as Step.Do }
         first.forEach { it.act() }
         val rest = steps.drop(first.size)
-        val detour: Detour? = rescue?.let { { reason, left -> it(reason, steps.dropLast(left)) } }
+        val trip = Trip(steps, rescue)
         (rest.firstOrNull() as? Step.Agree)?.takeIf { running == 0 }?.let {
-            pending = Pending(it.question, rest.drop(1), detour, needsHands = false)
+            pending = Pending(it.question, rest.drop(1), trip, needsHands = false)
             return report.onQuestion(it.question.about)
         }
-        if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens, detour)
+        if (rest.isNotEmpty()) run(rest, first.lastOrNull()?.opens, trip)
     }
 
     /** Returns false if nothing was asked. */
@@ -111,10 +119,10 @@ class Errands(
         val pending = pending ?: return false
         forget()
         if (!yes) return true
-        if (pending.needsHands) run(pending.rest, null, pending.detour, pending.question) else try {
+        if (pending.needsHands) run(pending.rest, null, pending.trip, pending.question) else try {
             pending.question.act()
             report.onSent()
-            if (pending.rest.isNotEmpty()) run(pending.rest, null, pending.detour)
+            if (pending.rest.isNotEmpty()) run(pending.rest, null, pending.trip)
         } catch (e: CannotDo) {
             report.onFailure(e.message.orEmpty())
         }
@@ -133,29 +141,29 @@ class Errands(
         report.onQuestion(null)
     }
 
-    private fun run(steps: List<Step>, opened: String?, detour: Detour?, agreed: Question? = null) {
+    private fun run(steps: List<Step>, opened: String?, trip: Trip, agreed: Question? = null) {
         val started = round
-        if (running++ == 0) show(steps.firstOrNull())
+        if (running++ == 0) steps.firstOrNull()?.let { show(it, trip.progress(steps.size - 1)) }
         worker.execute {
             try {
-                work(steps, opened, detour, agreed, started)
+                work(steps, opened, trip, agreed, started)
             } catch (e: CannotDo) {
                 tell(started) { report.onFailure(e.message.orEmpty()) }
             } catch (_: Stopped) {
                 // The user knows.
             } finally {
-                main.execute { if (--running == 0) report.onStep(null) }
+                main.execute { if (--running == 0) report.onStep(null, null) }
             }
         }
     }
 
-    private fun work(steps: List<Step>, opened: String?, detour: Detour?, agreed: Question?, started: Int) {
+    private fun work(steps: List<Step>, opened: String?, trip: Trip, agreed: Question?, started: Int) {
         current = started
         if (started != round) return
         val hands = hands(::pause)
         // Better before the first step than in the middle.
         if (hands == null && (agreed != null || steps.any { it.isElsewhere })) return tell(started, report::onNotAllowed)
-        hands?.patience = if (detour == null) Hands.LOOKING else Hands.HURRIED
+        hands?.patience = if (trip.hasRescue) Hands.HURRIED else Hands.LOOKING
         if (opened != null) hands?.settle(opened)
         if (agreed != null) {
             agreed.act()
@@ -166,28 +174,29 @@ class Errands(
             if (i > 0 && steps[i - 1] !is Step.Do) hands?.settle()
             var left = steps.drop(i + 1)
             val question = try {
-                carryOut(hands, step, started)
+                carryOut(hands, step, started, trip.progress(left.size))
             } catch (e: CannotDo) {
-                val other = if (e.isFinal || step !is Step.Use && step !is Step.Find) null else detour?.invoke(e.message.orEmpty(), left.size + 1)
+                val other = if (e.isFinal || step !is Step.Use && step !is Step.Find) null else trip.detour(e.message.orEmpty(), left.size)
+                val progress = trip.progress(left.size)
                 left = emptyList()
                 if (other == null) throw e
-                carryOut(hands, other, started)?.also { left = listOf(other) } ?: return
+                carryOut(hands, other, started, progress)?.also { left = listOf(other) } ?: return
             }
             if (question != null) return tell(started) {
                 // Whoever finds its own way has not arrived yet.
-                pending = Pending(question, if (step is Step.Pursue) listOf(step) + left else left, detour)
+                pending = Pending(question, if (step is Step.Pursue) listOf(step) + left else left, trip)
                 report.onQuestion(question.about)
             }
         }
     }
 
-    /** The pet counts down for a photo itself, and should not say anything else meanwhile. */
-    private fun show(step: Step?) = report.onStep(step.takeUnless { it is Step.Wait })
+    /** A single photo needs no words, as the pet counts down for it. */
+    private fun show(step: Step, progress: Progress?) = report.onStep(step.takeUnless { it is Step.Wait && progress == null }, progress)
 
     /** Only a step in another app needs [hands]. */
-    private fun carryOut(hands: Hands?, step: Step, started: Int): Question? {
+    private fun carryOut(hands: Hands?, step: Step, started: Int, progress: Progress?): Question? {
         pause(0)
-        tell(started) { show(step) }
+        tell(started) { show(step, progress) }
         when (step) {
             is Step.Do -> {
                 tell(started, step.act)
@@ -198,7 +207,10 @@ class Errands(
             is Step.Close -> hands!!.close(step.app, step.name)
             is Step.Agree -> return step.question
             is Step.Use -> return hands!!.perform(step.touch)
-            is Step.Pursue -> return step.pilot.fly(hands!!) { carryOut(hands, it, started) }
+            is Step.Pursue -> {
+                val pilot = step.pilot
+                return pilot.fly(hands!!, { tell(started) { show(step, pilot.progress ?: progress) } }) { carryOut(hands, it, started, pilot.progress ?: progress) }
+            }
         }
         return null
     }
