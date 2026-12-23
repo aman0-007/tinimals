@@ -3,6 +3,7 @@ package app.deskpet.mind
 import android.content.Context
 import app.deskpet.core.Brain
 import app.deskpet.device.Forecast
+import app.deskpet.device.Place
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -26,7 +27,7 @@ class AdvisorTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val sent = mutableListOf<JSONObject>()
     private var answer: (model: String) -> Reply = { suggest() }
-    private val advisor = Advisor("Be a pet.") { key, body ->
+    private val advisor = Advisor("Be a pet.", "Know the world.") { key, body ->
         assertEquals("secret", key)
         val request = JSONObject(body)
         synchronized(sent) { sent += request }
@@ -60,6 +61,18 @@ class AdvisorTest {
         assertEquals(Trouble.KEY, assertThrows(NoAdvice::class.java) { ask("hi") }.trouble)
         assertEquals("no use in trying the others", 1, sent.size)
         assertThrows(NoAdvice::class.java) { advisor.ask("two words", listOf("hi"), "English", "Monday", 0) }
+    }
+
+    @Test
+    fun `finds places`() {
+        fun says(content: String) = Reply(200, JSONObject().put("choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))).toString())
+        answer = { says("""{"name":"Amazon rainforest","latitude":-3.4,"longitude":-62.2}""") }
+        assertEquals(Place("Amazon rainforest", -3.4, -62.2), advisor.locate("secret", "amazon", "IN"))
+        assertTrue(sent.last().toString().contains("Know the world."))
+        answer = { says("""{"name":"","latitude":0,"longitude":0}""") }
+        assertNull(advisor.locate("secret", "blah", "IN"))
+        answer = { says("""{"name":"Moon","latitude":0.0,"longitude":0.0}""") }
+        assertNull(advisor.locate("secret", "moon", "IN"))
     }
 
     @Test

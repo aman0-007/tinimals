@@ -97,6 +97,23 @@ pub(crate) fn launch(raw: &[&str], apps: &[String]) -> Option<Launch> {
     (!["ball", "with your ball", "with me", "dead"].contains(&text.to_lowercase().as_str())).then_some(Launch::Play { text, app })
 }
 
+/// The place in "what is the weather in Goa", or nothing for where the user is.
+pub(crate) fn weather_in(raw: &[&str]) -> Option<Option<String>> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let start: Vec<&str> = "what is the weather in".split(' ').collect();
+    if words.len() <= start.len() || start.iter().zip(&words).any(|(a, b)| a != b) {
+        return None;
+    }
+    let place = &words[start.len()..];
+    // It knows only how it is now.
+    let is_later = |w: &String| ["tomorrow", "week", "weekend", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "yesterday"].contains(&w.as_str());
+    if place.iter().any(is_later) {
+        return None;
+    }
+    let is_here = ["here", "my", "our", "this"].contains(&place[0].as_str());
+    Some((!is_here).then(|| said(&raw[start.len()..])))
+}
+
 /// "call mom". Not for "call mom at 5 pm", which is a reminder.
 pub(crate) fn call(raw: &[&str]) -> Option<Launch> {
     let verb = norm(raw.first()?);

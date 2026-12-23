@@ -21,6 +21,8 @@ class Session(
         fun onWords(soFar: String)
         /** The voice stopped; the words are being worked out. */
         fun onVoiceEnd()
+        /** There were no words after all. */
+        fun onNothing()
         fun onSentence(texts: List<String>)
         /** Whether these words need not wait for more. */
         fun isClear(words: String): Boolean
@@ -71,6 +73,7 @@ class Session(
         isHushed = on
         if (on) {
             listener.cancel()
+            events.onNothing()
             silencer.stop()
         } else {
             silencer.start()
@@ -99,6 +102,7 @@ class Session(
     override fun onNothing(heardSound: Boolean, code: Int) = when {
         !isSingle -> {
             failures = 0
+            events.onNothing()
             next()
         }
         // Once more, for whoever needed a moment to start.
@@ -107,7 +111,12 @@ class Session(
     }
 
     override fun onFailure(reason: Int) =
-        if (++failures >= MOST_FAILURES || isSingle) end(reason) else next((RETRY_MILLIS * failures).coerceAtMost(LONGEST_RETRY_MILLIS))
+        if (++failures >= MOST_FAILURES || isSingle) {
+            end(reason)
+        } else {
+            events.onNothing()
+            next((RETRY_MILLIS * failures).coerceAtMost(LONGEST_RETRY_MILLIS))
+        }
 
     private fun next(delay: Long = 0) {
         handler.removeCallbacksAndMessages(null)

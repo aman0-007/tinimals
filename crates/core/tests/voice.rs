@@ -291,3 +291,24 @@ fn finds_names_that_sound_the_same() {
     }
     assert!(choose("Suresh", &people).is_empty());
 }
+
+#[test]
+fn asks_for_the_weather_elsewhere() {
+    let one = |text: &str| understand_all(text, &[], &NOW).unwrap_or_default();
+    let place = |text: &str| match &one(text)[..] {
+        [Request::WeatherIn(place)] => place.clone(),
+        other => panic!("{text}: {other:?}"),
+    };
+    assert_eq!(place("what's the weather in Amazon rainforest"), "Amazon rainforest");
+    assert_eq!(place("what is the weather in the Amazon rainforest right now"), "Amazon rainforest");
+    assert_eq!(place("hey fox how's the weather in Goa today"), "Goa");
+    assert_eq!(place("tell me the weather of New York"), "New York");
+    assert_eq!(place("weather in Pune"), "Pune");
+    assert_eq!(place("what's the temperature in Delhi"), "Delhi");
+    assert_eq!(place("is it raining in Mumbai"), "Mumbai");
+    assert_eq!(place("how hot is it in Dubai right now"), "Dubai");
+    assert_eq!(one("what's the weather in my town"), vec![Request::TellWeather]);
+    // It knows only how it is now.
+    assert!(!matches!(&one("what's the weather in Delhi tomorrow")[..], [Request::WeatherIn(_)]));
+    assert!(matches!(&one("search for the weather in Delhi")[..], [Request::Launch(_)]));
+}

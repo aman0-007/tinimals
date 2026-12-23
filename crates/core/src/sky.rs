@@ -1,5 +1,6 @@
 //! The weather outside, and the small picture that shows it above the pet.
-//! While music plays, notes float there instead.
+//! While music plays, notes float there instead, and while the pet is busy with
+//! the user, a sign of what it does.
 
 use crate::since::Since;
 use crate::Outfit;
@@ -11,6 +12,8 @@ const STALE: i64 = 3 * 3600;
 /// Shows for this long, and again after a while.
 const SHOWN: f32 = 12.0;
 const HIDDEN: f32 = 600.0;
+/// Shows the weather of somewhere else for this long.
+pub(crate) const VISIT: f32 = 12.0;
 const FRAME: f32 = 0.3;
 /// Cells for each picture.
 const CELLS: usize = 4;
@@ -31,6 +34,10 @@ pub enum Scene {
     Fog,
     Wind,
     Notes,
+    // What the pet does for the user.
+    Listening,
+    Thinking,
+    Working,
 }
 
 /// As the forecast tells it. `code` is one of the WMO's weather codes.
@@ -77,7 +84,7 @@ impl Weather {
             Scene::Wind => "and windy",
             Scene::Cloud => "and cloudy",
             Scene::Sun => "and sunny",
-            Scene::Moon | Scene::Notes => "with a clear sky",
+            _ => "with a clear sky",
         };
         format!("It's {}\u{b0}C {sky} in {}", self.celsius.round(), self.place)
     }
@@ -99,6 +106,8 @@ pub(crate) struct Sky {
     /// Since the picture was shown or hidden last.
     age: Since,
     is_shown: bool,
+    /// The weather somewhere else, and for how many seconds more.
+    away: Option<(Weather, f32)>,
     pub has_music: bool,
 }
 
@@ -125,21 +134,42 @@ impl Sky {
         self.weather.as_ref().filter(|(_, at)| now - at < STALE).map(|(w, _)| w)
     }
 
+    pub fn visit(&mut self, weather: Weather) {
+        self.away = Some((weather, VISIT));
+    }
+
+    /// The weather that is in the picture.
+    pub fn shown(&self, now: i64) -> Option<&Weather> {
+        let home = self.weather(now).filter(|_| self.is_shown && !self.has_music);
+        self.away.as_ref().map(|(weather, _)| weather).or(home)
+    }
+
     /// The cell of sky.png to draw now.
     pub fn sprite(&self, now: i64) -> Option<usize> {
-        let scene = if self.has_music { Scene::Notes } else { self.weather(now).filter(|_| self.is_shown)?.scene() };
-        Some(scene as usize * CELLS + (self.age.secs() / FRAME) as usize % CELLS)
+        let scene = self.shown(now).map(Weather::scene).or(self.has_music.then_some(Scene::Notes))?;
+        Some(self.cell(scene))
+    }
+
+    pub fn cell(&self, scene: Scene) -> usize {
+        scene as usize * CELLS + (self.age.secs() / FRAME) as usize % CELLS
     }
 
     pub fn advance(&mut self, dt: f32) {
         self.age.advance(dt);
+        if let Some((_, left)) = &mut self.away {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.away = None;
+            }
+        }
         if self.weather.is_some() && self.age.secs() >= if self.is_shown { SHOWN } else { HIDDEN } {
             self.is_shown = !self.is_shown;
             self.age = Since::default();
         }
     }
 
-    pub fn next_wake(&self, now: i64) -> Option<Duration> {
-        self.sprite(now).map(|_| Duration::from_secs_f32(FRAME))
+    /// How long each picture lasts.
+    pub fn frame() -> Duration {
+        Duration::from_secs_f32(FRAME)
     }
 }

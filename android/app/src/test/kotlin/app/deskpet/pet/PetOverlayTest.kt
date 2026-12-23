@@ -127,7 +127,8 @@ class PetOverlayTest {
     fun `shows what it hears and explains itself`() {
         brain.listen("")
         pass(100)
-        assertEquals("Listening...", window<TextView>()!!.text.toString())
+        assertNull("a picture says it", window<TextView>())
+        assertNotNull(window<SkyView>())
         picture("listening")
         brain.obey("bla bla")
         pass(100)
@@ -281,7 +282,8 @@ class PetOverlayTest {
         brain.obey("start listening")
         pass(300)
         assertTrue(brain.inSession && brain.picture.wears.headset)
-        assertEquals("Listening...", window<TextView>()!!.text.toString())
+        assertNull("a picture says it", window<TextView>())
+        assertNotNull(window<SkyView>())
         for (animal in Animal.entries) {
             brain.settings.animal = animal
             pass(200)
@@ -301,7 +303,7 @@ class PetOverlayTest {
     @Test
     fun `asks in a card, and numbers the screen`() {
         val ask = AskView(context) {}
-        ask.show("Send to Mom?\n“I'm on my way, wait for me at the gate”", Area(700, 2000, 180, 150), Area(0, 80, 1080, 2200))
+        ask.show(context.getString(R.string.sending, "Mom", 5), Area(700, 2000, 180, 150), Area(0, 80, 1080, 2200), canOnlyStop = true)
         picture("question")
         ask.hide()
         val marks = MarksView(context, 0.8f)
@@ -311,15 +313,29 @@ class PetOverlayTest {
     }
 
     @Test
-    fun `the bubble shrinks with its words`() {
+    fun `shows a picture for each thing it does`() {
+        brain.startListening()
+        brain.obey("set a timer for 5 minutes")
+        pass(8000)
+        window<TextView>()!!.text.let { assertTrue("$it", it == "5:00" || it.startsWith("4:5")) }
+        picture("sign-listening")
+        brain.listen("it is so dark in here")
+        pass(1200)
+        picture("sign-words")
         brain.listen("")
+        assertNotNull(window<SkyView>())
+    }
+
+    @Test
+    fun `the bubble shrinks with its words`() {
+        brain.listen("hi")
         pass(300)
         val small = window<TextView>()!!.layoutParams.width
         brain.listen("a much longer sentence that needs more than one line of the bubble")
         pass(300)
         assertTrue(window<TextView>()!!.layoutParams.width > small)
         // Android measures the view again with its old size before the window changes.
-        brain.listen("")
+        brain.listen("hi")
         window<TextView>()!!.run { measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)) }
         pass(300)
         assertEquals(small, window<TextView>()!!.layoutParams.width)
@@ -400,7 +416,10 @@ class PetOverlayTest {
         pass(6000)
         assertTrue(brain.hasMusic)
         // It may be asleep or peeking from the edge just now, and wears none then.
-        for (second in 1..60) if (!brain.picture.wears.headset) pass(1000)
+        for (tries in 1..10) if (!brain.picture.wears.headset) {
+            brain.poke()
+            pass(200)
+        }
         assertTrue(brain.picture.wears.headset)
         assertTrue("notes float above it", brain.picture.sky >= 32)
         picture("music")
@@ -438,6 +457,15 @@ class PetOverlayTest {
         pet.obey("what's the weather")
         pass(100)
         assertTrue(window<TextView>()!!.text.startsWith("It's 24°C and raining in Pune"))
+        code = 95
+        pet.obey("what's the weather in Amazon rainforest")
+        assertEquals("Looking at the sky in Amazon rainforest", pet.run { step(0f); speech!!.text })
+        wait { pet.picture.sky / 4 == 5 }
+        pass(600)
+        assertTrue(asked.any { "name=Amazon+rainforest" in it })
+        assertTrue(window<TextView>()!!.text.startsWith("It's 24°C with a thunderstorm in Pune"))
+        picture("visit")
+        pass(13_000)
         code = 0
         pet.setTown("") {}
         pass(100)
@@ -452,6 +480,12 @@ class PetOverlayTest {
         assertTrue(broken.find("Pune").isFailure)
         assertNull(Forecast { """{"error":true}""" }.now(Place("Pune", 18.5, 73.8)))
         assertNull(Forecast { """{}""" }.find("Nowhere").getOrThrow())
+        fun town(name: String, country: String, code: String, people: Int) =
+            """{"name":"$name","country":"$country","country_code":"$code","population":$people,"latitude":1,"longitude":2}"""
+        fun best(name: String, vararg towns: String) = Forecast("IN") { """{"results":[${towns.joinToString()}]}""" }.find(name).getOrThrow()!!.name
+        assertEquals("Salem", best("salem", town("Salem", "United States", "US", 170_000), town("Salem", "India", "IN", 800_000)))
+        assertEquals("Paris, France", best("Paris", town("Paris", "India", "IN", 200), town("Paris", "France", "FR", 2_100_000)))
+        assertEquals("Goa, Philippines", best("Goa", town("Genoa", "Italy", "IT", 580_000), town("Goa", "Philippines", "PH", 20_936)))
         assertEquals(Place("Paris, Texas", 33.66, -95.55), Place.parse(Place("Paris, Texas", 33.66, -95.55).toString()))
     }
 

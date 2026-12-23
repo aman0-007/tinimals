@@ -142,7 +142,7 @@ class ListenerTest : Listener.Callback {
         assertSame(first, recognizer)
         assertEquals("what about...", said)
         recognizer.triggerOnEndOfSpeech()
-        assertEquals("what about\nThinking...", said)
+        assertEquals("what about", said)
         brain.stopListening()
     }
 

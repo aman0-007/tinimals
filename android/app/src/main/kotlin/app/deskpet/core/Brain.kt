@@ -23,7 +23,9 @@ import app.deskpet.hands.Errands
 import app.deskpet.hands.Hands
 import app.deskpet.hands.HandsService
 import app.deskpet.hands.Mark
+import app.deskpet.hands.Phone
 import app.deskpet.hands.Step
+import app.deskpet.hands.TaskNames
 import app.deskpet.ui.PetPortrait
 import app.deskpet.mind.Advice
 import app.deskpet.mind.Advisor
@@ -52,7 +54,9 @@ import java.util.concurrent.Executors
 class Brain(
     private val context: Context,
     private val forecast: Forecast = Forecast(),
-    private val advisor: Advisor = Advisor(context.assets.read("advisor.txt").decodeToString()),
+    private val advisor: Advisor = Advisor(context.assets.read("advisor.txt").decodeToString(), context.assets.read("atlas.txt").decodeToString()),
+    /** The phone to touch, or null without Android's permission. */
+    private val phone: () -> Phone? = { HandsService.connected },
 ) {
     val settings = Settings(context)
     private var animal = settings.animal
@@ -63,8 +67,12 @@ class Brain(
     var speech: Speech? = null
         private set
 
-    /** Set while the pet is out on the screen. */
+    /** Set while the pet is out on the screen. Nothing is sent while the user cannot see and stop it. */
     var isVisible = false
+        set(value) {
+            field = value
+            if (!value) errands.forget()
+        }
 
     /** Set while the service may use the microphone without a page in front. */
     var mayHear = false
@@ -95,6 +103,11 @@ class Brain(
     private val session = Session(listener, silencer, object : Session.Events {
         override fun onWords(soFar: String) = listen(soFar)
         override fun onVoiceEnd() = think()
+        override fun onNothing() {
+            isHearingWords = false
+            engine.listen("")
+            changed()
+        }
         override fun onSentence(texts: List<String>) = obey(texts)
         override fun isClear(words: String) = engine.isClear(words)
         override fun onEnd(reason: String) {
@@ -104,13 +117,16 @@ class Brain(
     }) { reason, code -> context.getString(reason, code) }
     private var hands: Hands? = null
     private val errands: Errands = Errands(::hands, Executors.newSingleThreadExecutor(), main::post, object : Errands.Report {
-        override fun onQuestion(text: String?) {
+        override fun onQuestion(to: String?) {
             isGuess = false
-            ask(text)
+            recipient = to
+            if (to != null) return countdown.start()
+            countdown.stop()
+            ask(null)
         }
 
-        override fun onWorking(on: Boolean) {
-            engine.setWorking(on)
+        override fun onStep(step: Step?) {
+            engine.setTask(step?.let(taskNames::of))
             changed()
         }
 
@@ -118,6 +134,18 @@ class Brain(
         override fun onNotAllowed() = say(context.getString(R.string.hands_off))
         override fun onSent() = say(context.getString(R.string.sent))
     })
+    private val taskNames = TaskNames(context)
+
+    /** Who gets a message in a moment, unless the user stops it. */
+    private var recipient: String? = null
+    val isSending get() = recipient != null
+
+    private val countdown = Countdown(
+        isHeld = { isHearingWords || consulting > 0 },
+        onTick = { seconds -> ask(context.getString(R.string.sending, recipient, seconds)) },
+        onZero = { errands.answer(true) },
+        onGiveUp = { answer(false) },
+    )
     private val forget: Runnable = Runnable {
         errands.forget()
         ask(null)
@@ -214,6 +242,26 @@ class Brain(
         }
     }
 
+    /** Shows how the weather is in the place called [name]. */
+    private fun visit(name: String) {
+        val (key, asked) = settings.mindKey to consultation
+        engine.setTask(context.getString(R.string.task_weather, name))
+        changed()
+        thinker.execute {
+            // Gemini knows that "Amazon" is hardly ever a village in Benin.
+            val known = if (key.isEmpty()) null else runCatching { advisor.locate(key, name, Locale.getDefault().country) }.getOrNull()
+            val found = if (known != null) Result.success(known) else forecast.find(name)
+            val place = found.getOrNull()
+            val weather = place?.let(forecast::now)
+            main.post {
+                engine.setTask(null)
+                if (asked != consultation) return@post changed()
+                if (weather != null) act { engine.visit(weather, place.name) }
+                else say(context.getString(if (found.isSuccess && place == null) R.string.no_such_place else R.string.no_weather, name))
+            }
+        }
+    }
+
     private fun changePlace() {
         if (settings.place == place) return
         place = settings.place
@@ -260,7 +308,7 @@ class Brain(
     fun toggleSleep() = act { engine.toggleSleep() }
 
     /** A tap on the pet: silences it if it rings, pets it otherwise. */
-    fun poke() = if (ringer.isRinging) dismiss() else act { engine.poke() }
+    fun poke() = if (ringer.isRinging) dismiss() else if (isSending) answer(false) else act { engine.poke() }
 
     // Talking and playing.
     val isFlashlightOn get() = flashlight.isOn
@@ -275,6 +323,9 @@ class Brain(
     }
 
     private var isHearing = false
+
+    /** Somebody is in the middle of a sentence. */
+    private var isHearingWords = false
 
     /** Listening to one sentence after the other. */
     val inSession get() = session.isOn && !session.isSingle
@@ -318,6 +369,8 @@ class Brain(
     fun listen(words: String?) {
         if (words != null && !isListening) voice.stop()
         isHearing = words != null
+        isHearingWords = !words.isNullOrBlank()
+        if (isHearingWords && isSending) countdown.extend()
         engine.listen(words)
         changed()
     }
@@ -331,6 +384,7 @@ class Brain(
      */
     fun obey(texts: List<String>) {
         isHearing = false
+        isHearingWords = false
         // An answer to a question of Gemini's own is for Gemini, unless it is as clear as "stop".
         val isReply = isAdvisorAsking && question == null && texts.none(engine::isClear)
         isAdvisorAsking = false
@@ -343,16 +397,24 @@ class Brain(
 
     /** Goes up when the user says stop, so that late advice is not followed. */
     private var consultation = 0
+    private var consulting = 0
+        set(value) {
+            field = value
+            engine.ponder(value > 0)
+            changed()
+        }
 
     private fun consult(texts: List<String>) {
         if (isGuess) ask(null)
-        say(context.getString(R.string.mind_thinking))
+        engine.listen(null)
+        consulting++
         val (key, asked) = settings.mindKey to consultation
         val language = if (settings.language == SpokenLanguage.HINDI) "Hinglish in Latin letters" else "English"
         thinker.execute {
             val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime()) }
             main.post {
                 if (asked != consultation) return@post
+                consulting--
                 advice.onSuccess { follow(it, texts) }.onFailure {
                     val trouble = (it as? NoAdvice ?: throw it).trouble
                     // The pet does what it can by itself.
@@ -365,21 +427,24 @@ class Brain(
 
     /**
      * Carries out what Gemini suggests, as if the user had said it, but never
-     * takes it for the user's yes: sending always asks.
+     * takes it for the user's yes. A no it may pass on.
      */
     private fun follow(advice: Advice, texts: List<String>) {
         if (advice.commands.isEmpty()) {
             isAdvisorAsking = advice.say.endsWith("?")
-            if (advice.say.isEmpty()) say(QUIET) else readOut(advice.say)
+            // Nothing at all means that it was not talking to the pet.
+            if (advice.say.isNotEmpty()) readOut(advice.say)
             return
         }
         val apps = apps.list()
         val names = apps.map { it.name }
         val known = advice.commands.filter { engine.isSure(listOf(it), names) }
         if (known.isEmpty()) return obeyAlone(texts)
-        val deeds = act { known.flatMap { engine.obey(listOf(it), names) } }.filterNot { it is Deed.Answer || it is Deed.Ask }
+        val all = act { known.flatMap { engine.obey(listOf(it), names) } }
+        if (isSending && Deed.Answer(false) in all) return answer(false)
+        val deeds = all.filterNot { it is Deed.Answer || it is Deed.Ask }
         if (deeds.any(::isAboutSound)) silencer.pause()
-        if (deeds.isNotEmpty()) errands.start(deeds.flatMap { stepsOf(it, apps) })
+        if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) })
     }
 
     private fun timeNow() = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(Date())
@@ -423,8 +488,8 @@ class Brain(
             }
             Deed.Stop -> stopErrands()
             // "Send it" also answers the question whether to send it.
-            Deed.Use(Touch.Send) -> if (!errands.answer(true)) errands.start(listOf(Step.Use(Touch.Send)))
-            else -> if (deeds.isNotEmpty()) errands.start(deeds.flatMap { stepsOf(it, apps) })
+            Deed.Use(Touch.Send) -> if (!errands.answer(true)) begin(listOf(Step.Use(Touch.Send)))
+            else -> if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) })
         }
         // "Stop" silences the sound too.
         if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
@@ -443,14 +508,15 @@ class Brain(
         val name = app?.open?.component?.packageName
         if (search == null || name == null || launcher.canSearch(name)) return listOf(stepOf(deed, apps))
         // It has to be done by hand there.
-        return listOf(Step.Do(opens = name) { open(app) }, Step.Find(search.text))
+        return listOf(Step.Do(opens = name, name = app.name) { open(app) }, Step.Find(search.text))
     }
 
     private fun stepOf(deed: Deed, apps: List<Apps.App>): Step = when (deed) {
-        is Deed.OpenApp -> apps[deed.index].let { Step.Do(opens = it.open.component?.packageName) { open(it) } }
+        is Deed.OpenApp -> apps[deed.index].let { Step.Do(opens = it.open.component?.packageName, name = it.name) { open(it) } }
         is Deed.CloseApp -> deed.index?.let(apps::get).let { Step.Close(it?.open?.component?.packageName, it?.name) }
         is Deed.Flashlight -> Step.Do { if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight)) }
         is Deed.TakePhoto -> Step.Do { SnapActivity.open(context, deed.selfie) }
+        is Deed.Weather -> Step.Do { visit(deed.place) }
         Deed.Hide -> Step.Do { settings.enabled = false }
         is Deed.Session -> Step.Do { if (deed.on) startListening() else stopListening() }
         is Deed.Answer -> Step.Do { answer(deed.yes) }
@@ -483,16 +549,19 @@ class Brain(
     fun stopListening() {
         if (!session.isOn) return
         val wasSession = inSession
+        val wasSending = isSending
         session.stop()
         endListening()
         if (wasSession) {
             stopErrands()
             showMarks(emptyList())
-            say(context.getString(R.string.session_over))
+            say(context.getString(if (wasSending) R.string.not_sent else R.string.session_over))
         }
     }
 
     private fun endListening() {
+        isHearing = false
+        isHearingWords = false
         engine.listen(null)
         engine.setSession(false)
         changed()
@@ -522,15 +591,23 @@ class Brain(
         if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
     }
 
+    /** Whoever asks for something else, such as a better word, does not want it sent as it is. */
+    private fun begin(steps: List<Step>) {
+        if (isSending) say(context.getString(R.string.not_sent))
+        errands.start(steps)
+    }
+
     private fun stopErrands() {
+        if (isSending) say(context.getString(R.string.not_sent))
         consultation++
+        consulting = 0
         isAdvisorAsking = false
         errands.stop()
     }
 
     /** The pet's hands, or null without Android's permission. Called on the worker's thread. */
     private fun hands(pause: (Long) -> Unit): Hands? {
-        val phone = HandsService.connected
+        val phone = phone()
         if (phone == null) hands = null
         else if (hands?.phone !== phone) {
             hands = Hands(context, phone, pause, { main.post { showMarks(it) } }, { main.post { readOut(it) } })
@@ -617,7 +694,6 @@ class Brain(
 
     private companion object {
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
-        const val QUIET = "\u2026"
         const val MUSIC_MILLIS = 5_000L
         const val MUSIC_STARTS_MILLIS = 2_000L
         const val WEATHER_MILLIS = 30 * 60_000L

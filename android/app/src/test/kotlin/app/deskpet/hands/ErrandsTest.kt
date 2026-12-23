@@ -42,12 +42,13 @@ class ErrandsTest : Errands.Report {
         now, now, this, { onSleep() },
     )
 
-    override fun onQuestion(text: String?) { question = text }
+    override fun onQuestion(to: String?) { question = to }
     override fun onFailure(text: String) { failure = text }
     override fun onNotAllowed() { failure = "not allowed" }
     override fun onSent() { sentCount++ }
-    override fun onWorking(on: Boolean) { working += on }
-    private val working = mutableListOf<Boolean>()
+    override fun onStep(step: Step?) { tasks += step?.let(names::of) }
+    private val names = TaskNames(context)
+    private val tasks = mutableListOf<String?>()
 
     private val apps = mapOf("Maps" to "com.maps", "WhatsApp" to "com.whatsapp")
 
@@ -62,7 +63,7 @@ class ErrandsTest : Errands.Report {
     @Test
     fun `sends a message only after a yes`() {
         say("message Mom I'm on my way")
-        assertEquals("Send to Mom?\n“I'm on my way”", question)
+        assertEquals("Mom", question)
         assertEquals(emptyList<String>(), phone.sent)
         assertTrue(errands.answer(true))
         assertEquals(listOf("Mom: I'm on my way"), phone.sent)
@@ -284,9 +285,10 @@ class ErrandsTest : Errands.Report {
         }
         say("message Mom hello")
         assertNull(failure)
-        assertEquals("Send to Mom?\n“hello”", question)
+        assertEquals("Mom", question)
         assertTrue(naps > 60)
-        assertEquals(listOf(true, false), working)
+        assertEquals("Opening the chat with Mom", tasks.first())
+        assertNull("nothing is left to do", tasks.last())
     }
 
     @Test
@@ -300,10 +302,10 @@ class ErrandsTest : Errands.Report {
         errands.start(listOf(Step.Do(opens = "com.whatsapp") { done += "opened" }, Step.Use(Touch.Numbers)))
         errands.start(listOf(Step.Do { done += "light" }))
         assertEquals("only what is in nobody's way", listOf("light"), done)
-        assertEquals(listOf(true), working)
+        assertEquals(listOf("On it"), tasks)
         while (waiting.isNotEmpty()) waiting.removeFirst().run()
         assertEquals(listOf("light", "opened"), done)
-        assertEquals(listOf(true, false), working)
+        assertTrue("On it" in tasks && tasks.count { it == null } == 1 && tasks.last() == null)
     }
 
     @Test
