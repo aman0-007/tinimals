@@ -380,6 +380,7 @@ fn message(words: &[Word]) -> Option<String> {
     let verbs = rest[noun..].iter().take_while(|w| is_verb(w) || w.is("do dena dijiye") || noun > 0 && w.is(DO)).count();
     let write = |text: &[Word]| match text {
         [] => format!("open {to}'s chat"),
+        text if text.iter().all(|w| w.is("photo foto tasveer ye yeh wo woh")) && text.iter().any(|w| w.is("photo foto tasveer")) => format!("send the photo to {to}"),
         text => format!("message {to} saying {}", as_heard(text)),
     };
     if verbs > 0 {

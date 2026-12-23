@@ -198,7 +198,7 @@
     <string name="hands_allow">See and touch other apps</string>
     <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
     <string name="hands_contacts">Find people in my contacts</string>
-    <string name="hands_examples">Say its name, then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · scroll up a little · show numbers · tap 5 · long press photos · zoom in · copy that · paste · read the screen · brightness up · split screen · call Mom · navigate to India Gate · search for pasta recipes · open wifi settings · go back · close WhatsApp · stop listening</string>
+    <string name="hands_examples">Say its name, then for example: open WhatsApp · open Rahul\'s chat · read the last message · type I\'m on my way · change way to bike · send · take a photo and send it to Mom · scroll up a little · show numbers · tap 5 · long press photos · zoom in · copy that · paste · read the screen · brightness up · split screen · call Mom · navigate to India Gate · search for pasta recipes · open wifi settings · go back · close WhatsApp · stop listening</string>
     <string name="app_info">App info</string>
     <string name="on">On</string>
     <string name="yes">Yes</string>
@@ -254,6 +254,9 @@
     <string name="cancel_photo">Cancel the photo</string>
     <string name="open_photo">Open the photo</string>
     <string name="photo_taken">Got it!</string>
+    <string name="no_photo_then">OK, no photo then</string>
+    <string name="no_photo">I have no photo yet. Say \"take a photo\" first</string>
+    <string name="photo_not_shared">WhatsApp didn\'t take the photo</string>
     <string name="photo_not_saved">I couldn\'t save the photo</string>
     <string name="need_camera">I need the camera for that. Allow it in my app info</string>
     <string name="no_camera">The camera isn\'t available right now</string>

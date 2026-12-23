@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import app.deskpet.R
+import app.deskpet.camera.Album
 import app.deskpet.core.Area
 import app.deskpet.core.Engine
 import app.deskpet.core.Touch
@@ -32,6 +33,7 @@ class Hands(
     private val mark: (List<Mark>) -> Unit,
     /** Reads something out. */
     private val read: (String) -> Unit,
+    private val album: Album = Album(context),
 ) {
     private val chats = Chats(context, this)
     private var marked = emptyList<Element>()
@@ -63,6 +65,7 @@ class Hands(
             Touch.Enter -> return enter()
             Touch.Send -> return askToSend(look())
             is Touch.OpenChat -> chats.open(touch.person)
+            is Touch.SendPhoto -> return sendPhoto(touch.person)
             Touch.ReadLast -> read(chats.lastMessage(look()))
             Touch.ReadScreen -> readScreen(look())
             Touch.NameApp -> read(context.getString(R.string.this_is, nameOf(look().app)))
@@ -300,6 +303,26 @@ class Hands(
         }
     }
 
+    private fun sendPhoto(person: String): Question {
+        val to = chats.share(album.last() ?: cannot(R.string.no_photo), person)
+        return Question(context.getString(R.string.sending_to, to)) {
+            // After its list of people, WhatsApp shows the photo once more before it goes.
+            for (page in 1..MOST_SEND_PAGES) {
+                val now = until(patience) { Chats.isShare(it) } ?: cannot(R.string.changed)
+                click(now.sendButton!!)
+                settle()
+                if (until(patience) { !Chats.isShare(it) } != null) return@Question
+            }
+            cannot(R.string.maybe_not_sent)
+        }
+    }
+
+    /** Leaves whatever is open, so that it cannot be taken for the page that comes next. */
+    fun leave(app: String) {
+        phone.press(Touch.Key.HOME)
+        until(patience) { it.app != app }
+    }
+
     private fun press(key: Touch.Key) {
         if (key == Touch.Key.LAST_APP) {
             // Pressing this twice goes to the app before.
@@ -311,6 +334,7 @@ class Hands(
         } else if (key == Touch.Key.BRIGHTNESS_UP || key == Touch.Key.BRIGHTNESS_DOWN) {
             if (!phone.brighten(key == Touch.Key.BRIGHTNESS_UP)) refuse(R.string.cannot_brighten)
         } else {
+            if (key == Touch.Key.SCREENSHOT) album.keepScreen(phone.photograph(sharp = true))
             phone.press(key)
         }
     }
@@ -405,6 +429,7 @@ class Hands(
         private const val LOADING = 1_500L
         private const val SWIPING = 400L
         private val CLOSE_ALL = setOf("close all", "clear all")
+        private const val MOST_SEND_PAGES = 2
         private const val MOST_PAGES = 40
         private const val MOST_READ = 250
 

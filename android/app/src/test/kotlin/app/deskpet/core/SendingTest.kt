@@ -1,6 +1,7 @@
 package app.deskpet.core
 
 import android.content.Context
+import app.deskpet.camera.SnapActivity
 import app.deskpet.device.Forecast
 import app.deskpet.hands.FakePhone
 import app.deskpet.mind.Advisor
@@ -153,5 +154,21 @@ class SendingTest {
         brain.obey("arre bhai rehne do usko abhi")
         repeat(20) { Thread.sleep(5); pass(0) }
         assertNotSent()
+    }
+
+    /** The whole sentence, understood without any help. */
+    @Test
+    fun `nothing is shared before the photo is taken, or without one`() {
+        phone.page = FakePhone.Page.HOME
+        brain.obey("take a picture and share it to 98765 43210")
+        repeat(20) { Thread.sleep(5); pass(0) }
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        assertEquals(SnapActivity::class.java.name, app.nextStartedActivity.component?.className)
+        assertNull("it waits for the photo", app.nextStartedActivity)
+        brain.onNoPhoto("no camera today")
+        for (i in 1..1000) if (brain.speech?.text != "no camera today") { Thread.sleep(5); pass(0) }
+        assertEquals("no camera today", brain.speech?.text)
+        assertNull(app.nextStartedActivity)
+        assertNull(brain.question)
     }
 }

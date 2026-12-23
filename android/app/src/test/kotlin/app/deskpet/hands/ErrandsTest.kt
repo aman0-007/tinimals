@@ -1,8 +1,13 @@
 package app.deskpet.hands
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Rect
+import android.net.Uri
+import android.telephony.TelephonyManager
 import android.view.accessibility.AccessibilityNodeInfo
+import app.deskpet.camera.Album
 import app.deskpet.core.Engine
 import app.deskpet.core.Deed
 import app.deskpet.core.Touch
@@ -382,5 +387,83 @@ class ErrandsTest : Errands.Report {
         phone.page = FakePhone.Page.LIST
         say("scroll down three times and go back twice")
         assertEquals(listOf("swipe -1200", "swipe -1200", "swipe -1200", "BACK", "BACK"), phone.pressed)
+    }
+
+    /** WhatsApp gets the photo by Android's way of sharing, and shows [then]. */
+    private fun shareTo(then: FakePhone.Page): MutableList<Intent> {
+        val shared = mutableListOf<Intent>()
+        val whatsApp = object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) {
+                shared += intent
+                phone.page = then
+            }
+        }
+        val album = Album(context).apply { keep(Uri.parse("content://media/photo/7")) }
+        hands = Hands(whatsApp, phone, {}, {}, {}, album)
+        return shared
+    }
+
+    @Test
+    fun `sends the last photo to a person, after a moment to check`() {
+        val shared = shareTo(FakePhone.Page.PEOPLE)
+        say("send the photo to Mom")
+        assertNull(failure)
+        assertEquals("Sending to Mom", question)
+        assertEquals(emptyList<String>(), phone.sent)
+        assertEquals("content://media/photo/7", shared.single().getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java).toString())
+        assertEquals("com.whatsapp", shared.single().`package`)
+        errands.answer(true)
+        assertEquals(listOf("Mom: photo"), phone.sent)
+        assertEquals(1, sentCount)
+    }
+
+    @Test
+    fun `sends a photo straight to a number`() {
+        shadowOf(context.getSystemService(TelephonyManager::class.java)).setSimCountryIso("in")
+        val shared = shareTo(FakePhone.Page.SHARE)
+        say("send the photo to 98765 43210")
+        assertEquals("Sending to 9876543210", question)
+        assertEquals("919876543210@s.whatsapp.net", shared.single().getStringExtra("jid"))
+        errands.answer(false)
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `sends nothing if another chat is open by then`() {
+        shareTo(FakePhone.Page.SHARE)
+        say("send the photo to Mom")
+        phone.person = "Rahul Verma"
+        phone.draft = "half a message"
+        phone.page = FakePhone.Page.CHAT
+        errands.answer(true)
+        assertNotNull(failure)
+        assertEquals(emptyList<String>(), phone.sent)
+    }
+
+    @Test
+    fun `the next step waits for the photo, and is left out without one`() {
+        var end: ((String?) -> Unit)? = null
+        val order = mutableListOf<String>()
+        val photo = Step.Wait("take a photo", "no photo") { onEnd -> order += "camera"; end = onEnd }
+        val next = Step.Do(opens = "com.whatsapp") { order += "WhatsApp" }
+        var waited = 0
+        onSleep = { if (++waited == 5) { order += "saved"; end!!(null) } }
+        errands.start(listOf(photo, next))
+        assertEquals(listOf("camera", "saved", "WhatsApp"), order)
+        order.clear()
+        onSleep = { end!!("the camera is busy") }
+        errands.start(listOf(photo, next))
+        assertEquals(listOf("camera"), order)
+        assertEquals("the camera is busy", failure)
+        order.clear()
+        onSleep = {}
+        errands.start(listOf(photo, next))
+        assertEquals("no photo", failure)
+        // The camera needs no permission to touch other apps.
+        isAllowed = false
+        failure = null
+        onSleep = { end!!(null) }
+        errands.start(listOf(photo))
+        assertNull(failure)
     }
 }

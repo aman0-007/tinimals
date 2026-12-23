@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.OrientationEventListener
+import androidx.annotation.StringRes
 import app.deskpet.R
 import app.deskpet.brain
 import app.deskpet.ui.HelperActivity
@@ -20,6 +21,9 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
     private val count by lazy { if (question == null) COUNT else SHORT_COUNT }
     private var camera: PhotoCamera? = null
     private var turned = 0
+
+    /** Whether the brain knows already what became of the photo. */
+    private var isTold = false
     private val tilt by lazy {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
@@ -50,7 +54,20 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
 
     override fun onPause() {
         stop()
+        // Cancelled by the user.
+        if (isFinishing) miss(R.string.no_photo_then)
         super.onPause()
+    }
+
+    override fun fail(reason: Int) {
+        if (question != null) return super.fail(reason)
+        miss(reason)
+        finish()
+    }
+
+    private fun miss(@StringRes reason: Int) {
+        if (!isTold && question == null) brain.onNoPhoto(getString(reason))
+        isTold = true
     }
 
     private fun stop() {
@@ -63,6 +80,7 @@ class SnapActivity : HelperActivity(Manifest.permission.CAMERA, R.string.need_ca
     private fun onPhoto(jpeg: ByteArray?) {
         stop()
         if (jpeg == null) return fail(R.string.no_camera)
+        isTold = true
         question?.let { brain.examine(jpeg, it) } ?: brain.develop(jpeg)
         finish()
     }

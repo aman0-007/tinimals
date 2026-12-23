@@ -53,7 +53,7 @@ dependencies = [
 
 [[package]]
 name = "deskpet-android"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "deskpet-core",
  "jni",
@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "deskpet-core"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "png",
  "serde",

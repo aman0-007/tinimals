@@ -28,6 +28,8 @@ fn puts_hindi_into_english() {
         ("टॉर्च बंद करो", "turn off the flashlight"),
         ("light chalu karo", "turn on the flashlight"),
         ("photo khincho", "take a photo"),
+        ("Mom ko photo bhejo", "send the photo to Mom"),
+        ("Rahul ko ye photo bhej do", "send the photo to Rahul"),
         ("एक फोटो खींचो", "take a photo"),
         ("selfie lo", "take a selfie"),
         ("awaaz badhao", "volume up"),

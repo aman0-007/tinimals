@@ -18,6 +18,7 @@ import app.deskpet.device.Forecast
 import app.deskpet.device.Launcher
 import app.deskpet.device.MusicKeys
 import app.deskpet.device.Place
+import app.deskpet.camera.Album
 import app.deskpet.camera.Darkroom
 import app.deskpet.camera.Photo
 import app.deskpet.camera.SnapActivity
@@ -40,6 +41,7 @@ import app.deskpet.hands.Mind
 import app.deskpet.hands.CannotDo
 import app.deskpet.hands.Chats
 import app.deskpet.hands.TaskNames
+import app.deskpet.hands.inWords
 import app.deskpet.ui.PetPortrait
 import app.deskpet.mind.Advice
 import app.deskpet.mind.AboutScreen
@@ -126,6 +128,10 @@ class Brain(
     private var weatherCheck = 0L
     private var place = settings.place
     private val darkroom = Darkroom(context)
+    private val album = Album(context)
+
+    /** Waits for the photo that is being taken, and gets the reason if there is none. */
+    private var onPhoto: ((trouble: String?) -> Unit)? = null
     private val voice = PetVoice(context)
     private val main = Handler(Looper.getMainLooper())
     val silencer = Silencer(AndroidSounds(context))
@@ -510,12 +516,33 @@ class Brain(
     fun develop(jpeg: ByteArray) {
         val stamp = if (settings.watermark) character.picture(PetPortrait.SITTING) else null
         darkroom.develop(jpeg, stamp, context.getString(animal.label)) { photo ->
-            if (photo != null) onPrint(photo) else say(context.getString(R.string.photo_not_saved))
+            if (photo == null) return@develop onNoPhoto(context.getString(R.string.photo_not_saved))
+            album.keep(photo.uri)
+            onPrint(photo)
+            endPhoto(null)
         }
         act {
             engine.say(context.getString(R.string.photo_taken))
             engine.snap()
         }
+    }
+
+    fun onNoPhoto(trouble: String) {
+        // Whoever waits for it tells the user.
+        if (!endPhoto(trouble)) say(trouble)
+    }
+
+    private fun endPhoto(trouble: String?): Boolean {
+        val wait = onPhoto ?: return false
+        onPhoto = null
+        wait(trouble)
+        return true
+    }
+
+    /** Ends once the photo is saved, so that the next step can use it. */
+    private fun takePhoto(selfie: Boolean) = Step.Wait(if (selfie) "take a selfie" else "take a photo", context.getString(R.string.no_photo_then)) { onEnd ->
+        onPhoto = onEnd
+        SnapActivity.open(context, selfie)
     }
 
     /** The voice stopped, but its words are not known yet. */
@@ -629,20 +656,23 @@ class Brain(
             if (advice.say.isNotEmpty()) readOut(advice.say)
             return
         }
-        // Whatever is to be done by looking takes care of all that follows.
-        val simple = advice.commands.takeWhile { !it.startsWith(LOOKING) }
-        val task = advice.commands.getOrNull(simple.size)?.removePrefix(LOOKING)?.trim()
+        // Whatever is to be done by looking takes care of all that follows, and so it does where the pet knows no command.
+        val names = appNames()
+        val simple = advice.commands.takeWhile { !it.startsWith(LOOKING) && engine.isSure(listOf(it), names) }
+        val rest = advice.commands.drop(simple.size)
         val deeds = deedsOf(simple)
         if (isSending && Deed.Answer(false) in deeds) return answer(false)
         val steps = stepsOf(deeds)
+        // Without permission, it only asks for that if something would be left half done.
+        val mayLook = rest.any { it.startsWith(LOOKING) } || settings.mindSees ?: steps.isNotEmpty()
+        val task = rest.takeIf { it.isNotEmpty() && mayLook }?.joinToString(", then ") { it.removePrefix(LOOKING).trim() }
         when {
             task != null -> withEyes {
                 // It goes on from here, so an older one is not needed any more.
                 errands.stop()
-                begin(steps + pursue(texts, task), texts)
+                begin(steps + pursue(texts, task, simple), texts)
             }
             steps.isNotEmpty() -> begin(steps, texts)
-            deeds.isEmpty() && settings.mindSees == true -> begin(listOf(pursue(texts, advice.commands.joinToString())), texts)
             deeds.isEmpty() -> obeyAlone(texts)
         }
     }
@@ -672,12 +702,17 @@ class Brain(
 
     private fun replyLanguage() = if (settings.language == SpokenLanguage.HINDI) "Hinglish in Latin letters" else "English"
 
-    /** Lets Gemini find the way to what [texts] ask for, one look at the screen after the other. */
-    private fun pursue(texts: List<String>, task: String, done: String? = null): Step.Pursue {
+    /**
+     * Lets Gemini find the way to what [texts] ask for, one look at the screen after the
+     * other, once the parts in [done] have happened. [trouble] is what went wrong before.
+     */
+    private fun pursue(texts: List<String>, task: String, done: List<String> = emptyList(), trouble: String? = null): Step.Pursue {
         val (key, goal) = settings.mindKey to texts.first()
         val briefing = JSONObject().put("reply_in", replyLanguage()).put("now", timeNow()).put("task", task).put("earlier", advisor.earlier())
+        var plan = ""
         val mind = Mind { situation, picture ->
-            fun next() = advisor.next(key, situation, picture)
+            if (plan.isNotEmpty()) situation.put("plan", plan)
+            fun next() = advisor.next(key, situation, picture).also { plan = it.plan }.moves
             try {
                 try {
                     next()
@@ -699,7 +734,7 @@ class Brain(
                 readOut(outcome.text)
             }
         }
-        done?.let(pilot::note)
+        pilot.resume(done, trouble)
         return Step.Pursue(pilot)
     }
 
@@ -709,10 +744,10 @@ class Brain(
             .also(main::post).get()
 
     /** For when the pet's own way fails: Gemini may know another. */
-    private fun rescue(texts: List<String>): Rescue? = if (settings.mindKey.isEmpty() || settings.mindSees == false) null else { reason ->
-        val note = "tried it with fixed rules, which failed: $reason"
-        if (settings.mindSees == true) pursue(texts, "", note)
-        else null.also { main.post { withEyes { begin(listOf(pursue(texts, "", note)), texts) } } }
+    private fun rescue(texts: List<String>): Rescue? = if (settings.mindKey.isEmpty() || settings.mindSees == false) null else { reason, done ->
+        val words = done.mapNotNull { it.inWords }
+        if (settings.mindSees == true) pursue(texts, "", words, reason)
+        else null.also { main.post { withEyes { begin(listOf(pursue(texts, "", words, reason)), texts) } } }
     }
 
     /** Does [act] if Gemini may see the screen, and otherwise asks the user first. */
@@ -804,7 +839,7 @@ class Brain(
         is Deed.OpenApp -> apps[deed.index].let { Step.Do(opens = it.open.component?.packageName, name = it.name) { open(it) } }
         is Deed.CloseApp -> deed.index?.let(apps::get).let { Step.Close(it?.open?.component?.packageName, it?.name) }
         is Deed.Flashlight -> Step.Do { if (!flashlight.set(deed.on)) say(context.getString(R.string.no_flashlight)) }
-        is Deed.TakePhoto -> Step.Do { SnapActivity.open(context, deed.selfie) }
+        is Deed.TakePhoto -> takePhoto(deed.selfie)
         is Deed.Weather -> Step.Do { visit(deed.place) }
         Deed.Hide -> Step.Do { settings.enabled = false }
         is Deed.Session -> Step.Do { if (deed.on) startListening() else stopListening() }
@@ -1045,7 +1080,7 @@ class Brain(
         val phone = phone()
         if (phone == null) hands = null
         else if (hands?.phone !== phone) {
-            hands = Hands(context, phone, pause, { main.post { showMarks(it) } }, { main.post { readOut(it) } })
+            hands = Hands(context, phone, pause, { main.post { showMarks(it) } }, { main.post { readOut(it) } }, album)
         }
         return hands
     }

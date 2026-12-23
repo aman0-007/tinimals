@@ -88,8 +88,8 @@ interface Phone {
     fun brighten(isUp: Boolean): Boolean
     fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int)
 
-    /** The screen as a JPEG, or null if the phone does not allow it. */
-    fun photograph(): ByteArray?
+    /** The screen as a JPEG, small unless it is [sharp], or null if the phone does not allow it. */
+    fun photograph(sharp: Boolean = false): ByteArray?
 
     /** True for the moment that a page of the pet's own is in the way. */
     val isCovered: Boolean

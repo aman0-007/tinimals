@@ -106,6 +106,9 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   "open WhatsApp, then open Rahul's chat, then type I'm on my way".
 - "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Tinimals,
   with your pet in the left corner unless that is switched off.
+- **Photos to friends:** "take a picture, open WhatsApp and share it with Mom", or with a phone number. It waits until the photo is
+  saved, gets it ready in WhatsApp, and sends it after five seconds in which you can say "stop". "Take a screenshot and send it to
+  Mom" and "send the last photo to Mom" work too.
 - **Keep talking while it works:** it listens on during a task and does what you ask in order. "Stop" ends everything.
 - **Hindi and Hinglish:** "WhatsApp kholo", "neeche karo", "torch band karo", "Rahul ko bolo ki main aa raha hoon". Choose
   Hindi under *I speak* if you mostly speak it.
