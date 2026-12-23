@@ -3,8 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Nearer than this many metres, it is time to turn.
-const NOW: f32 = 60.0;
+/// The turn is told once more at this many times the distance where it is time
+/// to turn, if it was told long before that.
+const SOON: f32 = 5.0;
+const LONG_BEFORE: f32 = 1.7;
 
 /// What the user, and so the pet, travels by.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -18,6 +20,15 @@ pub enum Vehicle {
 }
 
 impl Vehicle {
+    /// Nearer than this many metres, it is time to turn.
+    pub(crate) fn near(self) -> f32 {
+        match self {
+            Vehicle::Foot => 30.0,
+            Vehicle::Bicycle => 45.0,
+            Vehicle::Motorcycle | Vehicle::Car => 80.0,
+        }
+    }
+
     /// "Goa by car" to "Goa", and the car.
     pub(crate) fn after(place: &str) -> (String, Option<Vehicle>) {
         let words = place.to_lowercase();
@@ -51,7 +62,7 @@ pub enum Turn {
 impl Turn {
     fn read(words: &str) -> Option<Turn> {
         // Streets may be called anything.
-        let what = [" onto ", " toward ", " towards ", " on "].iter().fold(words, |w, cut| w.split(cut).next().unwrap_or(w));
+        let what = [" onto ", " toward ", " towards ", " on ", ", then "].iter().fold(words, |w, cut| w.split(cut).next().unwrap_or(w));
         let has = |all: &[&str]| all.iter().any(|w| what.split(|c: char| !c.is_alphanumeric() && c != '-').any(|part| part == *w));
         if has(&["arrive", "arrived", "arriving", "destination"]) {
             Some(Turn::Arrive)
@@ -90,6 +101,8 @@ pub struct Route {
     what: String,
     /// "12 min · 5 km · 10:45 ETA"
     rest: Option<String>,
+    /// How far away it was when the pet told it last.
+    told: Option<f32>,
 }
 
 impl Route {
@@ -114,7 +127,7 @@ impl Route {
         }
         let what = what.join(" ");
         let turn = Turn::read(&format!("{} ", what.to_lowercase()));
-        (!what.is_empty() || distance.is_some()).then_some(Route { distance, turn, what, rest })
+        (!what.is_empty() || distance.is_some()).then_some(Route { distance, turn, what, rest, told: None })
     }
 
     /// For the bubble. With a `picture` of the turn beside it, it needs no arrow.
@@ -125,25 +138,48 @@ impl Route {
         lines.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
     }
 
-    fn is_near(&self) -> bool {
-        self.distance.as_ref().is_some_and(|(_, metres)| *metres <= NOW)
-    }
-
-    /// What is worth saying, now that it was `before`.
-    pub fn news(&self, before: Option<&Route>) -> Option<String> {
-        let is_new = before.is_none_or(|b| b.what != self.what);
-        if self.turn == Some(Turn::Arrive) && self.distance.as_ref().is_none_or(|d| d.1 <= NOW) {
-            return is_new.then(|| "We are there!".to_string());
-        }
-        // Without one it only says that it looks for the way.
-        let (distance, metres) = self.distance.as_ref()?;
-        if self.what.is_empty() || !is_new && (!self.is_near() || before.is_some_and(Route::is_near)) {
+    /// What is worth saying, now that it was `before`. At `near` metres it is time to turn.
+    pub fn news(&mut self, before: Option<&Route>, near: f32) -> Option<String> {
+        let metres = self.distance.as_ref().map(|d| d.1);
+        // The next turn may have the same words as the last one.
+        let last = before.filter(|b| b.what == self.what && b.distance.as_ref().map_or(0.0, |d| d.1) + near > metres.unwrap_or(0.0));
+        let told = last.and_then(|l| l.told);
+        self.told = told;
+        let Some(metres) = metres.filter(|_| !self.what.is_empty()) else {
+            // Without a distance it only says that it looks for the way, or that this is the place.
+            return (self.turn == Some(Turn::Arrive) && last.is_none()).then(|| ARRIVED.to_string());
+        };
+        let is_due = told.is_none_or(|told| told > near && metres <= near || told > SOON * near && told > LONG_BEFORE * metres && metres <= SOON * near);
+        if !is_due {
             return None;
         }
+        self.told = Some(metres);
+        if self.turn == Some(Turn::Arrive) && metres <= near {
+            return Some(ARRIVED.to_string());
+        }
         let what = if self.turn.is_some() { lower_first(&self.what) } else { format!("go toward {}", self.what.trim_start_matches("toward ").trim_start_matches("towards ")) };
-        Some(if self.is_near() { format!("Now {what}") } else { format!("In {}, {what}", spoken(distance, *metres)) })
+        let distance = &self.distance.as_ref()?.0;
+        Some(if metres <= near { format!("Now {what}") } else { format!("In {}, {what}", spoken(distance, metres)) })
+    }
+
+    /// How far it still is, for a voice.
+    pub fn tell(&self) -> String {
+        let rest = self.rest.as_deref().map(|rest| {
+            rest.split(' ').map(|word| match word {
+                "min" => "minutes",
+                "km" => "kilometres",
+                "h" | "hr" => "hours",
+                "m" => "metres",
+                "\u{b7}" => "and",
+                other => other,
+            }).collect::<Vec<_>>().join(" ")
+        });
+        let next = self.distance.as_ref().map(|(distance, metres)| format!("Next, in {}: {}", spoken(distance, *metres), lower_first(&self.what)));
+        [rest.map(|rest| format!("{rest} to go")), next].into_iter().flatten().collect::<Vec<_>>().join(". ")
     }
 }
+
+const ARRIVED: &str = "We are there!";
 
 fn lower_first(text: &str) -> String {
     let mut letters = text.chars();

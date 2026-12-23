@@ -39,6 +39,9 @@ import app.deskpet.core.Brain
 import app.deskpet.core.HomePlace
 import app.deskpet.core.Vehicle
 import app.deskpet.inbox.Way
+import app.deskpet.road.Fix
+import app.deskpet.road.Point
+import app.deskpet.road.RoadActivity
 import app.deskpet.ui.MainActivity
 import app.deskpet.ui.VoiceTestActivity
 import app.deskpet.device.Forecast
@@ -529,6 +532,38 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `leads the way without a map app`() {
+        overlay.hide()
+        val pet = Brain(context, atlas = app.deskpet.road.Atlas { if ("nominatim" in it) PLACE else ROUTE })
+        val shown = PetOverlay(context, pet) { SystemClock.uptimeMillis() * 1_000_000 }
+        shown.show()
+        fun go(latitude: Double) = pet.guide.onFix(Fix(Point(latitude, 77.2), 10.0, null, SystemClock.elapsedRealtime()))
+        fun spoken() = pet.run { step(0f); speech?.text }
+        pet.depart("India Gate", Vehicle.CAR)
+        assertEquals("Looking for the way to India Gate", spoken())
+        go(28.6)
+        repeat(100) { if (spoken()?.startsWith("Looking") != false) { Thread.sleep(10); pass(20) } }
+        assertEquals("India Gate: 4 min, 1.1 km. Let's go!", spoken())
+        assertTrue(windows().filterIsInstance<PetView>().any { it.keepScreenOn })
+        pass(12_000)
+        go(28.602)
+        assertEquals("In 800 metres, turn left onto MG Road", spoken())
+        pass(9000)
+        go(28.603)
+        assertEquals("← 650 m\nTurn left onto MG Road\n3 min · 750 m", spoken())
+        picture("leads")
+        pet.obey("how far is it")
+        assertEquals("3 minutes and 750 metres to go. Next, in 650 metres: turn left onto MG Road", spoken())
+        pet.obey("stop navigation")
+        pass(100)
+        assertFalse(pet.guide.isOn)
+        assertEquals("OK, no more directions", spoken())
+        pass(8000)
+        assertNull(spoken())
+        shown.hide()
+    }
+
+    @Test
     fun `lives in a house and has a friend over`() {
         fun house() = window<HomeView>()!!
         assertEquals(View.INVISIBLE, house().visibility)
@@ -593,11 +628,21 @@ class PetOverlayTest {
         fun opened(words: String) = brain.obey(words).let { pass(100); app.nextStartedActivity }
         assertEquals("https://www.google.com/search?q=pasta%20recipes", opened("search for pasta recipes").dataString)
         assertEquals("Morning Raga", opened("play Morning Raga").getStringExtra("query"))
-        assertEquals("google.navigation:q=India%20Gate&mode=b", opened("navigate to India Gate by bicycle").dataString)
+        assertEquals("google.navigation:q=India%20Gate&mode=b", opened("navigate to India Gate by bicycle in Google Maps").dataString)
+        val road = opened("find the location of India Gate and start navigating")
+        assertEquals(RoadActivity::class.java.name to "India Gate", road.component?.className to road.getStringExtra("place"))
         assertEquals(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, opened("turn on bluetooth").action)
         val call = opened("call 98765 43210")
         assertEquals(android.content.Intent.ACTION_DIAL to "tel:9876543210", call.action to call.dataString)
         assertNull("nobody is called without the contacts", opened("call Mom"))
+    }
+
+    private companion object {
+        const val PLACE = """[{"name":"India Gate","lat":"28.609","lon":"77.199","importance":0.45}]"""
+        const val ROUTE = """{"routes":[{"duration":240,"legs":[{"steps":[
+            {"name":"","maneuver":{"type":"depart"},"geometry":{"coordinates":[[77.2,28.6],[77.2,28.609]]}},
+            {"name":"MG Road","maneuver":{"type":"turn","modifier":"left"},"geometry":{"coordinates":[[77.2,28.609],[77.199,28.609]]}},
+            {"name":"","maneuver":{"type":"arrive"},"geometry":{"coordinates":[[77.199,28.609]]}}]}]}]}"""
     }
 
     private fun pass(millis: Long) = repeat((millis / 20).toInt()) {

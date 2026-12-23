@@ -86,6 +86,9 @@ class Settings(context: Context) {
             onChange()
         }
 
+    /** Whether the pet finds the way itself, rather than Google Maps. */
+    var leads by flag(true)
+
     /** Whether it rides along while a map app shows the way, and says the turns. */
     var ridesAlong by flag(true)
     var saysTurns by flag(true)

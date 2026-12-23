@@ -12,7 +12,7 @@ any new messages / anything important / reply TEXT / answer the call / reject th
 brief me / whats on my calendar today / whats on my calendar tomorrow / look up QUESTION / look through the camera: QUESTION
 remember that FACT / forget about FACT / what do you know about me / do my usual / do that again
 when I say WORDS then COMMANDS / when the battery is below N percent then COMMANDS / when I start charging then COMMANDS / when I reach home then COMMANDS / every day at TIME COMMANDS
-call PERSON / search for TEXT / search for TEXT on APP / play SONG on APP / navigate to PLACE / navigate to PLACE by car / navigate to PLACE by bike / navigate to PLACE by bicycle / navigate to PLACE on foot
+call PERSON / search for TEXT / search for TEXT on APP / play SONG on APP / navigate to PLACE / navigate to PLACE by car / navigate to PLACE by bike / navigate to PLACE by bicycle / navigate to PLACE on foot / navigate to PLACE in Google Maps / stop navigation / how far is it
 play music / pause the music / next song / previous song / volume up / volume down / mute / unmute / brightness up / brightness down
 turn on the flashlight / turn off the flashlight / take a photo / take a selfie / take a screenshot / lock the phone / split screen
 open notifications / open quick settings / open wifi settings / open bluetooth settings / open mobile data settings / open hotspot settings / open location settings / open battery settings / open display settings / open sound settings

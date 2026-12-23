@@ -9,10 +9,12 @@ import app.deskpet.brain
 import app.deskpet.pet.PetService
 
 /**
- * An invisible page. Android lets an app use the microphone and camera only
+ * An invisible page. Android lets an app use the microphone, camera and location only
  * while one of its pages is in front. A tap anywhere closes it.
  */
-abstract class HelperActivity(private val permission: String, @param:StringRes private val refusal: Int) : Activity() {
+abstract class HelperActivity(
+    private val permission: String, @param:StringRes private val refusal: Int, private vararg val alongWith: String,
+) : Activity() {
     protected lateinit var page: FrameLayout
         private set
     private var asked = false
@@ -47,7 +49,7 @@ abstract class HelperActivity(private val permission: String, @param:StringRes p
             }
             !asked -> {
                 asked = true
-                requestPermissions(arrayOf(permission), 0)
+                requestPermissions(arrayOf(permission, *alongWith), 0)
             }
             else -> fail(refusal)
         }

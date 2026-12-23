@@ -40,24 +40,37 @@ fn reads_the_way_however_it_is_written() {
         (&["1,200 ft - Make a U-turn"], Some(Turn::Back), "\u{21a9} 1,200 ft\nMake a U-turn", "In 1,200 feet, make a U-turn"),
         (&["40 m", "At the roundabout, take the 2nd exit"], Some(Turn::Roundabout), "\u{21bb} 40 m\nAt the roundabout, take the 2nd exit", "Now at the roundabout, take the 2nd exit"),
     ] {
-        let route = Route::read(&lines(text)).unwrap();
-        assert_eq!((route.turn, route.describe(false).as_str(), route.news(None).as_deref()), (turn, shown, Some(said)));
+        let mut route = Route::read(&lines(text)).unwrap();
+        assert_eq!((route.turn, route.describe(false).as_str(), route.news(None, 60.0).as_deref()), (turn, shown, Some(said)));
     }
     assert_eq!(Route::read(&[]), None);
-    assert_eq!(Route::read(&lines(&["Searching for GPS..."])).unwrap().news(None), None);
-    assert_eq!(Route::read(&lines(&["You have arrived"])).unwrap().news(None).as_deref(), Some("We are there!"));
+    assert_eq!(Route::read(&lines(&["Searching for GPS..."])).unwrap().news(None, 60.0), None);
+    assert_eq!(Route::read(&lines(&["You have arrived"])).unwrap().news(None, 60.0).as_deref(), Some("We are there!"));
+}
+
+/// What it says at each of these distances to the same turn.
+fn said(what: &str, distances: &[&str]) -> Vec<String> {
+    let mut before = None;
+    distances.iter().filter_map(|far| {
+        let mut route = Route::read(&lines(&[far, what])).unwrap();
+        let news = route.news(before.as_ref(), 60.0);
+        before = Some(route);
+        news
+    }).collect()
 }
 
 #[test]
-fn tells_each_turn_once_from_afar_and_once_when_it_is_there() {
-    let mut before = None;
-    let said: Vec<String> = ["800 m", "500 m", "90 m", "50 m", "20 m"].iter().filter_map(|far| {
-        let route = Route::read(&lines(&[far, "Turn left onto MG Road"]));
-        let news = route.as_ref().unwrap().news(before.as_ref());
-        before = route;
-        news
-    }).collect();
-    assert_eq!(said, ["In 800 metres, turn left onto MG Road", "Now turn left onto MG Road"]);
+fn tells_each_turn_early_and_when_it_is_there() {
+    let left = "Turn left onto MG Road";
+    assert_eq!(said(left, &["2 km", "800 m", "300 m", "200 m", "90 m", "50 m", "20 m"]),
+        ["In 2 kilometres, turn left onto MG Road", "In 300 metres, turn left onto MG Road", "Now turn left onto MG Road"]);
+    assert_eq!(said(left, &["250 m", "200 m", "90 m", "50 m"]).len(), 2, "not again right away");
+    assert_eq!(said("Turn left", &["40 m", "10 m", "150 m", "50 m"]), ["Now turn left", "In 150 metres, turn left", "Now turn left"], "two alike");
+    assert_eq!(said("Arrive at India Gate", &["200 m", "50 m", "10 m"]), ["In 200 metres, arrive at India Gate", "We are there!"]);
+    let mut route = Route::read(&lines(&["100 m", "Turn right, then turn left"])).unwrap();
+    assert_eq!(route.turn, Some(Turn::Right));
+    route = Route::read(&lines(&["1.2 km", "Turn left", "9 min \u{b7} 3 km"])).unwrap();
+    assert_eq!(route.tell(), "9 minutes and 3 kilometres to go. Next, in 1.2 kilometres: turn left");
 }
 
 #[test]
@@ -87,7 +100,7 @@ fn rides_along_and_stops_with_the_user() {
 fn understands_how_to_travel() {
     let go = |words: &str| {
         let deeds = companion().obey(&[words.to_string()], &[], &NOW);
-        let [Deed::Launch(Launch::Directions { text, by })] = deeds.as_slice() else { panic!("{words}: {deeds:?}") };
+        let [Deed::Launch(Launch::Directions { text, by, maps: false })] = deeds.as_slice() else { panic!("{words}: {deeds:?}") };
         (text.clone(), *by)
     };
     assert_eq!(go("navigate to India Gate by car"), ("India Gate".into(), Some(Vehicle::Car)));
@@ -154,7 +167,7 @@ fn asks_for_company_now_and_then() {
     for i in 0..4 * 3600 * 10 {
         asked += usize::from(c.advance(0.1, &later(i / 10), true).wants_company);
     }
-    assert!((2..=12).contains(&asked), "{asked} times in four hours");
+    assert!((6..=30).contains(&asked), "{asked} times in four hours");
     assert_eq!(companion().obey(&["invite a friend".to_string()], &[], &NOW), vec![Deed::Invite]);
 }
 

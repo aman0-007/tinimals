@@ -19,7 +19,7 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
   a scarf or sunglasses to match. Type your town in the app. Only the town is sent, and only to
   [Open-Meteo](https://open-meteo.com), which needs no account.
 - **Loves music:** it puts on a headset, nods and dances with notes above its head, and plays, pauses and skips songs for you.
-- **Rides along with Google Maps:** while Maps leads the way, it rides a bicycle, a motorcycle or a car, or walks, shows the next turn and says it.
+- **Leads the way by itself:** it finds the place, tells you each turn and looks for a new way if you miss one, without a map app. It rides a bicycle, a motorcycle or a car, or walks along, also while Google Maps leads the way.
 - **A home and friends:** a small house in the corner, decorated for the season, where it goes to sleep, and other pets that come over to play.
 - **Water breaks:** every hour or so it drinks a glass, asks you to join in, and counts yours.
 - **Feels the phone:** shaking makes it dizzy, and a very bright screen makes it cover its eyes.
@@ -75,9 +75,11 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Music:** "play music", "pause", "next song", "play Morning Raga on Spotify", or the buttons in the menu.
 - **Looking things up:** "what's the weather", "search for pasta recipes", "navigate to India Gate", "open wifi settings". "Call Mom"
   finds the number, and you press call.
-- **On the road:** allow *Know my notifications*, then start Google Maps yourself or say "navigate to India Gate by car", "by bike",
-  "by bicycle" or "on foot". Maps speaks as well, so mute one of the two. Look at the road, not at the pet.
-- **Home and friends:** choose the corner of its house in the app. "Invite a friend" brings another pet; hold or push that one to say bye.
+- **On the road:** say "find the way to India Gate and start navigating", "navigate to India Gate by car", "by bike", "by bicycle" or
+  "on foot", or "navigate to the nearest petrol pump". Allow the exact location the first time. "How far is it" and "stop navigation" work on the way.
+  It knows nothing about traffic jams. Look at the road, not at the pet.
+- **With Google Maps:** say "navigate to India Gate in Google Maps". To ride along there, the pet needs *Know my notifications*.
+- **Home and friends:** choose the corner of its house in the app. Another pet comes by on its own now and then, and "invite a friend" brings one at once; hold or push that one to say bye.
 - **Water:** tap the pet in a water break, or say "I drank water". "How much water did I drink" tells how many glasses it was today.
 - **It listens from the start** until you say "stop listening". A tap does not end it, and it goes on after a call or a locked screen.
   Switch *Listen all the time* off if you do not want that. When you have not talked to it for a minute, it ignores what does not
@@ -166,7 +168,7 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
 
 ## Privacy
 
-- The app has no account, no ads and no tracking. It uses the internet only for the weather and, with your own key, for Gemini.
+- The app has no account, no ads and no tracking. It uses the internet only for the weather, for leading the way when you ask, and, with your own key, for Gemini.
 - What you say after "Listening..." goes to the phone's own speech recognition, which may send it to its maker,
   such as Google.
 - With *Wake up to its name* on, the microphone is on while the pet is on the screen. That sound never leaves the
@@ -178,6 +180,8 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
 - While the pet wears its headset, the phone's speech recognition hears everything that is said near it.
 - With *Know my notifications* on, the pet reads notifications on the phone itself, except those of banks and payment apps, and hides
   one-time codes. They are forgotten when they are gone. Only *Let Gemini tell what is important* sends them to Google, when you ask.
+- The pet knows where you are only while it leads the way. The place you look for and an area of about 50 km around you go to
+  nominatim.openstreetmap.org, and your exact position to routing.openstreetmap.de, again if you leave the way.
 - What Google Maps shows about your way is read from its notification, on the phone, and is not kept.
 - What you tell it to remember and your habits stay on the phone. Facts go to Google only with *Let Gemini know it too*. It refuses PINs,
   passwords and card numbers. The calendar never leaves the phone.
@@ -238,6 +242,7 @@ Android would treat anything else as a different app.
 | `camera` | Taking a photo without the camera app. |
 | `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
 | `inbox` | What other apps report: messages to read out and answer, calls, and the way in Google Maps. |
+| `road` | Leading the way: finding a place and a route, and following them. |
 | `mind` | Asks Gemini about what the pet does not understand by itself. |
 | `device` | The flashlight, the installed apps, music keys, the weather, shaking and brightness, and opening things in other apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
@@ -250,7 +255,8 @@ in `android/app/build/pictures`.
 
 ## License
 
-Weather data by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).
+Weather data by [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL), searched with
+[Nominatim](https://nominatim.org), with routes by [OSRM](https://project-osrm.org) on the servers of [FOSSGIS](https://routing.openstreetmap.de/about.html).
 
 [MIT](LICENSE). The build also downloads [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its wake-word model
 (Apache 2.0), which contains [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).

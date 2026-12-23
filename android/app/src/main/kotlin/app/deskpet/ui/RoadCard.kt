@@ -5,13 +5,15 @@ import android.widget.LinearLayout
 import app.deskpet.R
 import app.deskpet.core.Settings
 
-/** How the pet comes along while a map app leads the way. */
+/** How the pet comes along on the road. */
 fun Context.roadCard(settings: Settings): LinearLayout = card(R.string.road) {
     addView(text(getString(R.string.road_help), 13f, R.color.muted))
+    addView(toggle(R.string.road_leads, settings.leads) { settings.leads = it })
     addView(toggle(R.string.road_along, settings.ridesAlong) { settings.ridesAlong = it })
     addView(row(getString(R.string.road_by), nextLink({ getString(settings.vehicle.label) }) { settings.vehicle = settings.vehicle.next() }))
     addView(toggle(R.string.road_aloud, settings.saysTurns) { settings.saysTurns = it })
     addView(text(getString(R.string.road_safe), 13f, R.color.muted))
+    addView(text(getString(R.string.road_privacy), 13f, R.color.muted))
 }
 
 /** The pet's house, its friends, and the water they drink. */

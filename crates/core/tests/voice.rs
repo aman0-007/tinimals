@@ -232,7 +232,7 @@ fn plays_searches_and_finds_the_way() {
     assert_eq!(launch("play Morning Raga"), Launch::Play { text: "Morning Raga".into(), app: None });
     assert_eq!(launch("search for pasta recipes on YouTube"), Launch::Search { text: "pasta recipes".into(), app: Some(1) });
     assert_eq!(launch("google how tall is a giraffe"), Launch::Search { text: "how tall is a giraffe".into(), app: None });
-    assert_eq!(launch("navigate to India Gate"), Launch::Directions { text: "India Gate".into(), by: None });
+    assert_eq!(launch("navigate to India Gate"), Launch::Directions { text: "India Gate".into(), by: None, maps: false });
     assert_eq!(launch("call Mom"), Launch::Call { text: "Mom".into() });
     assert_eq!(launch("turn off bluetooth"), Launch::Settings { page: Page::Bluetooth });
     assert_eq!(launch("open wifi settings"), Launch::Settings { page: Page::Wifi });

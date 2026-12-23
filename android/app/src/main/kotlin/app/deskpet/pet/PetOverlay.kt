@@ -121,6 +121,8 @@ class PetOverlay(
 
     private fun draw() {
         val pet = petArea()
+        // Nobody can wake the phone up while driving.
+        view.keepScreenOn = brain.guide.isOn
         home.show(brain.picture.home, brain.settings.home == HomePlace.RIGHT, scale, screen)
         guest.show(brain.guest, brain.picture, scale)
         brain.character.cellAround(pet).run { window.show(left, top, width, height) }
