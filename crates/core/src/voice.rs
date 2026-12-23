@@ -5,6 +5,7 @@ use crate::hindi::{in_english, romanize, sound};
 use crate::launch::{self, Launch, Music};
 use crate::phrasing::{contradict, lead, plain, times};
 use crate::touch::{self, Far, Key, Touch};
+use crate::notes::{note, Note};
 use crate::{games, parse, Clock, Entry};
 
 /// Similarity from 0 to 1 that counts as the same words.
@@ -40,6 +41,20 @@ pub enum Request {
     Reply(String),
     /// Pick up the phone, or not.
     Call { pick_up: bool },
+    /// Remember or forget something.
+    Note(Note),
+    /// Whatever the user mostly wants at this time.
+    Usual,
+    /// The last request once more.
+    Again,
+    /// Tell what today brings.
+    Brief,
+    /// What is in the calendar today, or tomorrow.
+    Agenda { tomorrow: bool },
+    /// Answer this about what the camera sees.
+    LookAt(String),
+    /// Find the answer to this on the internet.
+    LookUp(String),
     Pomodoro,
     Stopwatch,
     Sleep,
@@ -71,7 +86,8 @@ const YES: [&str; 7] = ["yes", "yeah", "yep", "yes send it", "yes please", "conf
 const NO: [&str; 8] = ["no", "nope", "no dont", "dont send", "dont send it", "do not send", "cancel", "cancel it"];
 
 /// A request may follow another one only if it starts with one of these.
-const VERBS: &[&str] = &[
+pub(crate) const VERBS: &[&str] = &[
+    "brief", "look",
     "open", "launch", "scroll", "swipe", "go", "tap", "click", "press", "type", "write", "send", "read", "message", "show",
     "turn", "switch", "flip", "take", "delete", "clear", "erase", "set", "start", "stop", "hit", "chat", "change", "replace",
     "lock", "close", "quit", "exit", "volume", "mute", "unmute", "increase", "reduce",
@@ -155,7 +171,40 @@ const PHRASES: &[(&str, Request)] = &[
     ("sleep", Request::Sleep),
     ("good night", Request::Sleep),
     ("wake up", Request::Wake),
-    ("good morning", Request::Wake),
+    ("good morning", Request::Brief),
+    ("brief me", Request::Brief),
+    ("my briefing", Request::Brief),
+    ("give me a briefing", Request::Brief),
+    ("morning briefing", Request::Brief),
+    ("how is my day", Request::Brief),
+    ("how does my day look", Request::Brief),
+    ("what does my day look like", Request::Brief),
+    ("tell me about my day", Request::Brief),
+    ("whats on my calendar", Request::Agenda { tomorrow: false }),
+    ("what is on my calendar today", Request::Agenda { tomorrow: false }),
+    ("whats on my calendar today", Request::Agenda { tomorrow: false }),
+    ("do i have any meetings today", Request::Agenda { tomorrow: false }),
+    ("any meetings today", Request::Agenda { tomorrow: false }),
+    ("what are my plans today", Request::Agenda { tomorrow: false }),
+    ("my agenda", Request::Agenda { tomorrow: false }),
+    ("whats on my calendar tomorrow", Request::Agenda { tomorrow: true }),
+    ("what is on my calendar tomorrow", Request::Agenda { tomorrow: true }),
+    ("do i have any meetings tomorrow", Request::Agenda { tomorrow: true }),
+    ("any meetings tomorrow", Request::Agenda { tomorrow: true }),
+    ("what are my plans tomorrow", Request::Agenda { tomorrow: true }),
+    ("do my usual", Request::Usual),
+    ("do the usual", Request::Usual),
+    ("the usual", Request::Usual),
+    ("my usual", Request::Usual),
+    ("do what i usually do", Request::Usual),
+    ("repeat that", Request::Again),
+    ("look at this", Request::LookAt(String::new())),
+    ("what do you see", Request::LookAt(String::new())),
+    ("what am i holding", Request::LookAt(String::new())),
+    ("what is in front of me", Request::LookAt(String::new())),
+    ("what is this in front of me", Request::LookAt(String::new())),
+    ("look through the camera", Request::LookAt(String::new())),
+    ("use the camera and tell me what this is", Request::LookAt(String::new())),
     ("hide", Request::Hide),
     ("go away", Request::Hide),
     ("stop", Request::Stop),
@@ -212,6 +261,9 @@ pub fn understand_all(text: &str, apps: &[String], now: &Clock) -> Option<Vec<Re
     if let Some(yes_or_no) = answer(&tidy(text)) {
         return Some(vec![yes_or_no]);
     }
+    if let Some(note) = note(text, apps, now) {
+        return Some(vec![Request::Note(note)]);
+    }
     let raw = spoken_words(text);
     let parts = clauses(&raw, apps, now);
     let all = parts.iter().map(|part| understand_repeated(part, apps, now)).collect::<Option<Vec<_>>>();
@@ -258,7 +310,7 @@ fn understand_repeated(raw: &[&str], apps: &[String], now: &Clock) -> Option<Vec
 fn run_together(raw: &[&str], apps: &[String], now: &Clock) -> Option<Vec<Request>> {
     let is_simple = |r: &Request| match r {
         Request::Touch(t) => !t.iter().any(|t| matches!(t, Touch::Type { .. } | Touch::Replace { .. } | Touch::Send | Touch::Enter)),
-        Request::Launch(_) | Request::Remember(_) | Request::Answer(_) | Request::Hide => false,
+        Request::Launch(_) | Request::Remember(_) | Request::Answer(_) | Request::Hide | Request::LookAt(_) | Request::LookUp(_) | Request::Again | Request::Usual => false,
         _ => true,
     };
     let at = (1..raw.len()).rev().filter(|&i| VERBS.contains(&norm(raw[i]).as_str()));
@@ -320,6 +372,10 @@ fn clauses<'a>(raw: &'a [&'a str], apps: &[String], now: &Clock) -> Vec<&'a [&'a
 }
 
 pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
+    // Elsewhere, "again" is only a filler.
+    if ["do it again", "do that again", "do the same again", "once more", "one more time"].contains(&tidy(text).join(" ").as_str()) {
+        return Some(Request::Again);
+    }
     let text = &plain(&spoken_words(text));
     let words = tidy(text);
     if words.is_empty() {
@@ -329,6 +385,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     let spoken = words.concat();
     answer(&words)
         .or_else(|| reply(raw).map(Request::Reply))
+        .or_else(|| about(raw))
         .or_else(|| games::choices(raw).map(Request::Choose))
         .or_else(|| games::range(&words).map(|(from, to)| Request::PickNumber(from, to)))
         .or_else(|| touch::dictation(raw).map(Request::Touch))
@@ -348,7 +405,8 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
         .or_else(|| touch::tap(raw, &words).map(|t| Request::Touch(vec![t])))
         .or_else(|| parse(&reminder(&words), now).ok().filter(|_| !is_story(&words)).map(Request::Remember))
         .or_else(|| launch::call(raw).map(Request::Launch))
-        .or_else(|| phrase(&words, LIKELY))
+        // "I have a meeting tomorrow" does not ask for any.
+        .or_else(|| phrase(&words, LIKELY).filter(|r| !matches!(r, Request::Agenda { .. }) || !is_story(&words)))
         // Whatever came before it, a coin is for flipping.
         .or_else(|| spoken.ends_with("coin").then_some(Request::FlipCoin))
 }
@@ -368,6 +426,16 @@ fn reply(raw: &[&str]) -> Option<String> {
     };
     let start = start + usize::from(is(start, &["that", "with", "saying"]));
     (raw.len() > start).then(|| raw[start..].join(" "))
+}
+
+/// "Look up who won the match", "look through the camera: is this ripe".
+fn about(raw: &[&str]) -> Option<Request> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let rest = |start: &[&str]| (words.len() > start.len() && words.iter().zip(start).all(|(w, s)| w == s)).then(|| raw[start.len()..].join(" "));
+    // "on YouTube" is a search there.
+    let is_somewhere = words.len() > 4 && words[words.len() - 2] == "on";
+    let camera = rest(&["look", "through", "the", "camera"]).or_else(|| rest(&["look", "at", "this", "and"]));
+    camera.map(Request::LookAt).or_else(|| rest(&["look", "up"]).filter(|_| !is_somewhere).map(Request::LookUp))
 }
 
 /// Tells about someone, rather than asking for something.

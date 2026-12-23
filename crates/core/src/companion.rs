@@ -10,7 +10,7 @@ use crate::toss::Toss;
 use crate::touch::Touch;
 use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand_any, Request};
 use crate::hindi::{in_english, romanize};
-use crate::{outfit, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Pet, Phase, Planner, Power, State, World};
+use crate::{format_date, format_time, outfit, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -44,6 +44,7 @@ pub struct Memory {
     pub diary: Diary,
     pub planner: Planner,
     pub lessons: Lessons,
+    pub notes: Notebook,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -72,6 +73,8 @@ pub struct News {
     pub signature: bool,
     /// The speech is an answer, so it is worth being heard.
     pub aloud: bool,
+    /// What the user's own rules ask for now, in their words.
+    pub due: Vec<String>,
     /// Something changed that must not get lost.
     pub save: bool,
 }
@@ -101,6 +104,17 @@ pub enum Deed {
     Inbox { important: bool },
     Reply(String),
     Call { pick_up: bool },
+    /// Obey this, as if the user had said it.
+    Do(String),
+    Brief,
+    Agenda { tomorrow: bool },
+    LookAt(String),
+    LookUp(String),
+}
+
+/// Worth offering again at the same time of the day.
+fn is_habit(request: &Request) -> bool {
+    matches!(request, Request::OpenApp(_) | Request::Music(Music::Play) | Request::Launch(_) | Request::Inbox { .. } | Request::Agenda { .. } | Request::Brief)
 }
 
 /// Something that was not understood, and what it may have meant.
@@ -137,6 +151,9 @@ pub struct Companion {
     /// There are numbers on the screen to choose from.
     has_numbers: bool,
     lessons: Lessons,
+    notes: Notebook,
+    /// The last request, to do it again.
+    latest: Option<String>,
     toss: Option<Toss>,
     game: Option<Play>,
     /// What it says now is an answer, and was not reported yet.
@@ -162,6 +179,8 @@ impl Companion {
             planner: memory.planner.clone(),
             diary: memory.diary.clone(),
             lessons: memory.lessons.clone(),
+            notes: memory.notes.clone(),
+            latest: None,
             task: None,
             may_nap: false,
             is_thinking: false,
@@ -197,6 +216,7 @@ impl Companion {
             diary: self.diary.clone(),
             planner: self.planner.clone(),
             lessons: self.lessons.clone(),
+            notes: self.notes.clone(),
         };
         // Not on screen yet, so the old place still counts.
         if let Some(old) = &self.arriving {
@@ -220,6 +240,30 @@ impl Companion {
     pub fn lessons(&mut self) -> &mut Lessons {
         &mut self.lessons
     }
+    pub fn notes(&mut self) -> &mut Notebook {
+        &mut self.notes
+    }
+
+    /// The phone is in a Wi-Fi now, and was not before.
+    pub fn join_wifi(&mut self, now: &Clock) {
+        self.notes.on_wifi(now);
+    }
+
+    /// What today brings, as far as the pet knows.
+    pub fn briefing(&self, now: &Clock) -> String {
+        let hello = match now.hour() {
+            4..=11 => "Good morning!",
+            12..=16 => "Good afternoon!",
+            _ => "Good evening!",
+        };
+        let mut all = vec![format!("{hello} It's {}, {}", format_time(now.local()), format_date(now.day()))];
+        all.extend(self.sky.weather(now.unix).map(Weather::describe));
+        all.extend(self.battery.filter(|(percent, charging)| *percent <= 30 && !charging).map(|(percent, _)| format!("Battery is only at {percent}%")));
+        let today = self.planner.entries().iter().filter(|e| e.is_today(now)).map(|e| e.describe(now));
+        all.extend(today.take(5));
+        all.join("\n")
+    }
+
     pub fn diary(&self) -> &Diary {
         &self.diary
     }
@@ -546,6 +590,7 @@ impl Companion {
             || is_name(text)
             || self.in_session && is_unfinished(text)
             || self.called(&clear).is_some()
+            || self.notes.stands_for(&clear, now).is_some()
             || self.is_move(texts, now).is_some()
             || !is_vague(&clear, apps, now);
         if !is_sure {
@@ -596,6 +641,10 @@ impl Companion {
             }
             _ => clear,
         };
+        if let Some(then) = self.notes.follow(&clear, now) {
+            self.say(format!("\u{2713} {}", clear[0].trim()));
+            return vec![Deed::Do(then)];
+        }
         if let Some(m) = self.called(&clear) {
             self.perform(m);
             return Vec::new();
@@ -613,6 +662,12 @@ impl Companion {
             return Vec::new();
         };
         self.said = None;
+        if requests.iter().all(is_habit) {
+            self.notes.count(&clear[0], now);
+        }
+        if !matches!(requests[..], [Request::Again | Request::Stop | Request::Answer(_) | Request::Session(_)]) {
+            self.latest = Some(clear[0].clone());
+        }
         let deeds: Vec<Deed> = requests.into_iter().flat_map(|request| self.carry_out(request, apps, now)).collect();
         // Shows at once what it is going to do.
         if self.said.is_none() && deeds.iter().any(|d| matches!(d, Deed::Touch(_) | Deed::CloseApp(_))) {
@@ -640,7 +695,7 @@ impl Companion {
     /// The sentences with what the user has taught it, and in English.
     fn make_clear(&self, texts: &[String]) -> Vec<String> {
         let taught = texts.iter().map(|text| self.lessons.apply(text));
-        taught.map(|text| in_english(&text).unwrap_or(text)).collect()
+        taught.map(|text| self.notes.with_names(&in_english(&text).unwrap_or(text))).collect()
     }
 
     fn called(&self, texts: &[String]) -> Option<Move> {
@@ -736,6 +791,26 @@ impl Companion {
             Request::Inbox { important } => return vec![Deed::Inbox { important }],
             Request::Reply(text) => return vec![Deed::Reply(text)],
             Request::Call { pick_up } => return vec![Deed::Call { pick_up }],
+            Request::Note(note) => {
+                let answer = self.notes.take(note, now);
+                self.tell(answer);
+            }
+            Request::Usual => match self.notes.usual(now).map(str::to_owned) {
+                Some(meant) => {
+                    let question = format!("Shall I do this: {meant}?");
+                    self.guess = Some(Guess { heard: String::new(), meant, asked: now.unix });
+                    return vec![Deed::Ask(question)];
+                }
+                None => self.tell("I don't know yet what you usually do at this time"),
+            },
+            Request::Again => match self.latest.clone() {
+                Some(text) => return vec![Deed::Do(text)],
+                None => self.say("Do what again?"),
+            },
+            Request::Brief => return vec![Deed::Brief],
+            Request::Agenda { tomorrow } => return vec![Deed::Agenda { tomorrow }],
+            Request::LookAt(question) => return vec![Deed::LookAt(question)],
+            Request::LookUp(question) => return vec![Deed::LookUp(question)],
             Request::Pomodoro => self.toggle_pomodoro(now),
             Request::Stopwatch => self.toggle_stopwatch(now),
             Request::Sleep => {
@@ -748,7 +823,7 @@ impl Companion {
                 self.dismiss();
                 return vec![Deed::Stop];
             }
-            Request::TellTime => self.tell(format!("It's {}", crate::format_time(now.local()))),
+            Request::TellTime => self.tell(format!("It's {}", format_time(now.local()))),
             Request::TellBattery => match self.battery {
                 Some((percent, _)) => self.tell(format!("Battery is at {percent}%")),
                 None => self.say("I can't tell"),
@@ -765,7 +840,7 @@ impl Companion {
         Vec::new()
     }
 
-    pub fn set_battery(&mut self, percent: u8, charging: bool) {
+    pub fn set_battery(&mut self, percent: u8, charging: bool, now: &Clock) {
         let before = self.battery.replace((percent, charging));
         let low = |(percent, charging): (u8, bool)| percent <= LOW_BATTERY && !charging;
         self.pet.set_power(match charging {
@@ -775,6 +850,11 @@ impl Companion {
             _ => Power::Normal,
         });
         let Some(before) = before else { return };
+        if charging && !before.1 {
+            self.notes.on_charging(now);
+        } else if !charging {
+            self.notes.on_battery(before.0, percent, now);
+        }
         if low((percent, charging)) && !low(before) {
             self.say(format!("Only {percent}% battery left..."));
         } else if charging && percent >= 100 && before.0 < 100 {
@@ -829,6 +909,8 @@ impl Companion {
                 age.advance(dt);
             }
             self.sky.advance(dt);
+            news.due = self.notes.take_due(now);
+            news.save |= !news.due.is_empty();
             self.advance_toss(dt);
             if let Some((_, left)) = &mut self.said {
                 *left -= dt;
@@ -900,6 +982,9 @@ impl Companion {
             return due;
         }
         let mut wait = self.pet.next_update().min(due);
+        if let Some(secs) = self.notes.next_due(now) {
+            wait = wait.min(Duration::from_secs(secs));
+        }
         if let Some(toss) = &self.toss {
             let moving = Duration::from_secs_f32(1.0 / 30.0);
             wait = wait.min(if toss.is_moving() { moving } else { Duration::from_secs_f32(toss.left().max(0.001)) });

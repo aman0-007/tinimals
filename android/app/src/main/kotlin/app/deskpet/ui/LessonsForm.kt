@@ -15,8 +15,7 @@ class LessonsForm(context: Context, private val brain: Brain) : LinearLayout(con
     private val heard = field(R.string.lesson_heard)
     private val meant = field(R.string.lesson_meant)
     private val note = context.text(context.getString(R.string.lessons_help), 13f, R.color.muted)
-    private val lessons = context.column {}
-    private var shown = emptyList<String>()
+    private val lessons = RemovableList(context, brain::unteach)
 
     init {
         orientation = VERTICAL
@@ -31,16 +30,7 @@ class LessonsForm(context: Context, private val brain: Brain) : LinearLayout(con
         addView(lessons)
     }
 
-    fun show(taught: List<String>) {
-        if (taught == shown) return
-        shown = taught
-        lessons.removeAllViews()
-        taught.forEachIndexed { index, words ->
-            val remove = context.link("✕") { brain.unteach(index) }
-            remove.contentDescription = context.getString(R.string.remove, words)
-            lessons.addView(context.row(words, remove))
-        }
-    }
+    fun show(taught: List<String>) = lessons.show(taught)
 
     private fun save() {
         val isTaught = brain.teach(heard.text.toString(), meant.text.toString())

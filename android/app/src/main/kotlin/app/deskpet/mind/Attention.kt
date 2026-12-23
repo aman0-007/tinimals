@@ -4,7 +4,7 @@ package app.deskpet.mind
 object Attention {
     private val STARTS = Regex(
         """^(hey |ok |okay |please |now |and |then |can|could|will|would|what|who|when|where|why|how|which|is|are|do|does|did|open|close|go|scroll|swipe|tap|click|press|type|write|send|""" +
-            """read|tell|show|find|search|play|pause|stop|start|set|turn|switch|take|make|call|message|remind|reply|answer|summari[sz]e|translate|explain|choose|pick|check|give|look|order|book)\b""",
+            """read|tell|show|find|search|play|pause|stop|start|set|turn|switch|take|make|call|message|remind|reply|answer|summari[sz]e|translate|explain|choose|pick|check|give|look|order|book|every|whenever|if|remember|forget|brief)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val HINDI = Regex(

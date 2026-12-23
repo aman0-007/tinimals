@@ -22,6 +22,9 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
 - **Messages and calls:** it tells you who wrote or is calling, reads it out, and answers for you.
+- **Remembers you:** facts, people, and rules of your own such as "when I reach home, play music". It learns what you usually ask for.
+- **Your day:** say "good morning" for the time, weather, reminders, calendar and waiting messages.
+- **Answers:** with your Gemini key it searches the internet for you, or looks through the camera and says what something is.
 - **Games:** a die, rock paper scissors, guess the number and a crystal ball. It also decides between two things for you.
 - **Uses your apps for you:** scrolls, taps and types in any app, and writes WhatsApp messages, all by voice.
 - **Finds its own way:** with your Gemini key and your permission, it looks at the screen, taps, reads and looks again until
@@ -73,6 +76,12 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   sound like it is for your pet.
 - **Messages and calls:** allow *Know my notifications*, then say "any new messages", "reply that I am on my way", "anything important",
   "pick up the phone" or "reject the call".
+- **Memory:** "remember that my wife is Priya", then "message my wife saying I'm late". "What do you know about me", "forget about Priya".
+- **Rules:** "when I say movie time, open YouTube", "when the battery is below 20 percent, turn off the flashlight", "when I start charging ...",
+  "when I reach home ..." (when the phone joins any Wi-Fi after ten minutes without one), "every morning at 8 tell me about my day".
+  If the phone is locked, a rule waits until you use it, for an hour, or three hours for a time of the day.
+- **Habits:** "do my usual" offers what you mostly ask for at this time. "Do that again" repeats the last request.
+- **Calendar, answers, camera:** "what's on my calendar tomorrow", "look up who won the match", "look at this".
 - **Games:** "roll a dice", "rock paper scissors", "guess the number", "crystal ball", "choose between tea and coffee".
 - **A smart mind, if you like:** with your own free Gemini key, it also understands "it is so dark in here", plans several steps and
   answers questions. Only what it does not understand by itself is sent to Google, as text; with a free key, Google may use that to
@@ -149,7 +158,7 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
 
 ## Privacy
 
-- The app has no account, no ads and no tracking, and does not use the internet itself.
+- The app has no account, no ads and no tracking. It uses the internet only for the weather and, with your own key, for Gemini.
 - What you say after "Listening..." goes to the phone's own speech recognition, which may send it to its maker,
   such as Google.
 - With *Wake up to its name* on, the microphone is on while the pet is on the screen. That sound never leaves the
@@ -161,6 +170,9 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
 - While the pet wears its headset, the phone's speech recognition hears everything that is said near it.
 - With *Know my notifications* on, the pet reads notifications on the phone itself, except those of banks and payment apps, and hides
   one-time codes. They are forgotten when they are gone. Only *Let Gemini tell what is important* sends them to Google, when you ask.
+- What you tell it to remember and your habits stay on the phone. Facts go to Google only with *Let Gemini know it too*. It refuses PINs,
+  passwords and card numbers. The calendar never leaves the phone.
+- "Look at this" sends one photo to Google, after asking you the first time, and does not keep it.
 - Photos stay in the phone's gallery.
 
 ## Build

@@ -8,11 +8,24 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 /** A saved photo, with a small copy to show. */
 class Photo(val uri: Uri, val small: Bitmap)
+
+/** A copy of [jpeg] that is big enough to recognize things, and quick to send. Upright, and without where it was taken. */
+@Throws(IOException::class)
+fun smallCopy(jpeg: ByteArray): ByteArray {
+    val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg))) { decoder, info, _ ->
+        val shrink = (maxOf(info.size.width, info.size.height) / 1024f).coerceAtLeast(1f)
+        decoder.setTargetSize((info.size.width / shrink).toInt(), (info.size.height / shrink).toInt())
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+}
 
 /** Turns what the camera saw into a photo in the gallery, in the background. */
 class Darkroom(private val context: Context) {

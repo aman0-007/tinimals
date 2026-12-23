@@ -16,6 +16,12 @@
     <!-- Taking or rejecting a call when asked to, if the user allows it -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
+    <!-- Telling what is in the calendar, if the user allows it. It never leaves the phone -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- Noticing that the phone joined a Wi-Fi, for rules like "when I reach home" -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Finding the WhatsApp chat of a person, if the user allows it -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 

@@ -32,8 +32,8 @@ data class Speech(val text: String, val isTicker: Boolean)
 
 data class Ring(val text: String, val isAlarm: Boolean)
 
-/** [signature] is true when the pet begins its own special move, [aloud] when the speech is an answer to be heard. */
-data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val aloud: Boolean, val save: Boolean)
+/** [signature] is true when the pet begins its own special move, [aloud] when the speech is an answer to be heard. [due] is what the user's own rules ask for now. */
+data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val aloud: Boolean, val due: List<String>, val save: Boolean)
 
 data class Status(
     val feeling: String,
@@ -49,6 +49,10 @@ data class Status(
     val entries: List<String>,
     /** What it was taught, as "heard → meant". */
     val lessons: List<String>,
+    /** What the user told it about themselves. */
+    val facts: List<String>,
+    /** The same, followed by the user's own rules. */
+    val notes: List<String>,
     val sleeping: Boolean,
     val pomodoro: String?,
     val stopwatch: Boolean,
@@ -78,6 +82,14 @@ sealed interface Deed {
     /** Answer the latest message. */
     data class Reply(val text: String) : Deed
     data class Call(val pickUp: Boolean) : Deed
+    /** Obey [text] as if the user had said it. */
+    data class Do(val text: String) : Deed
+    data object Brief : Deed
+    data class Agenda(val tomorrow: Boolean) : Deed
+    /** Answer [question], or say what it is, from what the camera sees. */
+    data class LookAt(val question: String) : Deed
+    /** Find the answer on the internet. */
+    data class LookUp(val question: String) : Deed
     data class Use(val touch: Touch) : Deed
     data class Play(val music: Music) : Deed
     data class Open(val launch: Launch) : Deed
@@ -218,6 +230,13 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun teach(heard: String, meant: String) = ask("teach", "heard" to heard, "meant" to meant).getBoolean("yes")
     fun unteach(index: Int) = run("unteach", "index" to index)
 
+    /** Forgets one of the notes. */
+    fun unnote(index: Int) = run("unnote", "index" to index)
+    fun joinWifi() = run("wifi")
+
+    /** What today brings, as far as the pet itself knows. */
+    fun briefing() = ask("briefing").getString("text")
+
     /** Its own special move. */
     fun trick() = run("trick")
 
@@ -314,6 +333,7 @@ private fun readNews(json: JSONObject) = News(
     unseen = json.getJSONArray("unseen").strings(),
     signature = json.getBoolean("signature"),
     aloud = json.getBoolean("aloud"),
+    due = json.getJSONArray("due").strings(),
     save = json.getBoolean("save"),
 )
 
@@ -329,6 +349,11 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("inbox") -> Deed.Inbox(json.getJSONObject("inbox").getBoolean("important"))
     json is JSONObject && json.has("reply") -> Deed.Reply(json.getString("reply"))
     json is JSONObject && json.has("call") -> Deed.Call(json.getJSONObject("call").getBoolean("pick_up"))
+    json == "brief" -> Deed.Brief
+    json is JSONObject && json.has("do") -> Deed.Do(json.getString("do"))
+    json is JSONObject && json.has("agenda") -> Deed.Agenda(json.getJSONObject("agenda").getBoolean("tomorrow"))
+    json is JSONObject && json.has("look_at") -> Deed.LookAt(json.getString("look_at"))
+    json is JSONObject && json.has("look_up") -> Deed.LookUp(json.getString("look_up"))
     json is JSONObject && json.has("ask") -> Deed.Ask(json.getString("ask"))
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
@@ -385,6 +410,8 @@ private fun readStatus(json: JSONObject) = Status(
     naps = json.getInt("naps"),
     entries = json.getJSONArray("entries").strings(),
     lessons = json.getJSONArray("lessons").strings(),
+    facts = json.getJSONArray("facts").strings(),
+    notes = json.getJSONArray("notes").strings(),
     sleeping = json.getBoolean("sleeping"),
     pomodoro = json.text("pomodoro"),
     stopwatch = json.getBoolean("stopwatch"),

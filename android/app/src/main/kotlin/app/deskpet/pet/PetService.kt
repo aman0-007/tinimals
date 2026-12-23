@@ -25,6 +25,7 @@ import android.view.WindowManager
 import app.deskpet.R
 import app.deskpet.alarm.Notifications
 import app.deskpet.brain
+import app.deskpet.device.WifiWatch
 import app.deskpet.core.Animal
 import app.deskpet.voice.ListenActivity
 import app.deskpet.voice.WakeListener
@@ -37,6 +38,7 @@ class PetService : Service() {
     private var animal: Animal? = null
     private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this, session = true) } }
     private val update = { updateVisibility() }
+    private val wifi by lazy { WifiWatch(this, brain::onWifi) }
     private val audio by lazy { getSystemService(AudioManager::class.java) }
 
     /** The microphone belongs to the call as long as it lasts. */
@@ -70,6 +72,7 @@ class PetService : Service() {
         audio.addOnModeChangedListener(mainExecutor, onAudioMode)
         onAudioMode.onModeChanged(audio.mode)
         brain.addListener(update)
+        wifi.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -92,6 +95,7 @@ class PetService : Service() {
         brain.mayHear = false
         unregisterReceiver(receiver)
         audio.removeOnModeChangedListener(onAudioMode)
+        wifi.stop()
         wakeListener.stop()
         hidePet()
         super.onDestroy()

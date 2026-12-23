@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     }
     private val listening by lazy { toggle(R.string.listen_always, settings.listening, ::setListening) }
     private val inbox by lazy { InboxCard(this, settings) }
+    private val notes by lazy { NotesCard(this, brain) }
     private val wake by lazy { toggle(R.string.wake_by_name, settings.wakeByName, ::setWake) }
     private val portrait by lazy { PetPortrait(this, brain.character, PetPortrait.SITTING) }
     private val names by lazy { NamesForm(this, brain) }
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
                 addView(card(R.string.mind) { addView(MindForm(context, brain)) })
                 addView(hands.view)
                 addView(inbox.view)
+                addView(notes.view)
                 addView(settingsCard())
             },
         )
@@ -86,6 +88,7 @@ class MainActivity : Activity() {
         showSetup()
         hands.refresh()
         inbox.refresh()
+        notes.refresh()
         refresh()
         PetService.sync(this)
     }
@@ -105,6 +108,7 @@ class MainActivity : Activity() {
         showSetup()
         hands.refresh()
         inbox.refresh()
+        notes.refresh()
     }
 
     private fun header() = LinearLayout(this).apply {
@@ -247,6 +251,7 @@ class MainActivity : Activity() {
         usual.show(status.usual, status.slot)
         counts.text = getString(R.string.counts, status.pets, status.naps)
         lessons.show(status.lessons)
+        notes.show(status.notes)
         reminders.removeAllViews()
         status.entries.forEachIndexed { index, words ->
             val remove = link("✕") { brain.remove(index) }
