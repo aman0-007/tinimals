@@ -12,7 +12,6 @@ INK = (30, 20, 28, 255)
 WHITE, GREY, DARK = (250, 252, 255, 255), (206, 214, 228, 255), (122, 130, 156, 255)
 YELLOW, ORANGE, PALE = (255, 214, 74, 255), (255, 158, 54, 255), (255, 244, 180, 255)
 DROP, NIGHT = (96, 168, 250, 255), (240, 232, 190, 255)
-RED = (232, 72, 72, 255)
 NOTES = (150, 96, 210, 255), (250, 110, 170, 255), (92, 150, 240, 255)
 
 
@@ -84,30 +83,10 @@ def falling(i, fill, shade, drop):
     return c
 
 
-def umbrella(c):
-    """Over the pet's head, its handle reaching down to it."""
-    top = Cell()
-    top.d.pieslice((7, 11, 23, 21), 180, 360, fill=RED)
-    top.d.pieslice((12, 11, 18, 21), 180, 360, fill=WHITE)
-    for x in (9, 15, 21):
-        top.px(x, 16, (0, 0, 0, 0))
-    top.d.line([(15, 16), (15, 19)], fill=DARK)
-    top.outline()
-    c.im.alpha_composite(top.im)
-    return c
-
-
-def rain(i, fill=GREY, shade=DARK):
-    c = Cell()
-    for box in ((7, 2, 13, 5), (10, 1, 17, 5), (15, 2, 22, 5)):
-        c.d.ellipse(box, fill=fill)
-    c.d.line([(9, 5), (20, 5)], fill=shade)
-    c.outline()
-    for k, x in enumerate((3, 6, 10, 14, 18, 23, 26)):
-        # Down to the ground beside the umbrella, and onto it above.
-        y = 8 + (i * 3 + k * 5) % (11 if x in (3, 26) else 4)
+def rain(i):
+    def drop(c, x, y, _):
         c.px(x, y, DROP); c.px(x, y - 1, DROP)
-    return umbrella(c)
+    return falling(i, GREY, DARK, drop)
 
 
 def snow(i):
@@ -119,9 +98,10 @@ def snow(i):
 
 
 def storm(i):
-    c = rain(i, *((DARK, INK) if i == 2 else (GREY, DARK)))
+    c = rain(i)
     if i in (1, 2):
-        c.d.polygon([(25, 2), (22, 7), (25, 7), (23, 12), (28, 5), (25, 5), (27, 2)], fill=YELLOW)
+        cloud(c, 6, 1, DARK, INK) if i == 2 else None
+        c.d.polygon([(15, 10), (11, 15), (14, 15), (12, 19), (18, 13), (15, 13), (17, 10)], fill=YELLOW)
     return c
 
 
@@ -153,22 +133,6 @@ def notes(i):
     return c.outline()
 
 
-def listening(i):
-    """A microphone, and the sound that reaches it."""
-    c = Cell()
-    c.d.rounded_rectangle((12, 3, 17, 11), 2, fill=GREY)
-    c.d.line([(13, 5), (13, 9)], fill=WHITE)
-    c.d.line([(15, 6), (16, 6)], fill=DARK); c.d.line([(15, 8), (16, 8)], fill=DARK)
-    c.d.line([(10, 9), (10, 12), (12, 14), (17, 14), (19, 12), (19, 9)], fill=DROP)
-    c.d.rectangle((14, 14, 15, 16), fill=DROP); c.d.line([(12, 17), (17, 17)], fill=DROP)
-    c.outline()
-    for k in range((0, 1, 2, 1)[i]):
-        r = 2 + k
-        for side, x in ((-1, 7 - 3 * k), (1, 22 + 3 * k)):
-            c.d.line([(x, 8 - r), (x, 8 + r)], fill=NOTES[k])
-    return c
-
-
 def thinking(i):
     """A cloud of thought, with one dot more each time."""
     c = Cell()
@@ -195,7 +159,7 @@ def working(i):
 
 
 # In the order of the enum Scene in sky.rs.
-SCENES = sun, moon, cloudy, rain, snow, storm, fog, wind, notes, listening, thinking, working
+SCENES = sun, moon, cloudy, rain, snow, storm, fog, wind, notes, thinking, working
 sheet = Image.new("RGBA", (W * CELLS, H * len(SCENES)))
 for row, scene in enumerate(SCENES):
     for i in range(CELLS):

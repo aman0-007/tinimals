@@ -127,8 +127,9 @@ class PetOverlayTest {
     fun `shows what it hears and explains itself`() {
         brain.listen("")
         pass(100)
-        assertNull("a picture says it", window<TextView>())
-        assertNotNull(window<SkyView>())
+        assertNull("its headset says it", window<TextView>())
+        assertNull(window<SkyView>())
+        assertTrue(brain.picture.wears.headset)
         picture("listening")
         brain.obey("bla bla")
         pass(100)
@@ -282,8 +283,9 @@ class PetOverlayTest {
         brain.obey("start listening")
         pass(300)
         assertTrue(brain.inSession && brain.picture.wears.headset)
-        assertNull("a picture says it", window<TextView>())
-        assertNotNull(window<SkyView>())
+        assertNull("its headset says it", window<TextView>())
+        assertNull(window<SkyView>())
+        assertTrue(brain.picture.wears.headset)
         for (animal in Animal.entries) {
             brain.settings.animal = animal
             pass(200)
@@ -322,8 +324,7 @@ class PetOverlayTest {
         brain.listen("it is so dark in here")
         pass(1200)
         picture("sign-words")
-        brain.listen("")
-        assertNotNull(window<SkyView>())
+        assertNull("nothing floats above it", window<SkyView>())
     }
 
     @Test

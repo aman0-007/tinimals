@@ -35,7 +35,6 @@ pub enum Scene {
     Wind,
     Notes,
     // What the pet does for the user.
-    Listening,
     Thinking,
     Working,
 }
