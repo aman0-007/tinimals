@@ -21,6 +21,8 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
 - **Loves music:** it puts on a headset, nods and dances with notes above its head, and plays, pauses and skips songs for you.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
+- **Messages and calls:** it tells you who wrote or is calling, reads it out, and answers for you.
+- **Games:** a die, rock paper scissors, guess the number and a crystal ball. It also decides between two things for you.
 - **Uses your apps for you:** scrolls, taps and types in any app, and writes WhatsApp messages, all by voice.
 - **Finds its own way:** with your Gemini key and your permission, it looks at the screen, taps, reads and looks again until
   what you asked for is done, in any app.
@@ -60,13 +62,18 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
 - Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion", "hey stormy", "hey ember", "hey rusty", "hey hooty" (Gizmo),
   "hello turtle" (Tocky), "hey pockets" or "hey benny" instead of
-  double-tapping. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
+  double-tapping when it does not listen. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
   also wakes it.
   A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.
 - **Music:** "play music", "pause", "next song", "play Morning Raga on Spotify", or the buttons in the menu.
 - **Looking things up:** "what's the weather", "search for pasta recipes", "navigate to India Gate", "open wifi settings". "Call Mom"
   finds the number, and you press call.
-- **Say its name** once, such as "hey foxy", and it listens until you say "stop listening", tap it, or switch the screen off.
+- **It listens from the start** until you say "stop listening". A tap does not end it, and it goes on after a call or a locked screen.
+  Switch *Listen all the time* off if you do not want that. When you have not talked to it for a minute, it ignores what does not
+  sound like it is for your pet.
+- **Messages and calls:** allow *Know my notifications*, then say "any new messages", "reply that I am on my way", "anything important",
+  "pick up the phone" or "reject the call".
+- **Games:** "roll a dice", "rock paper scissors", "guess the number", "crystal ball", "choose between tea and coffee".
 - **A smart mind, if you like:** with your own free Gemini key, it also understands "it is so dark in here", plans several steps and
   answers questions. Only what it does not understand by itself is sent to Google, as text; with a free key, Google may use that to
   improve its products. The key stays on your phone.
@@ -76,7 +83,7 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **In your own words:** "can you please open YouTube for me" works like "open YouTube". Pause in the middle, and it waits for the rest.
   Say "scroll down three times" to repeat something, or just "three" while it shows numbers.
 - **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
-  request after the other until you say "stop listening", tap it, or stay quiet for a minute. You can also join requests:
+  request after the other until you say "stop listening". You can also join requests:
   "open WhatsApp, then open Rahul's chat, then type I'm on my way".
 - "Click a photo" or "take a selfie" counts down from three and saves to the album Pictures/Tinimals,
   with your pet in the left corner unless that is switched off.
@@ -152,6 +159,8 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
   kept. It is sent nowhere, unless you switch on *Let Gemini see the screen*: then the text on it, and a picture if needed,
   goes to Google while the pet does what you asked. Banks, payment apps and pages with a password are always left out. Your contacts are only searched for the name you say.
 - While the pet wears its headset, the phone's speech recognition hears everything that is said near it.
+- With *Know my notifications* on, the pet reads notifications on the phone itself, except those of banks and payment apps, and hides
+  one-time codes. They are forgotten when they are gone. Only *Let Gemini tell what is important* sends them to Google, when you ask.
 - Photos stay in the phone's gallery.
 
 ## Build
@@ -207,6 +216,7 @@ Android would treat anything else as a different app.
 | `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`, and Hindi is put into English in `hindi.rs`. |
 | `camera` | Taking a photo without the camera app. |
 | `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
+| `inbox` | What other apps report: messages to read out and answer, and calls. |
 | `mind` | Asks Gemini about what the pet does not understand by itself. |
 | `device` | The flashlight, the installed apps, music keys, the weather, and opening things in other apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |

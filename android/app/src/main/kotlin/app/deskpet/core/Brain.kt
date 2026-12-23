@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.StringRes
 import app.deskpet.R
 import app.deskpet.alarm.AlarmScheduler
 import app.deskpet.alarm.Notifications
@@ -23,12 +24,19 @@ import app.deskpet.hands.Errands
 import app.deskpet.hands.Hands
 import app.deskpet.hands.HandsService
 import app.deskpet.hands.Mark
+import app.deskpet.hands.Question
+import app.deskpet.inbox.Caller
+import app.deskpet.inbox.Inbox
+import app.deskpet.inbox.InboxService
+import app.deskpet.inbox.Notice
+import app.deskpet.mind.Attention
 import app.deskpet.hands.Phone
 import app.deskpet.hands.Step
 import app.deskpet.hands.Rescue
 import app.deskpet.hands.Pilot
 import app.deskpet.hands.Mind
 import app.deskpet.hands.CannotDo
+import app.deskpet.hands.Chats
 import app.deskpet.hands.TaskNames
 import app.deskpet.ui.PetPortrait
 import app.deskpet.mind.Advice
@@ -51,6 +59,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -80,7 +89,7 @@ class Brain(
     var isVisible = false
         set(value) {
             field = value
-            if (!value) errands.forget()
+            if (value) isDeaf = false else errands.forget()
         }
 
     /** Set while the service may use the microphone without a page in front. */
@@ -102,6 +111,7 @@ class Brain(
     /** Something else on the phone plays music or a video. */
     var hasMusic = false
         private set
+    private var wasPlaying = false
     private var musicCheck = 0L
     private var weatherCheck = 0L
     private var place = settings.place
@@ -110,16 +120,22 @@ class Brain(
     private val main = Handler(Looper.getMainLooper())
     val silencer = Silencer(AndroidSounds(context))
     private val session = Session(listener, silencer, object : Session.Events {
-        override fun onWords(soFar: String) = listen(soFar)
+        override fun onWords(soFar: String) {
+            if (isMeant(soFar)) return listen(soFar)
+            // Other people's talk is not worth a bubble.
+            isHearingWords = true
+        }
         override fun onVoiceEnd() = think()
         override fun onNothing() {
             isHearingWords = false
             engine.listen("")
             changed()
         }
-        override fun onSentence(texts: List<String>) = obey(texts)
+        override fun onSentence(texts: List<String>) = hear(texts)
+        override fun onTrouble(reason: String) = say(reason)
         override fun isClear(words: String) = engine.isClear(words)
         override fun onEnd(reason: String) {
+            isDeaf = true
             endListening()
             say(reason)
         }
@@ -168,8 +184,8 @@ class Brain(
     /** Whether the [question] is "did you mean ...?". */
     private var isGuess = false
 
-    /** What the [question] is about if it asks whether Gemini may see the screen. */
-    private var waitingForEyes: (() -> Unit)? = null
+    /** What to do with the yes or no to a [question] of the pet's own. */
+    private var onAnswer: ((Boolean) -> Unit)? = null
 
     /** Numbers over the screen, to tap by voice. */
     var marks = emptyList<Mark>()
@@ -213,6 +229,7 @@ class Brain(
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
             ?.let { silencer.whenHeard { voice.speak(it.text, settings.voice) } }
+        if (news.aloud && inSession && !ringer.isRinging) speech?.let { speakOver(it.text) }
         // Not while the microphone is on, nor over music.
         if (news.signature && settings.animalSounds && !isListening && !music.isPlaying) voice.play(character.signature)
         if (news.save) save()
@@ -224,7 +241,10 @@ class Brain(
         val now = SystemClock.elapsedRealtime()
         if (!isVisible || now < musicCheck) return
         musicCheck = now + MUSIC_MILLIS
-        val isPlaying = music.isPlaying && !isListening
+        // The microphone's chime counts as music for a moment.
+        val before = wasPlaying
+        wasPlaying = music.isPlaying
+        val isPlaying = wasPlaying && (before || !isListening)
         if (isPlaying != hasMusic) engine.setMusic(isPlaying)
         hasMusic = isPlaying
     }
@@ -328,6 +348,17 @@ class Brain(
     fun doTrick() = act { engine.trick() }
     fun greet() = act { engine.greet() }
     fun flipCoin() = act { engine.flipCoin() }
+    fun rollDie() = act { engine.rollDie() }
+    fun playHands() = play { engine.playHands() }
+    fun guessNumber() = play { engine.guessNumber() }
+    fun tellFortune() = act { engine.tellFortune() }
+
+    /** These need the user's voice. */
+    private fun play(game: () -> Unit) {
+        lastTalk = SystemClock.elapsedRealtime()
+        act(game)
+        if (!isListening && mayHear) startListening()
+    }
     fun say(text: String) = act { engine.say(text) }
 
     fun toggleFlashlight() {
@@ -340,7 +371,7 @@ class Brain(
     private var isHearingWords = false
 
     /** Listening to one sentence after the other. */
-    val inSession get() = session.isOn && !session.isSingle
+    val inSession: Boolean get() = session.isOn && !session.isSingle
 
     /** True while the microphone belongs to a conversation. */
     val isListening get() = isHearing || session.isOn
@@ -385,6 +416,27 @@ class Brain(
         if (isHearingWords && isSending) countdown.extend()
         engine.listen(words)
         changed()
+    }
+
+    /** When the user last talked with the pet, or it asked something. */
+    private var lastTalk = -ATTENTION_MILLIS
+
+    /** Whether [sentence] is for the pet, and not one for somebody else in the room. */
+    private fun isMeant(sentence: String) = !inSession || question != null || isAdvisorAsking || errands.isBusy ||
+        SystemClock.elapsedRealtime() - lastTalk < ATTENTION_MILLIS || Attention.isFor(sentence, settings.names)
+
+    /** A sentence from the microphone, which may be about anything while it is always on. */
+    private fun hear(texts: List<String>) {
+        val isKnown = engine.isSure(texts, appNames())
+        if (!isKnown && texts.none(::isMeant)) {
+            isHearing = false
+            isHearingWords = false
+            engine.listen("")
+            return changed()
+        }
+        // What is only overheard within that time does not make it any longer.
+        if (isKnown || Attention.isFor(texts.first(), settings.names)) lastTalk = SystemClock.elapsedRealtime()
+        obey(texts)
     }
 
     fun obey(text: String) = obey(listOf(text))
@@ -537,7 +589,7 @@ class Brain(
 
     /** The steps of a [command], for a thread that waits for them. */
     private fun understand(command: String): List<Step> =
-        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it == Deed.Stop || it is Deed.Session || it == Deed.Hide }) }
+        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it == Deed.Stop || it is Deed.Session || it == Deed.Hide || it is Deed.Reply || it is Deed.Call }) }
             .also(main::post).get()
 
     /** For when the pet's own way fails: Gemini may know another. */
@@ -550,8 +602,18 @@ class Brain(
     /** Does [act] if Gemini may see the screen, and otherwise asks the user first. */
     private fun withEyes(act: () -> Unit) {
         if (settings.mindSees == true) return act()
-        ask(context.getString(R.string.mind_may_see))
-        waitingForEyes = act
+        askUser(R.string.mind_may_see) { yes ->
+            settings.mindSees = yes
+            if (yes) act() else say(context.getString(R.string.mind_stays_blind))
+        }
+    }
+
+    private fun askUser(@StringRes question: Int, onAnswer: (Boolean) -> Unit) = askUser(context.getString(question), onAnswer)
+
+    /** Asks something that is not about an errand. */
+    private fun askUser(question: String, onAnswer: (Boolean) -> Unit) {
+        ask(question)
+        this.onAnswer = onAnswer
     }
 
     private fun timeNow() = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(Date())
@@ -594,6 +656,8 @@ class Brain(
                 ask(only.text)
             }
             Deed.Stop -> stopErrands()
+            // Without a chat in front, the last message is the one that came last.
+            Deed.Use(Touch.ReadLast) -> if (inbox.unheard().any { it.isMessage } && phone()?.app()?.let(Chats::isChat) != true) readNews() else begin(listOf(Step.Use(Touch.ReadLast)), texts)
             // "Send it" also answers the question whether to send it.
             Deed.Use(Touch.Send) -> if (!errands.answer(true)) begin(listOf(Step.Use(Touch.Send)))
             else -> if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) }, texts)
@@ -631,15 +695,50 @@ class Brain(
         Deed.Stop -> Step.Do(act = ::stopErrands)
         is Deed.Use -> Step.Use(deed.touch)
         is Deed.Play -> Step.Do { play(deed.music) }
+        is Deed.Inbox -> Step.Do { if (deed.important) sumUp() else readNews() }
+        is Deed.Reply -> reply(deed.text)
+        is Deed.Call -> Step.Do { takeCall(deed.pickUp) }
         is Deed.Open -> Step.Do { launcher.open(deed.launch, deed.launch.app?.let { apps[it].open.component?.packageName })?.let { say(context.getString(it)) } }
     }
 
+    /** It gave up listening, as this phone cannot do it. */
+    private var isDeaf = false
+
+    /** While there is a call, which needs the microphone. */
+    var isInCall = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) pauseListening() else resumeListening()
+        }
+
+    /** While another page of the app needs the microphone. */
+    var isLent = false
+        set(value) {
+            field = value
+            if (value) pauseListening() else resumeListening()
+        }
+
     /**
-     * Listens to a [single] sentence, or to one after the other. Whatever the
-     * pet is still doing goes on. Needs the microphone, and the pet on the
-     * screen to show that it is on.
+     * Listens to a [single] sentence, or to one after the other until the user
+     * says stop. Whatever the pet is still doing goes on. Needs the microphone,
+     * and the pet on the screen to show that it is on.
      */
     fun startListening(single: Boolean = false) {
+        if (!single) {
+            isDeaf = false
+            lastTalk = SystemClock.elapsedRealtime()
+            if (!settings.listening) settings.listening = true
+        }
+        openEars(single)
+    }
+
+    /** Listens on after a break, unless the user has said stop. */
+    fun resumeListening() {
+        if (settings.listening && mayHear && isVisible && !isInCall && !isLent && !isDeaf && !isListening) openEars()
+    }
+
+    private fun openEars(single: Boolean = false) {
         if (inSession || !isVisible) return
         session.stop()
         voice.stop()
@@ -655,17 +754,23 @@ class Brain(
         changed()
     }
 
+    /** The user wants it to stop. */
     fun stopListening() {
+        val (wasSession, wasSending) = inSession to isSending
+        if (settings.listening) settings.listening = false
+        pauseListening()
+        if (wasSession) say(context.getString(if (wasSending) R.string.not_sent else R.string.session_over))
+    }
+
+    /** Until [resumeListening]. */
+    fun pauseListening() {
         if (!session.isOn) return
         val wasSession = inSession
-        val wasSending = isSending
         session.stop()
         endListening()
-        if (wasSession) {
-            stopErrands()
-            showMarks(emptyList())
-            say(context.getString(if (wasSending) R.string.not_sent else R.string.session_over))
-        }
+        if (!wasSession) return
+        stopErrands()
+        showMarks(emptyList())
     }
 
     private fun endListening() {
@@ -680,7 +785,7 @@ class Brain(
     private fun ask(text: String?) {
         question = text
         if (text == null) isGuess = false
-        waitingForEyes = null
+        onAnswer = null
         main.removeCallbacks(forget)
         if (text != null) main.postDelayed(forget, ANSWER_MILLIS)
         changed()
@@ -697,10 +802,9 @@ class Brain(
 
     /** Answers the [question]. */
     fun answer(yes: Boolean) {
-        waitingForEyes?.let { act ->
+        onAnswer?.let {
             ask(null)
-            settings.mindSees = yes
-            return if (yes) act() else say(context.getString(R.string.mind_stays_blind))
+            return it(yes)
         }
         if (isGuess) return obeyAlone(listOf(if (yes) "yes" else "no"))
         if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
@@ -709,7 +813,7 @@ class Brain(
     /** Whoever asks for something else, such as a better word, does not want it sent as it is. */
     private fun begin(steps: List<Step>, texts: List<String> = emptyList()) {
         if (isSending) say(context.getString(R.string.not_sent))
-        if (waitingForEyes != null) ask(null)
+        if (onAnswer != null) ask(null)
         errands.start(steps, if (texts.isEmpty()) null else rescue(texts))
     }
 
@@ -745,9 +849,127 @@ class Brain(
     /** Whether the voice heard last was only a stand-in, as the chosen one is not on the phone. */
     val isVoiceMissing get() = voice.isMissing
 
+    // Messages and calls.
+
+    private val inbox = Inbox()
+    private val announce: Runnable = Runnable { announce() }
+
+    /** New messages that the user was not told about yet. */
+    private val untold = LinkedHashSet<String>()
+    private var caller: Caller? = null
+
+    /** Something that was there already. */
+    fun keepNotice(notice: Notice) {
+        inbox.add(notice)
+    }
+
+    /** Something new. If it [isQuiet], the user is told only when asking for it. */
+    fun onNotice(notice: Notice, isQuiet: Boolean) {
+        if (!inbox.add(notice) || !notice.isMessage || isQuiet || settings.news == NewsStyle.OFF || !isVisible) return
+        untold += notice.key
+        // Many come in several parts.
+        main.removeCallbacks(announce)
+        main.postDelayed(announce, NEWS_MILLIS)
+    }
+
+    fun dropNotice(key: String) {
+        untold -= key
+        inbox.remove(key)
+    }
+
+    fun forgetNotices() {
+        untold.clear()
+        inbox.clear()
+        caller = null
+    }
+
+    /** Tells who wrote, as soon as that does not interrupt anything. */
+    private fun announce() {
+        val news = inbox.find(untold).filterNot { it.app == phone()?.app() }
+        if (news.isEmpty() || !isVisible) return untold.clear()
+        if (isHearingWords || question != null || errands.isBusy || consulting > 0 || isInCall || caller != null || ringer.isRinging) {
+            main.postDelayed(announce, NEWS_AGAIN_MILLIS)
+            return
+        }
+        untold.clear()
+        if (settings.news == NewsStyle.READ) return read(news)
+        val about = news.singleOrNull()?.let { context.getString(R.string.wrote_one, it.from, it.appName) }
+            ?: context.getString(R.string.wrote_many, news.map { it.from }.distinct().take(MOST_NAMES).joinToString())
+        askUser(about) { yes -> if (yes) read(news) else inbox.markHeard(news) }
+        speakOver(about)
+    }
+
+    /** Reads out what the user has not heard yet. */
+    private fun readNews() {
+        if (!InboxService.isAllowed(context) && inbox.unheard().isEmpty()) return say(context.getString(R.string.inbox_off))
+        val all = inbox.unheard()
+        if (all.isEmpty()) readOut(context.getString(R.string.inbox_empty)) else read(all)
+    }
+
+    private fun read(news: List<Notice>) {
+        val now = news.take(MOST_READ)
+        inbox.markHeard(now)
+        val words = now.map { context.getString(R.string.says_on, it.from, it.appName, it.texts.joinToString(". ").take(LONGEST_NOTICE)) }
+        val rest = news.size - now.size
+        readOut((words + listOfNotNull(context.getString(R.string.more_notices, rest).takeIf { rest > 0 })).joinToString("\n"))
+        lastTalk = SystemClock.elapsedRealtime()
+    }
+
+    /** Has Gemini tell what matters, if the user allows that. */
+    private fun sumUp() {
+        val all = inbox.unheard()
+        if (all.isEmpty() || settings.mindKey.isEmpty()) return readNews()
+        if (settings.mindReads != true) return askUser(R.string.inbox_may_read) { yes ->
+            settings.mindReads = yes
+            if (yes) sumUp() else say(context.getString(R.string.inbox_stays))
+        }
+        val notices = JSONArray(all.map { JSONObject().put("app", it.appName).put("from", it.from).put("texts", JSONArray(it.texts)) })
+        val (key, language) = settings.mindKey to replyLanguage()
+        val asked = consultation
+        consulting++
+        thinker.execute {
+            val said = runCatching { advisor.sumUp(key, notices, language) }
+            main.post {
+                if (asked != consultation) return@post
+                consulting--
+                said.onSuccess(::readOut).onFailure { readNews() }
+            }
+        }
+    }
+
+    /** Answers the last message without opening its app, unless that chat is open anyway. */
+    private fun reply(text: String): Step {
+        val to = inbox.toAnswer(SystemClock.elapsedRealtime())?.takeIf { it.app != phone()?.app() }
+        val send = to?.reply ?: return when {
+            phone()?.app()?.let(Chats::isChat) == true -> Step.Do { begin(listOf(Step.Use(Touch.Type(text)), Step.Use(Touch.Send))) }
+            else -> Step.Do { say(context.getString(R.string.nobody_to_answer)) }
+        }
+        return Step.Agree(Question(context.getString(R.string.reply_about, text, to.from)) {
+            if (!send(text)) throw CannotDo(context.getString(R.string.cannot_reply))
+        })
+    }
+
+    /** Somebody calls, or null once that is over. */
+    fun onCall(caller: Caller?) {
+        this.caller = caller ?: return run { this.caller = null }
+        if (!settings.announceCalls || !isVisible) return
+        lastTalk = SystemClock.elapsedRealtime()
+        readOut(context.getString(R.string.calling, caller.name.ifEmpty { context.getString(R.string.somebody) }))
+    }
+
+    private fun takeCall(pickUp: Boolean) {
+        val caller = caller ?: return say(context.getString(R.string.nobody_calls))
+        voice.stop()
+        if (!(if (pickUp) caller.pickUp() else caller.hangUp())) say(context.getString(R.string.cannot_call))
+    }
+
     /** Aloud too, unless the pet is silent. The microphone waits meanwhile. */
     private fun readOut(text: String) {
         say(text)
+        speakOver(text)
+    }
+
+    private fun speakOver(text: String) {
         if (settings.voice == VoiceStyle.SILENT) return
         // What it was still reading would otherwise open the microphone when it ends.
         voice.stop()
@@ -821,6 +1043,13 @@ class Brain(
         const val LOOKING = "on the screen:"
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
         const val BUSY_MILLIS = 2_000L
+        /** After that long without talk, a sentence has to sound as if it was for the pet. */
+        const val ATTENTION_MILLIS = 60_000L
+        const val NEWS_MILLIS = 2_500L
+        const val NEWS_AGAIN_MILLIS = 3_000L
+        const val MOST_NAMES = 3
+        const val MOST_READ = 5
+        const val LONGEST_NOTICE = 300
         const val MUSIC_MILLIS = 5_000L
         const val MUSIC_STARTS_MILLIS = 2_000L
         const val WEATHER_MILLIS = 30 * 60_000L

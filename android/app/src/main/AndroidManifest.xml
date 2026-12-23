@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
+    <!-- Taking or rejecting a call when asked to, if the user allows it -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+
     <!-- Finding the WhatsApp chat of a person, if the user allows it -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
@@ -26,6 +29,7 @@
 
     <!-- Photos -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -123,6 +127,19 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/hands" />
+        </service>
+
+        <service
+            android:name=".inbox.InboxService"
+            android:exported="false"
+            android:label="@string/inbox_service"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|silent" />
         </service>
 
         <receiver android:name=".alarm.ActionReceiver" android:exported="false" />

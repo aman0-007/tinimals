@@ -276,11 +276,11 @@ fn all_animals_have_every_animation() {
     };
     let (fox, toml) = load("fox");
     let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
-    assert_eq!(names.len(), 37);
+    assert_eq!(names.len(), 44);
     for id in ["panda", "lion", "stormy", "ember", "rusty", "gizmo", "tocky", "pockets", "benny"] {
         let (animal, toml) = load(id);
         assert_eq!((animal.width, animal.height), (fox.width, fox.height));
-        for name in names.iter().filter(|n| **n != "trick3") {
+        for name in names.iter().filter(|n| !["trick3", "trick4"].contains(n)) {
             assert!(toml.contains(&format!("[animations.{name}]")), "{id} cannot {name}");
             for &cell in &animal.animation(name).frames {
                 assert!(animal.frames[cell].rgba.iter().any(|&b| b > 0), "{id}: {name} is empty");
@@ -314,7 +314,10 @@ fn a_session_goes_on_until_it_is_stopped() {
         c.advance(0.1, &later(i / 10), true);
     }
     assert_eq!((c.speech(&NOW), sign(&c)), (None, None));
-    assert_eq!(c.pet.state(), State::Watch, "keeps listening instead of walking away");
+    assert_ne!(c.pet.state(), State::Watch, "lives its own life meanwhile");
+    c.listen(Some("open".into()));
+    c.advance(0.1, &later(41), true);
+    assert_eq!(c.pet.state(), State::Watch, "but looks up when somebody talks");
     assert_eq!(c.obey(&["stop listening".to_string()], &[], &NOW), vec![Deed::Session(false)]);
 }
 
@@ -558,7 +561,7 @@ fn shows_what_it_does_in_pictures_and_keeps_the_bubble_for_the_timer() {
     run(c, 0, 10);
     let is_timer = |c: &Companion| matches!(c.speech(&later(10)), Some(Speech::Ticker(t)) if t.starts_with("4:"));
     assert!(is_timer(c), "{:?}", c.speech(&later(10)));
-    assert_eq!((sign(c), c.pet.state()), (None, State::Watch));
+    assert_eq!(sign(c), None);
     c.think();
     assert_eq!(sign(c), None, "a noise is nothing to think about");
     c.listen(Some("it is dark".into()));
@@ -582,14 +585,17 @@ fn shows_what_it_does_in_pictures_and_keeps_the_bubble_for_the_timer() {
 }
 
 #[test]
-fn stays_awake_at_night_while_it_listens() {
+fn wakes_up_at_night_when_somebody_talks_to_it() {
     let night = Clock { unix: NOW.unix + 10 * 3600, ..NOW };
     let mut c = Companion::new(fox(), Memory::default(), 7, &night);
     c.set_screen(phone(), 5.0);
     let pass = |c: &mut Companion| (0..300).for_each(|_| { c.advance(0.1, &night, true); });
     c.set_session(true);
     c.obey(&["what time is it".to_owned()], &[], &night);
-    pass(&mut c);
+    (0..5).for_each(|_| pass(&mut c));
+    assert_eq!(c.pet.state(), State::Sleep, "nobody talks to it");
+    c.listen(Some("what".into()));
+    c.advance(0.1, &night, true);
     assert_eq!(c.pet.state(), State::Watch);
     c.obey(&["go to sleep".to_owned()], &[], &night);
     pass(&mut c);
@@ -608,4 +614,98 @@ fn visits_the_weather_of_other_places() {
     assert_eq!((c.sky(&NOW).map(|cell| cell / 4), c.outfit(&NOW)), (Some(Scene::Rain as usize), Some(Outfit::RainHat)));
     run(c, 1, 14);
     assert_eq!((sign(c), c.outfit(&NOW)), (None, Some(Outfit::SantaHat)), "back home");
+}
+
+fn says(c: &mut Companion, text: &str) -> String {
+    assert_eq!(c.obey(&[text.to_string()], &[], &NOW), vec![], "{text}");
+    for _ in 0..60 {
+        if c.advance(0.05, &NOW, true).aloud {
+            break;
+        }
+    }
+    match c.speech(&NOW) {
+        Some(Speech::Say(text)) => text,
+        other => panic!("{text}: {other:?}"),
+    }
+}
+
+#[test]
+fn rolls_a_die_and_shows_what_it_says() {
+    for _ in 0..20 {
+        let mut c = companion();
+        let said = says(&mut c, "roll a dice");
+        let number: u8 = said.trim_end_matches('!').parse().unwrap();
+        assert!((1..=6).contains(&number));
+        assert_eq!(c.coin().unwrap().sprite, 7 + number - 1);
+    }
+}
+
+#[test]
+fn plays_rock_paper_scissors_and_keeps_the_score() {
+    let mut c = companion();
+    assert_eq!(says(&mut c, "let's play rock paper scissors"), "Rock, paper or scissors? Say yours!");
+    let (mut won, mut lost) = (0, 0);
+    for _ in 0..12 {
+        assert!(c.is_sure(&["scissors".to_string()], &[], &NOW));
+        let said = says(&mut c, "scissors");
+        let hand = c.coin().unwrap().sprite - 17;
+        match hand {
+            0 => lost += 1,
+            1 => won += 1,
+            _ => assert_eq!(said, "scissors too! Once more?"),
+        }
+        assert!(hand == 2 || said.contains(&format!("You {won}, me {lost}.")), "{said}");
+    }
+    assert!(!c.is_sure(&["scissors".to_string()], &[], &later(60)), "the game is over by then");
+}
+
+#[test]
+fn the_number_game_leads_to_the_number() {
+    let mut c = companion();
+    says(&mut c, "guess the number");
+    let (mut low, mut high) = (1, 100);
+    loop {
+        let guess = (low + high) / 2;
+        let said = says(&mut c, &format!("is it {guess}"));
+        match said.split(' ').next().unwrap() {
+            "Higher" => low = guess + 1,
+            "Lower" => high = guess - 1,
+            _ => break assert!(said.starts_with(&format!("Yes, {guess}!")), "{said}"),
+        }
+        assert!(low <= high);
+    }
+    assert_eq!(c.pet.state(), State::Do(Move::Cheer));
+}
+
+#[test]
+fn decides_for_the_user() {
+    let mut c = companion();
+    for _ in 0..10 {
+        assert!(["I say: masala tea!", "I say: coffee!"].contains(&says(&mut c, "choose between masala tea and coffee").as_str()));
+        assert!(["I say: pizza!", "I say: a burger!", "I say: dosa!"].contains(&says(&mut c, "should I have pizza, a burger or dosa?").as_str()));
+        let number: u32 = says(&mut c, "pick a number between 3 and 5").trim_end_matches('!').parse().unwrap();
+        assert!((3..=5).contains(&number));
+        assert!(!says(&mut c, "crystal ball").is_empty());
+    }
+}
+
+#[test]
+fn passes_on_what_is_about_messages_and_calls() {
+    for (text, wanted) in [
+        ("read my notifications", Deed::Inbox { important: false }),
+        ("did I miss anything important", Deed::Inbox { important: true }),
+        ("koi naya message aaya hai", Deed::Inbox { important: false }),
+        ("reply that I am on my way", Deed::Reply("I am on my way".into())),
+        ("reply okay see you", Deed::Reply("okay see you".into())),
+        ("reply to her that I am late", Deed::Reply("I am late".into())),
+        ("pick up the phone", Deed::Call { pick_up: true }),
+        ("phone uthao", Deed::Call { pick_up: true }),
+        ("reject the call", Deed::Call { pick_up: false }),
+    ] {
+        let mut c = companion();
+        assert!(c.is_sure(&[text.to_string()], &[], &NOW), "{text}");
+        assert_eq!(c.obey(&[text.to_string()], &[], &NOW), vec![wanted], "{text}");
+    }
+    let to_someone = companion().obey(&["reply to Rahul saying hello".to_string()], &[], &NOW);
+    assert!(!matches!(to_someone[..], [Deed::Reply(_)]));
 }

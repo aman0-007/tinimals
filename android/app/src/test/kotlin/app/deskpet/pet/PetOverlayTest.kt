@@ -93,6 +93,12 @@ class PetOverlayTest {
         pass(500)
     }
 
+    private fun addSpeechRecognition() = shadowOf(context.packageManager).run {
+        val service = ComponentName("com.example.speech", "Speech")
+        addServiceIfNotPresent(service)
+        addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+    }
+
     @After
     fun tearDown() = overlay.hide()
 
@@ -109,6 +115,25 @@ class PetOverlayTest {
         picture("coin-landed")
         pass(3500)
         assertNull(window<CoinView>())
+    }
+
+    @Test
+    fun `rolls a die and shows its hand`() {
+        for ((name, play) in listOf("die" to brain::rollDie, "orb" to brain::tellFortune)) {
+            play()
+            pass(600)
+            picture("$name-flying")
+            pass(2000)
+            assertNotNull(window<TextView>())
+            picture("$name-landed")
+            pass(5000)
+        }
+        brain.playHands()
+        brain.obey("rock")
+        pass(1500)
+        assertTrue(window<TextView>()!!.text.startsWith("I have ") || window<TextView>()!!.text.startsWith("rock too"))
+        picture("hands")
+        pass(5000)
     }
 
     @Test
@@ -183,11 +208,7 @@ class PetOverlayTest {
 
     @Test
     fun `the voice test tells right from wrong, and carries nothing out`() {
-        shadowOf(context.packageManager).run {
-            val service = ComponentName("com.example.speech", "Speech")
-            addServiceIfNotPresent(service)
-            addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
-        }
+        addSpeechRecognition()
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val activity = Robolectric.buildActivity(VoiceTestActivity::class.java).setup().get()
         val page = activity.window.decorView
@@ -280,6 +301,7 @@ class PetOverlayTest {
 
     @Test
     fun `listens to one sentence after the other`() {
+        addSpeechRecognition()
         assertFalse(brain.inSession)
         brain.obey("start listening")
         pass(300)
@@ -300,7 +322,10 @@ class PetOverlayTest {
         assertTrue("still listening", brain.inSession)
         window<PetView>()!!.performClick()
         pass(200)
-        assertFalse("a tap ends it", brain.inSession || brain.picture.wears.headset)
+        assertTrue("a tap changes nothing", brain.inSession && brain.picture.wears.headset)
+        brain.obey("stop listening")
+        pass(200)
+        assertFalse(brain.inSession || brain.picture.wears.headset)
     }
 
     @Test
@@ -317,6 +342,7 @@ class PetOverlayTest {
 
     @Test
     fun `shows a picture for each thing it does`() {
+        addSpeechRecognition()
         brain.startListening()
         brain.obey("set a timer for 5 minutes")
         pass(8000)
@@ -402,9 +428,13 @@ class PetOverlayTest {
         overlay.onHold()
         pass(100)
         picture("menu")
-        val menu = window<LinearLayout>()!!
-        val labels = (0 until menu.childCount).map { (menu.getChildAt(it) as? TextView)?.text?.toString() }
-        menu.getChildAt(labels.indexOf(context.getString(R.string.flip_coin))).performClick()
+        for (item in listOf(R.string.games, R.string.flip_coin)) {
+            val menu = window<LinearLayout>()!!
+            val labels = (0 until menu.childCount).map { (menu.getChildAt(it) as? TextView)?.text?.toString() }
+            menu.getChildAt(labels.indexOf(context.getString(item))).performClick()
+            pass(100)
+            if (item == R.string.games) picture("games")
+        }
         pass(200)
         assertNull(window<LinearLayout>())
         assertNotNull(window<CoinView>())

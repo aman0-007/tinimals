@@ -1575,6 +1575,244 @@ def chai(i):
     return c
 
 
+# More of everyday life, for everyone.
+
+def holding(i, eye="glad", y=16, **options):
+    """Sits a little to the left, with one arm out for whatever it holds at 26, y."""
+    return arm(sit(i % 2, eye, tip=i % 2, **options).moved(-6), 25, y)
+
+
+def book(i):
+    """Reads, turns a page, and is surprised."""
+    c = sit(i % 2, ("half", "half", "wide")[i], nod=(2, 2, 0)[i], tip=i % 2).moved(-5)
+    c.poly([(20, 20), (27, 22), (34, 20), (34, 27), (27, 29), (20, 27)], N)
+    c.poly([(21, 21), (26, 23), (26, 27), (21, 26)], WHITE); c.poly([(33, 21), (28, 23), (28, 27), (33, 26)], WHITE)
+    for y in (23, 25):
+        c.d.line([(22, y), (25, y + 1)], fill=SILVER); c.d.line([(29, y + 1), (32, y)], fill=SILVER)
+    if i == 1:
+        c.poly([(27, 22), (28, 16), (32, 17), (30, 23)], N); c.poly([(28, 21), (29, 17), (31, 18), (29, 22)], WHITE)
+    c.box((26, 21, 28, 21), RED)
+    return c
+
+
+def gum(i):
+    """A pink bubble that grows, and bursts."""
+    c = sit(i % 2, ("half", "half", "up", "wide", "glad")[i], nod=-(i == 2), tip=i % 2).moved(-5)
+    x, y = c.head[0] + 13, c.head[1] + 8
+    if i < 3:
+        r = (2, 4, 6)[i]
+        c.oval((x - 1, y - r, x + 2 * r - 1, y + r), N); c.oval((x, y - r + 1, x + 2 * r - 2, y + r - 1), PINK)
+        c.box((x + r - 1, y - r + 2, x + r, y - r + 2), WHITE)
+    elif i == 3:
+        sparks(c, ((x + 2, y - 6), (x + 7, y - 4), (x + 10, y), (x + 7, y + 5), (x + 1, y + 6), (x + 5, y - 1), (x + 4, y + 2)), PINK)
+    else:
+        c.box((x - 5, y - 1, x - 1, y), PINK); c.px(x - 7, y - 3, PINK)
+    return c
+
+
+def kite(i):
+    """Holds on to a kite in the wind."""
+    c = holding(i, "up", 14, nod=-1)
+    x, y = ((31, -4), (33, -3), (32, -5), (30, -3))[i]
+    c.d.line([(27, 14), (30, 9), (x, y + 6)], fill=WHITE)
+    c.poly([(x, y - 1), (x + 5, y + 3), (x, y + 9), (x - 5, y + 3)], N)
+    for corner, colour in (((x - 4, y + 3), RED), ((x + 4, y + 3), YELLOW)):
+        c.poly([(x, y), (x, y + 3), corner], colour)
+        c.poly([(x, y + 7), (x, y + 3), corner], BLUE if colour == RED else GREEN)
+    sway = (0, 1, 0, -1)[i]
+    for k in range(3):
+        c.px(x + sway * (k % 2), y + 10 + 2 * k, (RED, YELLOW, BLUE)[k])
+    return c
+
+
+def garden(i):
+    """Waters a pot, until a flower opens."""
+    c = holding(i, "half" if i < 3 else "glad", 12, nod=1 if i < 3 else 0)
+    c.box((28, 25, 34, 28), N); c.box((29, 25, 33, 27), (206, 112, 70, 255)); c.box((28, 24, 34, 24), N)
+    tall = (0, 3, 6, 8)[i]
+    if tall:
+        c.box((31, 24 - tall, 31, 24), GREEN)
+    if i > 0:
+        c.px(30, 23 - tall // 2, GREEN); c.px(32, 22 - tall // 2, GREEN)
+    if i == 2:
+        c.box((30, 16, 32, 18), PINK)
+    if i == 3:
+        for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+            c.box((30 + dx, 15 + dy, 32 + dx, 17 + dy), PINK)
+        c.box((30, 15, 32, 17), YELLOW)
+        return sparks(c, ((25, 8), (36, 9), (37, 20)), YELLOW)
+    c.box((24, 7, 30, 12), N); c.box((25, 8, 29, 11), BLUE); c.d.line([(30, 9), (33, 7)], fill=N)
+    return sparks(c, ((33, 10 + i), (34, 13 + i), (32, 15 + i)), Z)
+
+
+def stargaze(i):
+    """Looks at the stars through a telescope."""
+    c = sit(i % 2, ("half", "half", "wide")[i], nod=-1, tip=i % 2).moved(-6)
+    x, y = c.head[0] + 12, c.head[1] + 4
+    c.d.line([(x + 5, y + 2), (x + 2, 28)], fill=N); c.d.line([(x + 5, y + 2), (x + 9, 28)], fill=N)
+    c.d.line([(x + 1, y + 2), (x + 11, y - 4)], fill=N, width=5); c.d.line([(x + 2, y + 2), (x + 10, y - 3)], fill=(222, 172, 74, 255), width=3)
+    c.box((x + 10, y - 5, x + 12, y - 1), N); c.box((x + 11, y - 4, x + 11, y - 2), Z)
+    stars = ((2, 3), (11, 0), (24, -4), (36, 12)), ((4, 8), (14, -3), (30, -5), (38, 9)), ((2, 3), (14, -3), (24, -4), (38, 9))
+    sparks(c, stars[i], YELLOW)
+    if i == 2:
+        c.d.line([(-3, -3), (3, 0)], fill=PALE_GOLD); c.px(4, 1, WHITE)
+    return c
+
+
+def cheer(i):
+    """Both arms up, in a shower of paper."""
+    c = (wave(0), wave(1).moved(0, -2).mirrored())[i]
+    bits = ((1, 1, RED), (6, -3, YELLOW), (12, 2, BLUE), (3, 12, GREEN), (35, 0, PINK), (38, 11, YELLOW), (28, -4, GREEN), (9, 7, PINK), (37, 20, BLUE))
+    for x, y, colour in bits:
+        c.box((x, y + 3 * i, x + 1, y + 3 * i + i % 2), colour)
+    return c
+
+
+# One more that only each of them knows.
+
+LEAVES = (214, 110, 40, 255), (232, 168, 58, 255), (178, 66, 42, 255)
+
+
+def leaf_pile(i):
+    """A heap of leaves, then ears, then the whole head."""
+    c = Canvas()
+    if i:
+        head(c, 12, (13, 5)[i - 1], ("wide", "glad")[i - 1])
+        c.outline()
+    heap = Canvas()
+    for y in range(17, 29):
+        half = round(17 * math.sqrt(1 - ((28.5 - y) / 12) ** 2))
+        for x in range(18 - half, 18 + half):
+            leaf = (x + 2 * (y // 3)) // 4 + 2 * (y // 3)
+            heap.px(x, y, LEAVES[leaf * 7 % 3])
+            if (x + 2 * (y // 3)) % 4 == y % 3:
+                heap.px(x, y, BROWN)
+    c.im.alpha_composite(heap.outline().im)
+    if i == 2:
+        for k, (x, y) in enumerate(((4, 6), (9, 0), (29, 2), (33, 9), (31, 15))):
+            c.box((x, y, x + 1, y + 1), LEAVES[k % 3])
+    return c
+
+
+def flute(i):
+    c = sit(i, ("shut", "glad")[i], nod=1, tip=i).moved(-5)
+    x, y = c.head[0] + 9, c.head[1] + 9
+    c.d.line([(x, y), (x + 14, y + 3)], fill=N, width=4); c.d.line([(x + 1, y), (x + 13, y + 3)], fill=PALE, width=2)
+    for k in range(3):
+        c.px(x + 5 + 3 * k, y + 1 + k // 2, GREEN)
+    c.box((x + 4 + 3 * i, y + 2, x + 7 + 3 * i, y + 4), A.paw)
+    return c.art((30, 33)[i], (2, 0)[i], NOTE, {"n": (GREEN, BLUE)[i]})
+
+
+def groom_mane(i):
+    """Combs its mane before a mirror, and likes what it sees."""
+    c = holding(i, ("half", "glad", "wide")[i], 17)
+    c.oval((26, 5, 36, 17), N); c.oval((27, 6, 35, 16), (222, 172, 74, 255)); c.oval((28, 7, 34, 15), Z)
+    c.d.line([(30, 9 + i), (32, 7 + i)], fill=WHITE)
+    x, y = c.head
+    if i < 2:
+        c.box((x - 4, y - 1 + 4 * i, x + 1, y + 4 * i), RED); [c.px(x - 4 + 2 * k, y + 1 + 4 * i, RED) for k in range(3)]
+        return c
+    return sparks(c, ((x - 5, y - 3), (x + 4, y - 6), (24, 3), (37, 4), (37, 18)), YELLOW)
+
+
+def light_bulb(i):
+    """Lets a bulb shine in its paw."""
+    c = holding(i, ("half", "shut", "glad")[i], 15)
+    if i == 2:
+        c.glaze("ellipse", (21, -1, 37, 15), (255, 240, 120, 110))
+    c.oval((25, 3, 33, 11), N); c.oval((26, 4, 32, 10), SILVER if i < 2 else YELLOW)
+    c.box((27, 11, 31, 14), N); c.box((28, 12, 30, 13), SILVER)
+    if i == 1:
+        c.art(28, 4, BOLT, INK)
+    if i == 2:
+        c.box((28, 5, 29, 6), WHITE)
+        sparks(c, ((20, 6), (29, -4), (38, 6), (22, -1), (36, -1)), YELLOW)
+    return c
+
+
+def campfire(i):
+    """Roasts a marshmallow on a stick."""
+    c = holding(i, ("half", "half", "glad")[i], 17)
+    c.d.line([(26, 25), (36, 28)], fill=BROWN, width=2); c.d.line([(36, 25), (26, 28)], fill=EARTH, width=2)
+    lean = (0, 1, 0)[i]
+    c.poly([(27, 25), (30 + lean, 17 + lean), (35, 25)], RED); c.poly([(28, 25), (31 - lean, 20), (34, 25)], ORANGE); c.box((30, 23, 32, 25), YELLOW)
+    c.d.line([(26, 18), (31, 13)], fill=BROWN)
+    x, y = 30, 9
+    c.box((x, y, x + 5, y + 5), N); c.box((x + 1, y + 1, x + 4, y + 4), (WHITE, (250, 228, 190, 255), (226, 170, 104, 255))[i])
+    return sparks(c, ((30, 6), (34, 5)), DUST) if i == 2 else c
+
+
+def disco(i):
+    """A mirror ball, and light all around."""
+    c = sit(i % 2, ("glad", "shut")[i % 2], nod=i % 2, tip=i % 2).moved(-6)
+    beams = (RED, BLUE, YELLOW, GREEN)
+    for k, end in enumerate(((22, 28), (29, 28), (36, 28), (38, 14))):
+        c.glaze("polygon", [(33, 6), (end[0] - 2, end[1]), (end[0] + 2, end[1])], (*beams[(k + i) % 4][:3], 110))
+    c.d.line([(33, -5), (33, 0)], fill=N)
+    c.oval((28, 0, 38, 10), N); c.oval((29, 1, 37, 9), SILVER)
+    for x in range(30, 37, 2):
+        for y in range(2, 9, 2):
+            c.px(x + (y // 2 + i) % 2, y, WHITE if (x + y + i) % 3 else Z)
+    return c
+
+
+def potion(i):
+    """Mixes something that changes its colour, and then goes off."""
+    c = holding(i, ("half", "half", "wide", "shut")[i], 21)
+    colour = (BLUE, GREEN, PINK, DUST)[i]
+    c.box((29, 11, 33, 17), N); c.poly([(29, 16), (33, 16), (37, 25), (25, 25)], N); c.box((25, 25, 37, 27), N)
+    c.box((30, 12, 32, 17), WHITE); c.poly([(30, 18), (32, 18), (35, 25), (27, 25)], colour); c.box((28, 26, 34, 26), colour)
+    if i < 3:
+        return sparks(c, (((29, 22), (32, 20)), ((31, 22), (31, 8)), ((30, 20), (30, 7), (33, 4), (29, 2)))[i], WHITE if i < 2 else PINK)
+    for x, y, r in ((31, 7, 4), (26, 4, 3), (35, 3, 3), (30, 0, 3)):
+        c.oval((x - r, y - r, x + r, y + r), DUST); c.oval((x - r + 1, y - r + 1, x, y), WHITE)
+    return c
+
+
+def hourglass(i):
+    """The sand runs down, then the glass is turned."""
+    c = holding(i, ("half", "half", "glad")[i], 23, nod=1)
+    sand = (240, 200, 110, 255)
+    if i == 2:  # on its side
+        c.box((24, 14, 26, 24), N); c.box((36, 14, 38, 24), N)
+        c.poly([(27, 15), (31, 19), (27, 23)], Z); c.poly([(35, 15), (31, 19), (35, 23)], Z); c.poly([(27, 20), (29, 21), (27, 23)], sand)
+        return sparks(c, ((29, 10), (34, 11)), YELLOW)
+    c.box((26, 8, 36, 10), N); c.box((26, 24, 36, 26), N); c.box((27, 9, 35, 9), A.brass if hasattr(A, "brass") else YELLOW); c.box((27, 25, 35, 25), YELLOW)
+    c.poly([(27, 11), (35, 11), (31, 17)], Z); c.poly([(27, 23), (35, 23), (31, 17)], Z)
+    if i == 0:
+        c.poly([(28, 12), (34, 12), (31, 16)], sand); c.box((29, 23, 33, 23), sand)
+    else:
+        c.box((30, 14, 32, 15), sand); c.poly([(28, 23), (34, 23), (31, 19)], sand)
+    c.box((31, 16, 31, 22), sand)
+    return c
+
+
+def levitate(i):
+    """Sits on nothing but air."""
+    up = (0, 3, 5, 4)[i]
+    c = sit(0, ("half", "shut", "shut", "glad")[i], tip=2 if i else 0).moved(0, -up)
+    if up:
+        c.glaze("ellipse", (9, 26, 26, 29), (0, 0, 0, 70))
+        ring = ((3, 24), (10, 27), (20, 27), (30, 24), (33, 18), (1, 17))
+        sparks(c, [(x, y - up // 2) for k, (x, y) in enumerate(ring) if (k + i) % 2], YELLOW)
+        sparks(c, [(x, y - up // 2) for k, (x, y) in enumerate(ring) if (k + i + 1) % 2], VIOLET)
+    return c
+
+
+def cricket(i):
+    """Waits, hits, and shades its eyes to see how far it goes."""
+    c = arm(sit(i % 2, ("half", "wide", "up")[i]).moved(-6), 25, (18, 14, 9)[i])
+    ends = ((27, 19), (33, 28)), ((27, 15), (37, 10)), ((27, 20), (30, 28))
+    (x0, y0), (x1, y1) = ends[i]
+    c.d.line([(x0, y0), (x1, y1)], fill=N, width=6); c.d.line([(x0 + 1, y0), (x1, y1)], fill=(232, 196, 130, 255), width=3)
+    x, y = ((36, 8), (39, 5), (33, -4))[i]
+    c.box((x - 1, y - 1, x + 2, y + 2), N); c.box((x, y, x + 1, y + 1), RED)
+    if i:
+        sparks(c, ((x - 4, y + 3), (x - 6, y + 5), (x - 2, y + 5)), WHITE)
+    return c
+
+
 # For everyone, while music plays: the headset comes with it.
 
 def groove(i):
@@ -1634,51 +1872,61 @@ def own_tricks():
             Move(draw(chase, 4), each(4, 110, 4), ["chase your tail", "spin", "turn around"], "Almost got it!", follow="dizzy"),
             Move(draw(dig, 2) + draw(found, 2), each(2, 140, 6) + [(2, 700), (3, 700), (2, 700)], ["dig", "dig a hole"], "Found a berry!"),
             Move(draw(snuggle, 2), each(2, 1100, 4), ["curl up", "snuggle"]),
+            Move(draw(leaf_pile, 3), [(0, 900), (1, 700), (0, 400), (1, 300), (2, 1500)], ["jump into the leaves", "hide in the leaves", "leaves"], "Boo!"),
         ],
         "Panda": lambda: [
             Move(draw(flop, 2), each(2, 600, 4), ["lie down", "fall over", "be lazy"], "Too lazy to stand"),
             Move([sneeze(1), sneeze(2), *draw(startled, 2)], [(0, 500), (1, 300), (2, 160), (3, 160), (2, 160), (3, 160), (2, 160), (3, 400)],
                  ["scare yourself", "get scared"], "What was that?!"),
+            Move(draw(flute, 2), each(2, 330, 8), ["play the flute", "flute", "play something nice"], "La li la..."),
         ],
         "Lion": lambda: [
             Move(draw(stalk, 2), each(2, 330, 6), ["hunt", "stalk", "sneak"], motion="creep", follow="pounce"),
             Move(draw(king, 2), each(2, 1200, 4), ["be a king", "who is the king", "king"], "I am the king!"),
+            Move(draw(groom_mane, 3), [(0, 350), (1, 350)] * 4 + [(2, 1400)], ["comb your mane", "look in the mirror", "do your hair"], "Looking good!"),
         ],
         "Stormy": lambda: [
             Move(draw(bury, 2) + draw(forgot, 2), [(0, 600), (1, 220), (0, 220), (1, 500), (2, 700), (3, 700), (2, 700), (3, 700)],
                  ["hide your acorn", "hide the acorn", "where is your acorn"], "Now, where did I put it?"),
             Move(draw(zoom, 4), each(4, 60, 8), ["zoom", "run fast", "zoomies"], "Wheee!", motion="dash"),
+            Move(draw(light_bulb, 3), [(0, 700), (1, 250), (0, 200), (1, 250), (2, 1800)], ["light the bulb", "make a bulb shine", "have an idea", "light bulb"], "Bright idea!"),
         ],
         "Ember": lambda: [
             Move(draw(flutter, 2), each(2, 110, 10), ["fly", "flap your wings", "flutter"], "Look, I'm flying!"),
             Move(draw(smoke, 3), [(0, 350), (1, 600), (2, 900)] * 2, ["hiccup", "make a smoke ring", "smoke ring"], "Hic!"),
             Move(draw(treasure, 2), each(2, 1100, 4), ["guard your treasure", "show your treasure", "treasure"], "Mine, all mine!"),
+            Move(draw(campfire, 3), [(0, 350), (1, 350)] * 3 + [(2, 1500)], ["roast a marshmallow", "make a campfire", "campfire", "marshmallow"], "Smells good!"),
         ],
         "Rusty": lambda: [
             Move(draw(scan, 3), [(0, 260), (1, 260), (2, 260), (1, 260)] * 3, ["scan", "scan the floor", "look for something"], "Scanning... all clear!"),
             Move(draw(bubbles, 3), [(0, 400), (1, 600), (2, 800)] * 2, ["bubbles", "blow bubbles", "make bubbles"]),
             Move(draw(reboot, 3), [(0, 900), (1, 500), (2, 900)], ["restart yourself", "reboot"], "Good as new!"),
+            Move(draw(disco, 4), each(4, 230, 6), ["disco", "party", "lets party", "have a party"], "Party time!"),
         ],
         "Gizmo": lambda: [
             Move(draw(repair, 2), each(2, 240, 7), ["fix it", "fix something", "repair something"], "Good as new!"),
             Move(draw(flutter, 2), each(2, 110, 10), ["hover", "fly", "flap your wings"], "Up we go!"),
             Move(draw(nap_standing, 2), each(2, 1000, 4), ["nap standing up", "take a power nap", "power nap"]),
+            Move(draw(potion, 4), [(0, 600), (1, 600), (2, 700), (3, 1300)], ["mix a potion", "do an experiment", "experiment", "potion"], "Oops!"),
         ],
         "Tocky": lambda: [
             Move(draw(in_shell, 3), [(2, 250), (0, 1100), (1, 900), (0, 700), (1, 900), (2, 700)],
                  ["hide in your shell", "go in your shell", "shell"], "Nobody home!"),
             Move(draw(slowly, 2), each(2, 700, 5), ["slow motion", "go slow", "slow down"], "Slooow motion...", motion="creep"),
             Move(draw(alarm, 2), each(2, 70, 16), ["ring", "ring the bell", "ring your bells"], "Ring ring!"),
+            Move(draw(hourglass, 3), [(0, 1100), (1, 1100), (2, 400), (0, 1100)], ["turn the hourglass", "hourglass", "show me the sand"], "Time flies!"),
         ],
         "Pockets": lambda: [
             Move(draw(cards, 3), [(0, 700), (1, 700), (0, 300), (1, 600), (2, 1400)], ["card trick", "pick a card", "show me a card"], "Is this your card?"),
             Move(draw(puff, 3), [(0, 220), (1, 900), (2, 900), (1, 400), (0, 260)], ["disappear", "smoke", "smoke bomb"], "Now you see me..."),
             Move(draw(juggle, 4), each(4, 130, 7), ["juggle", "juggle the balls", "can you juggle"], "Don't drop it..."),
+            Move(draw(levitate, 4), [(0, 400), (1, 300)] + [(2, 350), (3, 350)] * 5 + [(1, 250)], ["levitate", "float", "float in the air"], "No strings!"),
         ],
         "Benny": lambda: [
             Move(draw(guitar, 2), each(2, 230, 10), ["play the guitar", "play guitar", "guitar"], "This one is for you!"),
             Move(draw(paper_plane, 4), [(0, 900), (1, 180), (2, 260), (3, 1400)], ["throw a paper plane", "paper plane"], "There it goes!"),
             Move(draw(chai, 3), [(0, 700), (1, 700), (2, 900)] * 2 + [(1, 600)], ["drink chai", "drink tea", "have some chai", "chai"], "Chai time!"),
+            Move(draw(cricket, 3), [(0, 900), (1, 220), (2, 1600)], ["play cricket", "cricket", "hit a six"], "That's a six!"),
         ],
     }[A.name]()
 
@@ -1702,6 +1950,12 @@ def moves():
         "scratch": Move(draw(scratch, 2), each(2, 120, 8), ["scratch", "scratch your ear"]),
         "shake": Move(draw(shake, 2), each(2, 70, 9), ["shake", "shake it", "shake yourself"]),
         "wave": Move(draw(wave, 2), each(2, 200, 5), ["wave", "say hi", "say hello", "wave at me"], "Hi!"),
+        "book": Move(draw(book, 3), [(0, 1500), (1, 200), (0, 1500), (1, 200), (2, 900), (0, 900)], ["read a book", "read your book", "do your homework"], "What a story!"),
+        "gum": Move(draw(gum, 5), [(0, 500), (1, 500), (2, 900), (3, 180), (4, 1100)], ["blow a bubble", "chew gum", "bubble gum"], "Pop!"),
+        "kite": Move(draw(kite, 4), each(4, 300, 4), ["fly a kite", "kite"], "So high!"),
+        "garden": Move(draw(garden, 4), [(0, 800), (1, 800), (2, 800), (3, 1700)], ["water the plant", "grow a flower", "plant a flower"], "It is growing!"),
+        "stargaze": Move(draw(stargaze, 3), [(0, 900), (1, 900), (0, 700), (2, 1300)], ["look at the stars", "use your telescope", "telescope"], "Make a wish!"),
+        "cheer": Move(draw(cheer, 2), each(2, 200, 7), ["cheer", "celebrate", "hooray"], "Hooray!"),
         "groove": Move(draw(groove, 4), each(4, 270, 6), ["vibe", "groove", "listen to music", "nod your head"]),
         **({"appear": Move(draw(time_back, 3), [(0, 200), (1, 200), (2, 900)], [])} if A.name == "Tocky" else {}),
     }
@@ -2092,6 +2346,95 @@ xxxxx++xxxxx
 """, ((146, 206, 240, 255), (232, 252, 255, 255), (84, 140, 196, 255), (58, 68, 142, 255))),
 }
 
+HANDS = """
+............
+..nnnnnnn...
+.nwnwnwnwn..
+nwwnwwnwwnn.
+nwwnwwnwwnwn
+nwwnwwnwwnwn
+nwwwwwwwwwwn
+nnnnnnwwwwwn
+.nwwwwnwwwn.
+.nnnnnwwwwn.
+...nwwwwwn..
+...nnnnnnn..
+""", """
+...nn.nn....
+.nnwnnwnnn..
+.nwwnwwnwwn.
+.nwwnwwnwwnn
+.nwwnwwnwwnw
+.nwwnwwnwwnw
+.nwwwwwwwwww
+nnwwwwwwwwwn
+nwwwwwwwwwwn
+.nwwwwwwwwn.
+..nwwwwwwn..
+..nnnnnnnn..
+""", """
+.nn......nn.
+nwwn....nwwn
+nwwn....nwwn
+.nwwn..nwwn.
+.nwwn..nwwn.
+..nwwnnwwn..
+..nwwwwwwnn.
+..nwnwnwwwwn
+..nwnwnwwwwn
+..nwwwwwwwn.
+...nwwwwwn..
+...nnnnnnn..
+"""
+PIPS = (((8, 8),), ((5, 5), (11, 11)), ((5, 5), (8, 8), (11, 11)), ((5, 5), (11, 5), (5, 11), (11, 11)),
+        ((5, 5), (11, 5), (8, 8), (5, 11), (11, 11)), ((5, 4), (5, 8), (5, 12), (11, 4), (11, 8), (11, 12)))
+
+
+def toys():
+    """A row of cells: six faces of a die, four of it tumbling, rock, paper, scissors, and a crystal ball that glows twice."""
+    ivory = (250, 246, 236, 255)
+
+    def cell(): return (im := Image.new("RGBA", (COIN, COIN))), ImageDraw.Draw(im)
+
+    def typed(rows):
+        im, _ = cell()
+        rows = rows.split()
+        for y, row in enumerate(rows):
+            for x, dot in enumerate(row):
+                if dot != ".":
+                    im.putpixel((x + 3, (COIN - len(rows)) // 2 + y), {"n": N, "w": (255, 224, 178, 255)}[dot])
+        return im
+
+    cells = []
+    for pips in PIPS:
+        im, d = cell()
+        d.rounded_rectangle((1, 1, 16, 16), 3, fill=N); d.rounded_rectangle((2, 2, 15, 15), 2, fill=ivory)
+        d.line([(3, 15), (15, 15), (15, 3)], fill=SILVER)
+        for x, y in pips:
+            d.rectangle((x, y, x + 1, y + 1), fill=RED if len(pips) == 1 else N)
+        cells.append(im)
+    for turn in range(4):
+        im, d = cell()
+        a = math.pi / 8 * (turn + .5)
+        def corners(r): return [(8.5 + r * math.cos(a + k * math.pi / 2), 8.5 + r * math.sin(a + k * math.pi / 2)) for k in range(4)]
+        d.polygon(corners(8.4), fill=N); d.polygon(corners(6.8), fill=ivory)
+        for k in range(turn + 1):
+            x, y = corners(3)[k]
+            d.rectangle((round(x), round(y), round(x) + 1, round(y) + 1), fill=N)
+        cells.append(im)
+    cells += map(typed, HANDS)
+    for glow in ((126, 92, 200, 255), (196, 150, 255, 255)):
+        im, d = cell()
+        d.polygon([(4, 17), (13, 17), (11, 13), (6, 13)], fill=N); d.line([(6, 16), (11, 16)], fill=YELLOW)
+        d.ellipse((2, 0, 15, 14), fill=N); d.ellipse((3, 1, 14, 13), fill=glow)
+        d.ellipse((5, 5, 11, 11), fill=(90, 60, 160, 255) if glow[0] < 150 else (240, 220, 255, 255)); d.rectangle((5, 3, 6, 4), fill=WHITE)
+        cells.append(im)
+    out = Image.new("RGBA", (COIN * len(cells), COIN))
+    for i, im in enumerate(cells):
+        out.paste(im, (i * COIN, 0))
+    return out
+
+
 root = Path(__file__).resolve().parent.parent
 MARK = "# What it does for fun. Written by tools/make_animals.py; the lines above are not."
 manifest = (root / "characters/fox/character.toml").read_text().split(MARK)[0].rstrip()
@@ -2123,6 +2466,7 @@ for folder, A in ANIMALS.items():
         [manifest.replace('name = "Fox"', f'name = "{A.name}"', 1), "", MARK, "", *for_fun]))
     print(f"{A.name}: {len(cells)} frames")
 
+toys().save(root / "android/app/src/main/assets/toys.png", optimize=True)
 A = ANIMALS["fox"]
 icon = Image.new("RGBA", (256, 256), CLEAR)
 big = stand().im.crop(in_cell((0, 0, W, H))).resize((W * 7, H * 7), Image.NEAREST)

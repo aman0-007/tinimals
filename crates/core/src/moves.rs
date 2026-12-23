@@ -60,6 +60,13 @@ moves! {
     Trick1 = "trick1", 1.5;
     Trick2 = "trick2", 1.5;
     Trick3 = "trick3", 1.5;
+    Trick4 = "trick4", 1.5;
+    Book = "book", 1.0;
+    Gum = "gum", 0.8;
+    Kite = "kite", 0.8;
+    Garden = "garden", 0.8;
+    Stargaze = "stargaze", 0.5;
+    Cheer = "cheer", 0.2;
     Pounce = "pounce", 0.5;
     Jump = "jump", 1.0;
     Roll = "roll", 0.7;
@@ -87,8 +94,8 @@ impl Move {
         let favourites: &[Move] = match feeling {
             Feeling::Playful => &[Move::Signature, Move::Pounce, Move::Jump, Move::Roll, Move::Ball],
             Feeling::Happy => &[Move::Signature, Move::Dance, Move::Jump, Move::Wave],
-            Feeling::Calm => &[Move::Snack, Move::Butterfly, Move::Scratch, Move::Trick3],
-            Feeling::Bored => &[Move::Trick1, Move::Trick2, Move::Ball, Move::Butterfly],
+            Feeling::Calm => &[Move::Snack, Move::Butterfly, Move::Scratch, Move::Trick3, Move::Book, Move::Garden],
+            Feeling::Bored => &[Move::Trick1, Move::Trick2, Move::Trick4, Move::Ball, Move::Butterfly, Move::Gum, Move::Kite],
             Feeling::Sleepy | Feeling::Grumpy => &[],
         };
         if favourites.contains(&self) { 3.0 } else { 1.0 }
@@ -101,6 +108,9 @@ impl Move {
             None => 0.0,
             Some(a) if a.motion != Motion::Stay && !may_move => 0.0,
             Some(_) if m == Move::Signature && is_late => 0.0,
+            // Nobody sees stars by day, nor a kite at night.
+            Some(_) if m == Move::Stargaze => if is_late { 6.0 } else { 0.0 },
+            Some(_) if m == Move::Kite && is_late => 0.0,
             Some(_) if m == Move::Snack && is_mealtime => 12.0,
             Some(_) => m.odds() * m.suits(feeling),
         };

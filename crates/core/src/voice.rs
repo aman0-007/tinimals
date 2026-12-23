@@ -5,7 +5,7 @@ use crate::hindi::{in_english, romanize, sound};
 use crate::launch::{self, Launch, Music};
 use crate::phrasing::{contradict, lead, plain, times};
 use crate::touch::{self, Far, Key, Touch};
-use crate::{parse, Clock, Entry};
+use crate::{games, parse, Clock, Entry};
 
 /// Similarity from 0 to 1 that counts as the same words.
 pub(crate) const SURE: f32 = 0.8;
@@ -26,6 +26,20 @@ pub enum Request {
     Remember(Entry),
     Photo { selfie: bool },
     FlipCoin,
+    RollDie,
+    /// Rock, paper, scissors.
+    PlayHands,
+    GuessNumber,
+    /// The crystal ball answers.
+    Fortune,
+    Choose(Vec<String>),
+    PickNumber(u32, u32),
+    /// Tell what other apps reported, or only what matters.
+    Inbox { important: bool },
+    /// Answer the message that came last.
+    Reply(String),
+    /// Pick up the phone, or not.
+    Call { pick_up: bool },
     Pomodoro,
     Stopwatch,
     Sleep,
@@ -63,7 +77,7 @@ const VERBS: &[&str] = &[
     "lock", "close", "quit", "exit", "volume", "mute", "unmute", "increase", "reduce",
     "play", "pause", "resume", "skip", "next", "previous", "search", "google", "navigate", "call", "zoom", "copy", "cut", "paste", "select",
     "long", "double", "make", "raise", "lower", "move", "bring", "check", "tell", "say", "remove", "undo", "look", "find", "give", "toss", "ask", "wish", "shut",
-    "click", "pull", "grab", "remind", "wake", "dim", "put", "page",
+    "click", "pull", "grab", "remind", "wake", "dim", "put", "page", "roll", "throw", "choose", "pick", "reply", "answer", "reject",
 ];
 
 const OPEN: [&str; 4] = ["open", "launch", "start", "run"];
@@ -83,6 +97,52 @@ const PHRASES: &[(&str, Request)] = &[
     ("toss a coin", Request::FlipCoin),
     ("flip coin", Request::FlipCoin),
     ("heads or tails", Request::FlipCoin),
+    ("roll a dice", Request::RollDie),
+    ("roll the dice", Request::RollDie),
+    ("roll a die", Request::RollDie),
+    ("throw a dice", Request::RollDie),
+    ("throw the dice", Request::RollDie),
+    ("rock paper scissors", Request::PlayHands),
+    ("play rock paper scissors", Request::PlayHands),
+    ("lets play rock paper scissors", Request::PlayHands),
+    ("stone paper scissors", Request::PlayHands),
+    ("play stone paper scissors", Request::PlayHands),
+    ("guess the number", Request::GuessNumber),
+    ("lets guess the number", Request::GuessNumber),
+    ("play guess the number", Request::GuessNumber),
+    ("number game", Request::GuessNumber),
+    ("play the number game", Request::GuessNumber),
+    ("tell my fortune", Request::Fortune),
+    ("ask the crystal ball", Request::Fortune),
+    ("crystal ball", Request::Fortune),
+    ("magic ball", Request::Fortune),
+    ("will i be lucky today", Request::Fortune),
+    ("read my notifications", Request::Inbox { important: false }),
+    ("read the notifications", Request::Inbox { important: false }),
+    ("read my messages", Request::Inbox { important: false }),
+    ("read my new messages", Request::Inbox { important: false }),
+    ("any new messages", Request::Inbox { important: false }),
+    ("do i have new messages", Request::Inbox { important: false }),
+    ("what did i miss", Request::Inbox { important: false }),
+    ("whats new", Request::Inbox { important: false }),
+    ("anything important", Request::Inbox { important: true }),
+    ("is there anything important", Request::Inbox { important: true }),
+    ("what is important", Request::Inbox { important: true }),
+    ("did i miss anything important", Request::Inbox { important: true }),
+    ("summarise my notifications", Request::Inbox { important: true }),
+    ("answer the call", Request::Call { pick_up: true }),
+    ("answer the phone", Request::Call { pick_up: true }),
+    ("pick up the phone", Request::Call { pick_up: true }),
+    ("pick up the call", Request::Call { pick_up: true }),
+    ("pick up", Request::Call { pick_up: true }),
+    ("accept the call", Request::Call { pick_up: true }),
+    ("receive the call", Request::Call { pick_up: true }),
+    ("reject the call", Request::Call { pick_up: false }),
+    ("reject call", Request::Call { pick_up: false }),
+    ("decline the call", Request::Call { pick_up: false }),
+    ("cut the call", Request::Call { pick_up: false }),
+    ("hang up", Request::Call { pick_up: false }),
+    ("end the call", Request::Call { pick_up: false }),
     ("start pomodoro", Request::Pomodoro),
     ("stop pomodoro", Request::Pomodoro),
     ("pomodoro", Request::Pomodoro),
@@ -268,6 +328,9 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     let raw = &spoken_words(text)[..];
     let spoken = words.concat();
     answer(&words)
+        .or_else(|| reply(raw).map(Request::Reply))
+        .or_else(|| games::choices(raw).map(Request::Choose))
+        .or_else(|| games::range(&words).map(|(from, to)| Request::PickNumber(from, to)))
         .or_else(|| touch::dictation(raw).map(Request::Touch))
         .or_else(|| launch::weather_in(raw).map(|place| place.map_or(Request::TellWeather, Request::WeatherIn)))
         .or_else(|| close_app(&words, apps, SURE))
@@ -288,6 +351,23 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
         .or_else(|| phrase(&words, LIKELY))
         // Whatever came before it, a coin is for flipping.
         .or_else(|| spoken.ends_with("coin").then_some(Request::FlipCoin))
+}
+
+/// "Reply that I am late", or "tell her that ...": the words after it. With a name, it is a message.
+fn reply(raw: &[&str]) -> Option<String> {
+    let words: Vec<String> = raw.iter().map(|w| norm(w)).collect();
+    let is = |i: usize, of: &[&str]| words.get(i).is_some_and(|w| of.contains(&w.as_str()));
+    if !is(0, &["reply", "answer"]) || is(0, &["answer"]) && !is(1, &["that", "with", "saying"]) {
+        return None;
+    }
+    let is_someone = |i| is(i, &["him", "her", "them"]);
+    let start = match () {
+        () if is(1, &["to"]) && is_someone(2) => 3,
+        () if is(1, &["to"]) => return None,
+        () => 1 + usize::from(is_someone(1)),
+    };
+    let start = start + usize::from(is(start, &["that", "with", "saying"]));
+    (raw.len() > start).then(|| raw[start..].join(" "))
 }
 
 /// Tells about someone, rather than asking for something.
@@ -476,6 +556,8 @@ pub fn is_clear(text: &str) -> bool {
         matches!(
             r,
             Request::FlipCoin
+                | Request::RollDie
+                | Request::Call { .. }
                 | Request::Stop
                 | Request::TellTime
                 | Request::TellBattery

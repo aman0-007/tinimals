@@ -27,10 +27,11 @@ import app.deskpet.voice.ListenActivity
 class PetMenu(private val context: Context, private val brain: Brain) {
     private var window: OverlayWindow? = null
 
-    fun open(pet: Area, screen: Area) {
+    /** Shows the main page, or the one with the games. */
+    fun open(pet: Area, screen: Area, games: Boolean = false) {
         close()
         brain.hold(true)
-        val panel = panel()
+        val panel = panel(if (games) ({ games() }) else ({ main { open(pet, screen, games = true) } }))
         panel.measure(
             MeasureSpec.makeMeasureSpec(screen.width, MeasureSpec.AT_MOST),
             MeasureSpec.makeMeasureSpec(screen.height, MeasureSpec.AT_MOST),
@@ -51,8 +52,7 @@ class PetMenu(private val context: Context, private val brain: Brain) {
     }
 
     @SuppressLint("ClickableViewAccessibility") // Only notices touches elsewhere.
-    private fun panel() = LinearLayout(context).apply {
-        val status = brain.status()
+    private fun panel(items: LinearLayout.() -> Unit) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = CardDrawable(context)
         setPadding(dp(6), dp(6), dp(6), dp(6))
@@ -60,15 +60,29 @@ class PetMenu(private val context: Context, private val brain: Brain) {
             (event.actionMasked == MotionEvent.ACTION_OUTSIDE).also { if (it) close() }
         }
 
-        fun item(label: String, action: () -> Unit) = addView(
-            context.menuRow(label) {
-                close()
-                action()
-            },
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
-        )
-        fun item(@StringRes label: Int, action: () -> Unit) = item(context.getString(label), action)
+        items()
+    }
 
+    private fun LinearLayout.item(label: String, action: () -> Unit) = addView(
+        context.menuRow(label) {
+            close()
+            action()
+        },
+        LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+    )
+
+    private fun LinearLayout.item(@StringRes label: Int, action: () -> Unit) = item(context.getString(label), action)
+
+    private fun LinearLayout.games() {
+        item(R.string.flip_coin, brain::flipCoin)
+        item(R.string.roll_die, brain::rollDie)
+        item(R.string.play_hands, brain::playHands)
+        item(R.string.guess_number, brain::guessNumber)
+        item(R.string.tell_fortune, brain::tellFortune)
+    }
+
+    private fun LinearLayout.main(showGames: () -> Unit) {
+        val status = brain.status()
         item(R.string.talk) { ListenActivity.open(context) }
         if (brain.inSession) item(R.string.stop_listening, brain::stopListening)
         else item(R.string.start_listening) { ListenActivity.open(context, session = true) }
@@ -80,7 +94,7 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         item(R.string.take_photo) { SnapActivity.open(context, selfie = false) }
         item(R.string.take_selfie) { SnapActivity.open(context, selfie = true) }
         item(R.string.do_trick, brain::doTrick)
-        item(R.string.flip_coin, brain::flipCoin)
+        item(R.string.games, showGames)
         item(if (brain.isFlashlightOn) R.string.flashlight_off else R.string.flashlight_on, brain::toggleFlashlight)
         item(if (status.sleeping) R.string.wake_up else R.string.sleep, brain::toggleSleep)
         item(R.string.peek, brain::peek)

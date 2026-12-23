@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -16,6 +17,9 @@ import app.deskpet.R
 /** Something the user has to allow, with the way to ask for it. */
 class Permission(@param:StringRes val reason: Int, val isGranted: () -> Boolean, val ask: () -> Unit)
 
+/** The number of a question for the microphone. */
+const val MICROPHONE = 1
+
 /** What the pet needs, most important first. */
 @SuppressLint("BatteryLife", "InlinedApi") // Installed directly, not from the Play Store.
 fun Activity.permissions(): List<Permission> {
@@ -24,6 +28,10 @@ fun Activity.permissions(): List<Permission> {
     return listOf(
         Permission(R.string.allow_overlay, { Settings.canDrawOverlays(this) }) {
             openSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+        },
+        Permission(R.string.allow_microphone, { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PERMISSION_GRANTED }) {
+            if (shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE)
         },
         Permission(R.string.allow_notifications, notifications::areNotificationsEnabled) {
             val name = Manifest.permission.POST_NOTIFICATIONS

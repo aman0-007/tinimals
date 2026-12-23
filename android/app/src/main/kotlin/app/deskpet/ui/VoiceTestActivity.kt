@@ -62,7 +62,7 @@ class VoiceTestActivity : Activity(), Listener.Callback {
         if (at == sentences.size) restart()
         isRunning = true
         control.setText(R.string.test_pause)
-        brain.stopListening()
+        brain.isLent = true
         brain.listen("")
         brain.silencer.start()
         listen()
@@ -76,6 +76,7 @@ class VoiceTestActivity : Activity(), Listener.Callback {
         brain.listener.cancel()
         brain.silencer.stop()
         brain.listen(null)
+        brain.isLent = false
     }
 
     private fun restart() {

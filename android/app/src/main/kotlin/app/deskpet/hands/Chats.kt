@@ -14,8 +14,6 @@ import app.deskpet.R
 class Chats(private val context: Context, private val hands: Hands) {
     private class Person(val name: String, val chat: Uri)
 
-    fun isChat(app: String) = app in APPS
-
     /** Whom the open chat is with, or null outside a chat. */
     fun title(screen: Screen): String? {
         if (!isChat(screen.app)) return null
@@ -136,11 +134,13 @@ class Chats(private val context: Context, private val hands: Hands) {
         return people
     }
 
-    private companion object {
-        const val WHATSAPP = "com.whatsapp"
-        val APPS = setOf(WHATSAPP, "com.whatsapp.w4b")
+    companion object {
+        fun isChat(app: String) = app in APPS
+
+        private const val WHATSAPP = "com.whatsapp"
+        private val APPS = setOf(WHATSAPP, "com.whatsapp.w4b")
         /** Whoever the open chat is with. */
-        val PRONOUNS = setOf("him", "her", "them", "this", "this person", "that person", "this one", "usko", "isko", "unko", "inko", "this guy", "this group", "the group")
+        private val PRONOUNS = setOf("him", "her", "them", "this", "this person", "that person", "this one", "usko", "isko", "unko", "inko", "this guy", "this group", "the group")
         const val PROFILE = "vnd.android.cursor.item/vnd.com.whatsapp.profile"
         const val MOST_BACK = 4
         const val BEGINNING = 2

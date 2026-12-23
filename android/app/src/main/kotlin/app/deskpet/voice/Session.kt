@@ -26,6 +26,8 @@ class Session(
         fun onSentence(texts: List<String>)
         /** Whether these words need not wait for more. */
         fun isClear(words: String): Boolean
+        /** It cannot hear for now, but goes on trying. */
+        fun onTrouble(reason: String)
         /** It ended by itself. */
         fun onEnd(reason: String)
     }
@@ -111,11 +113,12 @@ class Session(
     }
 
     override fun onFailure(reason: Int) =
-        if (++failures >= MOST_FAILURES || isSingle) {
+        if (isSingle || reason in FINAL) {
             end(reason)
         } else {
+            if (++failures == MANY_FAILURES) events.onTrouble(explain(reason, 0))
             events.onNothing()
-            next((RETRY_MILLIS * failures).coerceAtMost(LONGEST_RETRY_MILLIS))
+            next(if (failures > MANY_FAILURES) REST_MILLIS else (RETRY_MILLIS * failures).coerceAtMost(LONGEST_RETRY_MILLIS))
         }
 
     private fun next(delay: Long = 0) {
@@ -142,6 +145,9 @@ class Session(
         const val RETRY_MILLIS = 500L
         const val LONGEST_RETRY_MILLIS = 5_000L
         /** About a minute, for a connection that comes and goes. */
-        const val MOST_FAILURES = 16
+        const val MANY_FAILURES = 16
+        const val REST_MILLIS = 30_000L
+        /** Trying again does not help with these. */
+        val FINAL = setOf(R.string.no_speech_service, R.string.no_language)
     }
 }

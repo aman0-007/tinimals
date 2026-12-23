@@ -122,77 +122,119 @@ ms = [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70
 called = ["ring", "ring the bell", "ring your bells"]
 says = "Ring ring!"
 
+[animations.trick4]
+frames = [70, 71, 72, 70]
+ms = [1100, 1100, 400, 1100]
+called = ["turn the hourglass", "hourglass", "show me the sand"]
+says = "Time flies!"
+
 [animations.pounce]
-frames = [70, 71, 70, 71, 70, 71]
+frames = [73, 74, 73, 74, 73, 74]
 ms = [130, 130, 130, 130, 130, 130]
 called = ["pounce", "attack"]
 motion = "leap"
 
 [animations.leap]
-frames = [72, 73]
+frames = [75, 76]
 ms = [230, 3000]
 
 [animations.jump]
-frames = [74]
+frames = [77]
 ms = [260]
 called = ["jump", "hop", "jump up"]
 motion = "jump"
 
 [animations.roll]
-frames = [75, 76, 77, 78, 75, 76, 77, 78, 75, 76, 77, 78]
+frames = [78, 79, 80, 81, 78, 79, 80, 81, 78, 79, 80, 81]
 ms = [90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90]
 called = ["roll", "roll over", "do a roll"]
 motion = "roll"
 follow = "dizzy"
 
 [animations.dizzy]
-frames = [79, 80, 81, 82, 83, 84, 79, 80, 81, 82, 83, 84]
+frames = [82, 83, 84, 85, 86, 87, 82, 83, 84, 85, 86, 87]
 ms = [160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160]
 
 [animations.dance]
-frames = [85, 86, 87, 88, 85, 86, 87, 88, 85, 86, 87, 88, 85, 86, 87, 88, 85, 86, 87, 88]
+frames = [88, 89, 90, 91, 88, 89, 90, 91, 88, 89, 90, 91, 88, 89, 90, 91, 88, 89, 90, 91]
 ms = [260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260, 260]
 called = ["dance", "dance for me", "lets dance", "do a dance"]
 says = "La la la!"
 
 [animations.ball]
-frames = [89, 90, 91, 92, 89, 90, 91, 92, 89, 90, 91, 92, 89, 90, 91, 92, 89, 90, 91, 92]
+frames = [92, 93, 94, 95, 92, 93, 94, 95, 92, 93, 94, 95, 92, 93, 94, 95, 92, 93, 94, 95]
 ms = [170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170]
 called = ["play", "play with your ball", "play ball", "catch the ball"]
 says = "Catch!"
 
 [animations.butterfly]
-frames = [93, 94, 95, 96, 93, 94, 95, 96, 93, 94, 95, 96]
+frames = [96, 97, 98, 99, 96, 97, 98, 99, 96, 97, 98, 99]
 ms = [380, 380, 380, 380, 380, 380, 380, 380, 380, 380, 380, 380]
 called = ["catch the butterfly", "butterfly"]
 
 [animations.sneeze]
-frames = [97, 98, 99]
+frames = [100, 101, 102]
 ms = [500, 500, 600]
 called = ["sneeze"]
 says = "Achoo!"
 
 [animations.scratch]
-frames = [100, 101, 100, 101, 100, 101, 100, 101, 100, 101, 100, 101, 100, 101, 100, 101]
+frames = [103, 104, 103, 104, 103, 104, 103, 104, 103, 104, 103, 104, 103, 104, 103, 104]
 ms = [120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120]
 called = ["scratch", "scratch your ear"]
 
 [animations.shake]
-frames = [102, 103, 102, 103, 102, 103, 102, 103, 102, 103, 102, 103, 102, 103, 102, 103, 102, 103]
+frames = [105, 106, 105, 106, 105, 106, 105, 106, 105, 106, 105, 106, 105, 106, 105, 106, 105, 106]
 ms = [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70]
 called = ["shake", "shake it", "shake yourself"]
 
 [animations.wave]
-frames = [104, 105, 104, 105, 104, 105, 104, 105, 104, 105]
+frames = [107, 108, 107, 108, 107, 108, 107, 108, 107, 108]
 ms = [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
 called = ["wave", "say hi", "say hello", "wave at me"]
 says = "Hi!"
 
+[animations.book]
+frames = [109, 110, 109, 110, 111, 109]
+ms = [1500, 200, 1500, 200, 900, 900]
+called = ["read a book", "read your book", "do your homework"]
+says = "What a story!"
+
+[animations.gum]
+frames = [112, 113, 114, 115, 116]
+ms = [500, 500, 900, 180, 1100]
+called = ["blow a bubble", "chew gum", "bubble gum"]
+says = "Pop!"
+
+[animations.kite]
+frames = [117, 118, 119, 120, 117, 118, 119, 120, 117, 118, 119, 120, 117, 118, 119, 120]
+ms = [300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300]
+called = ["fly a kite", "kite"]
+says = "So high!"
+
+[animations.garden]
+frames = [121, 122, 123, 124]
+ms = [800, 800, 800, 1700]
+called = ["water the plant", "grow a flower", "plant a flower"]
+says = "It is growing!"
+
+[animations.stargaze]
+frames = [125, 126, 125, 127]
+ms = [900, 900, 700, 1300]
+called = ["look at the stars", "use your telescope", "telescope"]
+says = "Make a wish!"
+
+[animations.cheer]
+frames = [128, 129, 128, 129, 128, 129, 128, 129, 128, 129, 128, 129, 128, 129]
+ms = [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
+called = ["cheer", "celebrate", "hooray"]
+says = "Hooray!"
+
 [animations.groove]
-frames = [106, 107, 108, 109, 106, 107, 108, 109, 106, 107, 108, 109, 106, 107, 108, 109, 106, 107, 108, 109, 106, 107, 108, 109]
+frames = [130, 131, 132, 133, 130, 131, 132, 133, 130, 131, 132, 133, 130, 131, 132, 133, 130, 131, 132, 133, 130, 131, 132, 133]
 ms = [270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270]
 called = ["vibe", "groove", "listen to music", "nod your head"]
 
 [animations.appear]
-frames = [110, 111, 112]
+frames = [134, 135, 136]
 ms = [200, 200, 900]

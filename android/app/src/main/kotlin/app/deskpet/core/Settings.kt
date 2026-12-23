@@ -23,6 +23,15 @@ enum class PetSize(@param:StringRes val label: Int, private val factor: Float) {
     fun next() = entries[(ordinal + 1) % entries.size]
 }
 
+/** What the pet does about new messages. */
+enum class NewsStyle(@param:StringRes val label: Int) {
+    ASK(R.string.news_ask),
+    READ(R.string.news_read),
+    OFF(R.string.news_off);
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
+
 /** The user's choices. [onChange] runs after each change. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -38,6 +47,17 @@ class Settings(context: Context) {
     var startOnBoot by flag(true)
     var watermark by flag(true)
 
+    /** Whether it listens as long as it is on the screen. Off once the user has said so. */
+    var listening by flag(true)
+    var announceCalls by flag(true)
+
+    var news: NewsStyle
+        get() = NewsStyle.entries.getOrElse(prefs.getInt("news", 0)) { NewsStyle.ASK }
+        set(value) {
+            prefs.edit().putInt("news", value.ordinal).apply()
+            onChange()
+        }
+
     /** Whether to wait for one of the [names] to be said. */
     var wakeByName by flag(false)
 
@@ -50,12 +70,10 @@ class Settings(context: Context) {
         }
 
     /** Whether Gemini may see the screen to help there, or null if the user was not asked yet. */
-    var mindSees: Boolean?
-        get() = if (prefs.contains("mind sees")) prefs.getBoolean("mind sees", false) else null
-        set(value) {
-            prefs.edit().apply { if (value == null) remove("mind sees") else putBoolean("mind sees", value) }.apply()
-            onChange()
-        }
+    var mindSees by consent("mind sees")
+
+    /** Whether Gemini may read notifications to tell what matters, or null likewise. */
+    var mindReads by consent("mind reads")
 
     /** Where to look at the weather, or null to leave it. */
     var place: Place?
@@ -105,6 +123,15 @@ class Settings(context: Context) {
             prefs.edit().putInt("language", value.ordinal).apply()
             onChange()
         }
+
+    private fun consent(key: String) = object : ReadWriteProperty<Settings, Boolean?> {
+        override fun getValue(thisRef: Settings, property: KProperty<*>) = if (prefs.contains(key)) prefs.getBoolean(key, false) else null
+
+        override fun setValue(thisRef: Settings, property: KProperty<*>, value: Boolean?) {
+            prefs.edit().apply { if (value == null) remove(key) else putBoolean(key, value) }.apply()
+            onChange()
+        }
+    }
 
     private fun flag(default: Boolean) = object : ReadWriteProperty<Settings, Boolean> {
         override fun getValue(thisRef: Settings, property: KProperty<*>) = prefs.getBoolean(property.name, default)
