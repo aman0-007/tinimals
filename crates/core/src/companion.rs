@@ -10,10 +10,18 @@ use crate::toss::Toss;
 use crate::touch::Touch;
 use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand_any, Request};
 use crate::hindi::{in_english, romanize};
-use crate::{format_date, format_time, outfit, season, sweater, Festival, Season, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, World};
+use crate::{format_date, format_time, outfit, season, sweater, Bed, Decor, Route, Vehicle, Festival, Season, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, Turn, World};
+use crate::guest::{Guest, Visit};
+use crate::home::Home;
+use crate::water::{self, Water};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// After about this many seconds on the screen it would like to have a guest.
+const LONELY: f32 = 1200.0;
+const LONELY_MORE: f32 = 2400.0;
+/// Shaken again within this many seconds, it gets sick.
+const SHAKEN_AGAIN: f32 = 8.0;
 /// A longer gap means the device or the app was asleep, and so was the pet.
 const AWAY: i64 = 90;
 const MAX_AWAY: i64 = 2 * crate::DAY;
@@ -45,6 +53,7 @@ pub struct Memory {
     pub planner: Planner,
     pub lessons: Lessons,
     pub notes: Notebook,
+    pub water: Water,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -54,6 +63,8 @@ pub enum Speech {
     Say(String),
     /// A running clock.
     Ticker(String),
+    /// Where to turn next, on the road.
+    Way(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -75,6 +86,8 @@ pub struct News {
     pub aloud: bool,
     /// What the user's own rules ask for now, in their words.
     pub due: Vec<String>,
+    /// It would like another pet to come by.
+    pub wants_company: bool,
     /// Something changed that must not get lost.
     pub save: bool,
 }
@@ -110,6 +123,8 @@ pub enum Deed {
     Agenda { tomorrow: bool },
     LookAt(String),
     LookUp(String),
+    /// Bring another pet.
+    Invite,
 }
 
 /// Worth offering again at the same time of the day.
@@ -162,6 +177,18 @@ pub struct Companion {
     lamp: Option<Since>,
     battery: Option<(u8, bool)>,
     sky: Sky,
+    home: Home,
+    guest: Option<Guest>,
+    /// Seconds on the screen until it would like to have a guest.
+    lonely_in: f32,
+    /// The way, while the user follows it.
+    route: Option<Route>,
+    /// A picture of the turn is shown beside the words.
+    has_turn_picture: bool,
+    pub water: Water,
+    /// Since the phone was shaken last.
+    shaken: Option<Since>,
+    clock: Clock,
     /// What the pet was doing after the last step.
     shown: State,
     seen_at: i64,
@@ -200,6 +227,14 @@ impl Companion {
             lamp: None,
             battery: None,
             sky: Sky::default(),
+            home: Home::default(),
+            guest: None,
+            lonely_in: LONELY,
+            route: None,
+            has_turn_picture: false,
+            water: memory.water.clone(),
+            shaken: None,
+            clock: *now,
             shown: State::Idle,
             seen_at: if memory.saved > 0 { memory.saved } else { now.unix },
             arriving: Some(memory),
@@ -217,6 +252,7 @@ impl Companion {
             planner: self.planner.clone(),
             lessons: self.lessons.clone(),
             notes: self.notes.clone(),
+            water: self.water.clone(),
         };
         // Not on screen yet, so the old place still counts.
         if let Some(old) = &self.arriving {
@@ -320,8 +356,127 @@ impl Companion {
             return self.stop_ringing();
         }
         self.diary.pets += 1;
+        if self.water.is_shared(&self.clock) {
+            self.pet.pose(State::Happy, 1.5);
+            return self.count_glass();
+        }
         if let Some(text) = self.pet.poke() {
             self.say(text);
+        }
+    }
+
+    fn count_glass(&mut self) {
+        let count = self.water.drink(&self.clock);
+        self.say(format!("Cheers! {} today", water::glasses(count)));
+    }
+
+    /// Where its bed is, and whether its home is there all the time.
+    pub fn set_home(&mut self, bed: Option<Bed>, always: bool) {
+        self.pet.set_bed(bed);
+        self.home.always = always && bed.is_some();
+    }
+
+    /// The cell of home.png to show in the corner.
+    pub fn home(&self, now: &Clock) -> Option<usize> {
+        (self.home.always || self.pet.is_at_home()).then(|| self.home.cell(self.decor(now)))
+    }
+
+    fn decor(&self, now: &Clock) -> Decor {
+        Decor::at(now, self.sky.weather(now.unix))
+    }
+
+    pub fn guest(&self) -> Option<&Guest> {
+        self.guest.as_ref()
+    }
+
+    /// Another pet comes by.
+    pub fn receive(&mut self, character: Character, name: String) {
+        self.pet.wake();
+        if self.pet.state() == State::Peek {
+            self.pet.pose(State::Happy, 1.0);
+        }
+        self.guest = Some(Guest::new(character, name, &self.pet, &self.world));
+    }
+
+    pub fn send_guest_home(&mut self) {
+        if let Some(guest) = &mut self.guest {
+            guest.send_home();
+        }
+    }
+
+    fn advance_guest(&mut self, dt: f32, news: &mut News) {
+        let is_free = self.activity().is_none() && self.ringing.is_none() && self.route.is_none() && self.planner.phase() != Some(Phase::Focus);
+        let Some(mut guest) = self.guest.take() else {
+            self.lonely_in -= dt;
+            if self.lonely_in <= 0.0 && is_free && self.pet.wants_company() {
+                self.lonely_in = LONELY + LONELY_MORE * self.pet.random();
+                news.wants_company = true;
+            }
+            return;
+        };
+        let visit = guest.advance(dt, &mut self.pet, &self.character, &self.world, is_free);
+        match visit {
+            Some(Visit::Arrived) => self.say(format!("{} is here!", guest.name)),
+            Some(Visit::Leaving) => self.say(format!("Bye, {}!", guest.name)),
+            _ => {}
+        }
+        if visit != Some(Visit::Over) {
+            self.guest = Some(guest);
+        }
+    }
+
+    /// The way as a map app tells it, or nothing once that is over. `aloud`:
+    /// the pet says the turns.
+    pub fn set_route(&mut self, lines: &[String], vehicle: Vehicle, aloud: bool, has_picture: bool) {
+        let route = Route::read(lines);
+        self.has_turn_picture = has_picture;
+        self.pet.set_vehicle(route.as_ref().map(|_| vehicle));
+        let before = std::mem::replace(&mut self.route, route);
+        let Some(route) = &self.route else { return };
+        let Some(words) = route.news(before.as_ref()) else { return };
+        match route.turn {
+            Some(Turn::Left) => self.pet.turn(true),
+            Some(Turn::Right) => self.pet.turn(false),
+            Some(Turn::Arrive) => self.pet.perform(Move::Cheer, &self.character),
+            _ => {}
+        }
+        if aloud {
+            self.tell(words);
+        }
+    }
+
+    pub fn is_on_the_road(&self) -> bool {
+        self.route.is_some()
+    }
+
+    /// The user shook the phone.
+    pub fn shake(&mut self) {
+        if self.route.is_some() || self.ringing.is_some() || self.planner.phase() == Some(Phase::Focus) {
+            return;
+        }
+        let again = self.shaken.replace(Since::default()).is_some_and(|age| age.secs() < SHAKEN_AGAIN);
+        self.pet.shake(again, &self.character);
+        if !again {
+            self.say("Whoa! An earthquake?");
+        }
+    }
+
+    /// The screen became as bright as it gets.
+    pub fn dazzle(&mut self) {
+        let is_busy = matches!(self.pet.state(), State::Sleep | State::Peek | State::Drag | State::Fall) || self.activity().is_some();
+        if !is_busy && self.route.is_none() && self.ringing.is_none() {
+            self.perform(Move::Dazzled);
+        }
+    }
+
+    /// Offers a glass of water when it is time, unless the user is busy.
+    fn offer_water(&mut self, now: &Clock) {
+        let is_busy = self.route.is_some() || self.ringing.is_some() || self.activity().is_some() || self.game.is_some() || self.guest.is_some()
+            || self.said.is_some() || self.planner.phase() == Some(Phase::Focus) || matches!(self.pet.state(), State::Drag | State::Fall);
+        if !is_busy && self.water.is_due(now) {
+            self.pet.notice();
+            self.pet.perform(Move::Drink, &self.character);
+            self.say("Water break! Have a glass with me, then tap me");
         }
     }
 
@@ -811,6 +966,15 @@ impl Companion {
                 Some(text) => return vec![Deed::Do(text)],
                 None => self.say("Do what again?"),
             },
+            Request::Invite => match self.guest.is_some() {
+                true => self.say("But we have a guest already!"),
+                false => return vec![Deed::Invite],
+            },
+            Request::Drank => self.count_glass(),
+            Request::TellWater => {
+                let count = self.water.today(now);
+                self.tell(format!("You had {} of water today", water::glasses(count)));
+            }
             Request::Brief => return vec![Deed::Brief],
             Request::Agenda { tomorrow } => return vec![Deed::Agenda { tomorrow }],
             Request::LookAt(question) => return vec![Deed::LookAt(question)],
@@ -882,6 +1046,9 @@ impl Companion {
         if let Some(task) = &self.task {
             return Some(Speech::Ticker(task.clone()));
         }
+        if let Some(route) = &self.route {
+            return Some(Speech::Way(route.describe(self.has_turn_picture)));
+        }
         self.planner.ticker(now).map(Speech::Ticker)
     }
 
@@ -899,6 +1066,7 @@ impl Companion {
             news.save = true;
         }
         self.seen_at = now.unix;
+        self.clock = *now;
         if visible {
             let before = self.pet.state();
             self.pet.update(dt, &self.world, &self.character);
@@ -918,6 +1086,13 @@ impl Companion {
                 age.advance(dt);
             }
             self.sky.advance(dt);
+            self.home.advance(dt);
+            if let Some(age) = &mut self.shaken {
+                age.advance(dt);
+            }
+            self.advance_guest(dt, &mut news);
+            self.offer_water(now);
+            news.save |= std::mem::take(&mut self.water.unsaved);
             news.due = self.notes.take_due(now);
             news.save |= !news.due.is_empty();
             self.advance_toss(dt);
@@ -997,6 +1172,12 @@ impl Companion {
         if let Some(toss) = &self.toss {
             let moving = Duration::from_secs_f32(1.0 / 30.0);
             wait = wait.min(if toss.is_moving() { moving } else { Duration::from_secs_f32(toss.left().max(0.001)) });
+        }
+        if let Some(guest) = &self.guest {
+            wait = wait.min(guest.next_update());
+        }
+        if let Some(frame) = self.home(now).and_then(|_| Home::frame(self.decor(now))) {
+            wait = wait.min(frame);
         }
         if self.sky(now).is_some() {
             wait = wait.min(Sky::frame());

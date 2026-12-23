@@ -79,6 +79,7 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         item(R.string.play_hands, brain::playHands)
         item(R.string.guess_number, brain::guessNumber)
         item(R.string.tell_fortune, brain::tellFortune)
+        if (brain.guest == null) item(R.string.invite, brain::invite) else item(R.string.send_home, brain::sendGuestHome)
     }
 
     private fun LinearLayout.main(showGames: () -> Unit) {

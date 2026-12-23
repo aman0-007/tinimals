@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.annotation.StringRes
 import app.deskpet.R
 import app.deskpet.core.Launch
+import app.deskpet.core.Vehicle
 import app.deskpet.hands.Hands
 
 /** Opens other apps with something to look up, play or call. */
@@ -22,10 +23,15 @@ class Launcher(private val context: Context) {
     fun open(launch: Launch, app: String?): Int? = when (launch) {
         is Launch.Search -> search(launch.text, app)
         is Launch.Play -> play(launch.text, app)
-        is Launch.Directions -> start(view("geo:0,0?q=${Uri.encode(launch.text)}"))
+        is Launch.Directions -> lead(launch.text, launch.by ?: Vehicle.CAR)
         is Launch.Call -> call(launch.text)
         is Launch.Settings -> start(Intent(pageOf(launch.page)))
     }
+
+    /** Has Google Maps lead the way, or shows the place in any other map. */
+    @StringRes
+    fun lead(place: String, by: Vehicle): Int? =
+        start(view("google.navigation:q=${Uri.encode(place)}&mode=${by.mode}")) ?.let { start(view("geo:0,0?q=${Uri.encode(place)}")) }
 
     /** Whether [app] takes a search from others. */
     fun canSearch(app: String) = context.packageManager.resolveActivity(Intent(Intent.ACTION_SEARCH).setPackage(app), 0) != null

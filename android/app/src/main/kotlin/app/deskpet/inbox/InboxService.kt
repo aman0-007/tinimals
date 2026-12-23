@@ -26,17 +26,25 @@ class InboxService : NotificationListenerService() {
     /** The notification of the call that is ringing. */
     private var ringing: String? = null
 
+    private val ways by lazy { WayReader(this) }
+
+    /** The notification that shows the way. */
+    private var leading: String? = null
+
     override fun onListenerConnected() {
+        activeNotifications.orEmpty().firstOrNull(ways::isWay)?.let(::follow)
         // What was there before is worth knowing, but no news.
         activeNotifications.orEmpty().forEach { notice(it)?.let(brain::keepNotice) }
     }
 
     override fun onListenerDisconnected() {
         ringing = null
+        endWay()
         brain.forgetNotices()
     }
 
     override fun onNotificationPosted(posted: StatusBarNotification) {
+        if (ways.isWay(posted)) return follow(posted)
         val caller = caller(posted.notification)
         if (caller != null) {
             if (ringing == posted.key) return
@@ -50,7 +58,19 @@ class InboxService : NotificationListenerService() {
 
     override fun onNotificationRemoved(removed: StatusBarNotification) {
         if (ringing == removed.key) endRinging()
+        if (leading == removed.key) endWay()
         brain.dropNotice(removed.key)
+    }
+
+    private fun follow(posted: StatusBarNotification) {
+        val way = ways.read(posted) ?: return
+        leading = posted.key
+        brain.onWay(way)
+    }
+
+    private fun endWay() {
+        leading = null
+        brain.onWay(null)
     }
 
     private fun endRinging() {

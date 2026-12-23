@@ -52,6 +52,8 @@ import app.deskpet.voice.PetVoice
 import app.deskpet.voice.AndroidSounds
 import app.deskpet.voice.Session
 import app.deskpet.voice.Silencer
+import app.deskpet.inbox.Way
+import app.deskpet.pet.HomeView
 import app.deskpet.voice.SpokenLanguage
 import app.deskpet.voice.VoiceStyle
 import app.deskpet.voice.WakeWords
@@ -226,13 +228,16 @@ class Brain(
     fun step(seconds: Float) {
         listenForMusic()
         lookOutside()
-        val news = engine.step(seconds, isVisible, picture) ?: return
+        val news = engine.step(seconds, isVisible, picture)
+        if (picture.guest < 0) guest = null
+        if (news == null) return
         val before = speech
         speech = news.speech
         if (news.due.isNotEmpty()) {
             due += news.due
             main.post(follow)
         }
+        if (news.wantsCompany && settings.guests) main.post(::invite)
         news.unseen.forEach(notifications::showNote)
         news.ring?.let(ringer::start)
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
@@ -338,7 +343,22 @@ class Brain(
     }
 
     // Moving the pet.
-    fun setScreen(area: Area, scale: Int) = engine.setScreen(area, scale)
+    fun setScreen(area: Area, scale: Int) {
+        engine.setScreen(area, scale)
+        screen = area to scale
+        placeHome()
+    }
+
+    /** The screen, and how large a sprite pixel is on it. */
+    private var screen: Pair<Area, Int>? = null
+
+    private fun placeHome() {
+        val (area, scale) = screen ?: return
+        val isRight = settings.home == HomePlace.RIGHT
+        val bed = if (isRight) area.right - HomeView.CUSHION * scale else area.left + HomeView.CUSHION * scale
+        engine.setHome(bed.takeIf { settings.home != HomePlace.NONE }, isRight, settings.homeAlways)
+    }
+
     fun setBattery(percent: Int, charging: Boolean) = engine.setBattery(percent, charging)
     fun hold(on: Boolean) = engine.hold(on)
     fun grab(x: Float, y: Float) = engine.grab(x, y)
@@ -349,6 +369,53 @@ class Brain(
 
     /** A tap on the pet: silences it if it rings, pets it otherwise. */
     fun poke() = if (ringer.isRinging) dismiss() else if (isSending) answer(false) else act { engine.poke() }
+
+    // Friends, and what the pet feels of the phone.
+
+    /** The other pet that is here now. */
+    var guest: Character? = null
+        private set
+    private var guestName = ""
+
+    /** Another pet comes to play. */
+    fun invite() {
+        if (guest != null || !isVisible) return
+        val other = Animal.entries.filter { it != animal }.random()
+        val character = Character(context.assets, other.id)
+        guest = character
+        guestName = context.getString(other.label)
+        act { engine.receive(character.manifest, character.sheet) }
+    }
+
+    fun pokeGuest() = say(context.getString(R.string.guest_says, guestName))
+    fun sendGuestHome() = act { engine.sendGuestHome() }
+    fun shake() = act { engine.shake() }
+    fun dazzle() = act { engine.dazzle() }
+
+    // On the road.
+    private var way: Way? = null
+
+    /** How the map app draws the next turn. */
+    val turn get() = way?.turn?.takeIf { speech?.isWay == true }
+
+    /** What the map app says about the way, or null once that is over. */
+    fun onWay(way: Way?) {
+        if (way == null && this.way == null) return
+        this.way = way
+        showWay()
+        changed()
+    }
+
+    private fun showWay() {
+        val shown = way?.takeIf { settings.ridesAlong }
+        engine.setRoute(shown?.lines.orEmpty(), settings.vehicle, settings.saysTurns && isVisible, shown?.turn != null)
+    }
+
+    /** Shows the way in Maps, and how the pet gets to know it if it does not yet. */
+    private fun lead(way: Launch.Directions): Int? {
+        way.by?.let { settings.vehicle = it }
+        return launcher.lead(way.text, settings.vehicle) ?: R.string.road_needs_access.takeIf { settings.ridesAlong && !InboxService.isAllowed(context) }
+    }
 
     // Talking and playing.
     val isFlashlightOn get() = flashlight.isOn
@@ -709,12 +776,17 @@ class Brain(
         is Deed.Inbox -> Step.Do { if (deed.important) sumUp() else readNews() }
         is Deed.Reply -> reply(deed.text)
         is Deed.Do -> Step.Do { obey(deed.text) }
+        Deed.Invite -> Step.Do(act = ::invite)
         Deed.Brief -> Step.Do(act = ::brief)
         is Deed.Agenda -> Step.Do { tellAgenda(deed.tomorrow) }
         is Deed.LookAt -> Step.Do { lookAt(deed.question) }
         is Deed.LookUp -> Step.Do { lookUp(deed.question) }
         is Deed.Call -> Step.Do { takeCall(deed.pickUp) }
-        is Deed.Open -> Step.Do { launcher.open(deed.launch, deed.launch.app?.let { apps[it].open.component?.packageName })?.let { say(context.getString(it)) } }
+        is Deed.Open -> Step.Do {
+            val launch = deed.launch
+            val trouble = if (launch is Launch.Directions) lead(launch) else launcher.open(launch, launch.app?.let { apps[it].open.component?.packageName })
+            trouble?.let { say(context.getString(it)) }
+        }
     }
 
     /** It gave up listening, as this phone cannot do it. */
@@ -1118,7 +1190,12 @@ class Brain(
         engine.change(character.manifest, character.sheet)
     }
 
-    private fun applyOptions() = engine.setOptions(settings.paused, settings.stayWhereDropped)
+    private fun applyOptions() {
+        engine.setOptions(settings.paused, settings.stayWhereDropped)
+        engine.setWater(settings.waterMinutes)
+        placeHome()
+        showWay()
+    }
 
     private fun scheduleNext() = engine.status().let { scheduler.schedule(it.dueMillis, it.dueIsAlarm) }
 

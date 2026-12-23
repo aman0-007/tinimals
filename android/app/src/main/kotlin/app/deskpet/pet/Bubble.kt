@@ -1,7 +1,11 @@
 package app.deskpet.pet
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.hardware.input.InputManager
 import android.util.TypedValue
 import android.view.View.MeasureSpec
@@ -24,16 +28,18 @@ class Bubble(context: Context, onTap: () -> Unit) {
     /** How opaque Android lets a window be that touches pass through. */
     val seeThrough = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
     private var shown: Speech? = null
+    private var picture: Bitmap? = null
 
     // Kept here, because the view goes on reporting its old size until the window has changed.
     private var width = 0
     private var height = 0
 
-    /** Shows [speech] above [pet], or below it at the top of the [screen]. */
-    fun show(speech: Speech?, pet: Area, screen: Area) {
+    /** Shows [speech] above [pet], or below it at the top of the [screen], with a [picture] beside it. */
+    fun show(speech: Speech?, pet: Area, screen: Area, picture: Bitmap? = null) {
         if (speech == null) return hide()
-        if (speech != shown) {
+        if (speech != shown || picture !== this.picture) {
             shown = speech
+            setPicture(picture)
             setContent(speech)
         }
         val x = (pet.left + pet.width / 2 - width / 2).coerceIn(screen.left, maxOf(screen.left, screen.right - width))
@@ -45,6 +51,14 @@ class Bubble(context: Context, onTap: () -> Unit) {
     fun hide() {
         shown = null
         window.hide()
+    }
+
+    /** On a dark square, because map apps draw their arrows in white. */
+    private fun setPicture(picture: Bitmap?) {
+        this.picture = picture
+        val sign = picture?.let { LayerDrawable(arrayOf(ColorDrawable(text.context.getColor(R.color.ink)), BitmapDrawable(text.resources, it))) }
+        text.setCompoundDrawablesRelativeWithIntrinsicBounds(sign, null, null, null)
+        text.compoundDrawablePadding = text.dp(8)
     }
 
     private fun setContent(speech: Speech) {

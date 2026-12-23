@@ -36,6 +36,9 @@ import app.deskpet.core.Animal
 import app.deskpet.core.Area
 import app.deskpet.hands.Mark
 import app.deskpet.core.Brain
+import app.deskpet.core.HomePlace
+import app.deskpet.core.Vehicle
+import app.deskpet.inbox.Way
 import app.deskpet.ui.MainActivity
 import app.deskpet.ui.VoiceTestActivity
 import app.deskpet.device.Forecast
@@ -506,6 +509,68 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `rides along on the road and shows the turn`() {
+        val turn = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        for (vehicle in Vehicle.entries) {
+            brain.settings.vehicle = vehicle
+            brain.onWay(Way(listOf("300 m", "Turn left onto Station Road", "9 min · 3 km · 10:45 ETA"), turn))
+            pass(6000)
+            assertEquals("300 m\nTurn left onto Station Road\n9 min · 3 km · 10:45 ETA", window<TextView>()!!.text.toString())
+            assertNotNull(window<TextView>()!!.compoundDrawablesRelative[0])
+            picture("road-${vehicle.name.lowercase()}")
+        }
+        brain.settings.ridesAlong = false
+        pass(500)
+        assertNull(window<TextView>())
+        brain.settings.ridesAlong = true
+        brain.onWay(null)
+        pass(8000)
+        assertNull(window<TextView>())
+    }
+
+    @Test
+    fun `lives in a house and has a friend over`() {
+        fun house() = window<HomeView>()!!
+        assertEquals(View.INVISIBLE, house().visibility)
+        brain.settings.homeAlways = true
+        pass(100)
+        assertEquals(View.VISIBLE, house().visibility)
+        assertTrue("behind the pet", windows().indexOf(house()) < windows().indexOfFirst { it is PetView })
+        picture("home-left")
+        brain.settings.home = HomePlace.RIGHT
+        brain.invite()
+        pass(200)
+        assertEquals(2, windows().count { it is PetView })
+        for (i in 0 until 60) if (window<TextView>()?.text?.endsWith("is here!") != true) pass(500)
+        pass(300)
+        picture("friend")
+        pass(45_000)
+        assertNull(brain.guest)
+        assertEquals(1, windows().count { it is PetView })
+        brain.settings.home = HomePlace.NONE
+        pass(100)
+        assertEquals(View.INVISIBLE, house().visibility)
+    }
+
+    @Test
+    fun `notices a very bright screen only when it is seen`() {
+        val screen = android.provider.Settings.System.SCREEN_BRIGHTNESS
+        fun brightness(value: Int) {
+            android.provider.Settings.System.putInt(context.contentResolver, screen, value)
+            context.contentResolver.notifyChange(android.provider.Settings.System.getUriFor(screen), null)
+            pass(200)
+        }
+        brightness(100)
+        val before = brain.picture.sprite
+        brightness(255)
+        assertTrue(brain.picture.sprite != before)
+        picture("dazzled")
+        val sensors = shadowOf(context.getSystemService(android.hardware.SensorManager::class.java))
+        overlay.hide()
+        assertTrue(sensors.listeners.isEmpty())
+    }
+
+    @Test
     fun `without internet the pet just goes on`() {
         val broken = Forecast { throw java.io.IOException("offline") }
         assertNull(broken.now(Place("Pune", 18.5, 73.8)))
@@ -528,7 +593,7 @@ class PetOverlayTest {
         fun opened(words: String) = brain.obey(words).let { pass(100); app.nextStartedActivity }
         assertEquals("https://www.google.com/search?q=pasta%20recipes", opened("search for pasta recipes").dataString)
         assertEquals("Morning Raga", opened("play Morning Raga").getStringExtra("query"))
-        assertEquals("geo:0,0?q=India%20Gate", opened("navigate to India Gate").dataString)
+        assertEquals("google.navigation:q=India%20Gate&mode=b", opened("navigate to India Gate by bicycle").dataString)
         assertEquals(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, opened("turn on bluetooth").action)
         val call = opened("call 98765 43210")
         assertEquals(android.content.Intent.ACTION_DIAL to "tel:9876543210", call.action to call.dataString)
@@ -553,7 +618,7 @@ class PetOverlayTest {
     private fun picture(name: String) {
         val screen = Bitmap.createBitmap(1080, 2408, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(screen).apply { drawColor(Color.rgb(96, 110, 128)) }
-        for (view in windows()) {
+        for (view in windows().filter { it.visibility == View.VISIBLE }) {
             val at = view.layoutParams as LayoutParams
             view.measure(
                 View.MeasureSpec.makeMeasureSpec(at.width, View.MeasureSpec.EXACTLY),

@@ -290,7 +290,7 @@
     <string name="cannot_edit">That isn\'t possible in this text</string>
     <string name="cannot_brighten">Allow me to change the brightness in my app first</string>
     <string name="hands_brightness">Change the brightness</string>
-    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · read a book · fly a kite · look at the stars · build a snowman · throw a snowball · eat ice cream · jump in the puddle · light a sparkler · roll a dice · rock paper scissors · guess the number · crystal ball · choose between tea and coffee · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
+    <string name="tricks_help">Say or try: do your trick · jump · roll over · dance · eat something · play ball · wave · read a book · fly a kite · look at the stars · build a snowman · throw a snowball · eat ice cream · jump in the puddle · light a sparkler · roll a dice · rock paper scissors · guess the number · crystal ball · invite a friend · I drank water · navigate to India Gate by car · choose between tea and coffee · what\'s the weather · play music · next song. A quick swipe across your pet rolls it over.</string>
 
     <!-- Pet menu -->
     <string name="talk">Talk to me</string>
@@ -334,7 +334,7 @@
     <string name="day">My pet\'s day</string>
     <string name="mood">Feeling %1$s, %2$s\nSeason: %3$s\nEnergy %4$d%%, joy %5$d%%</string>
     <string name="today">Today so far</string>
-    <string name="counts">Petted %1$dx, napped %2$dx</string>
+    <string name="counts">Petted %1$dx, napped %2$dx, glasses of water: %3$d</string>
     <string name="rest">Rest</string>
     <string name="out">Out</string>
     <string name="play">Play</string>
@@ -348,6 +348,38 @@
     <string name="stay_where_dropped">Stay where dropped</string>
     <string name="pause_walking">Pause walking</string>
     <string name="sound">Sound</string>
+    <string name="off">Off</string>
+
+    <string name="life">Home and friends</string>
+    <string name="home">Its little house</string>
+    <string name="home_none">None</string>
+    <string name="home_left">Left corner</string>
+    <string name="home_right">Right corner</string>
+    <string name="home_always">Always show the house</string>
+    <string name="guests">Friends come to visit</string>
+    <string name="senses">Feel shaking and bright light</string>
+    <string name="water">Drink water together</string>
+    <plurals name="every_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every %d hours</item>
+    </plurals>
+    <string name="life_help">When it gets sleepy, your pet walks home to its bed. Say “invite a friend” for a visit. In a water break, tap your pet after your glass, or say “I drank water”, and it counts along.</string>
+    <string name="invite">Invite a friend</string>
+    <string name="send_home">Say bye to the friend</string>
+    <string name="guest_says">Hi, I\'m %1$s!</string>
+
+    <string name="road">On the road</string>
+    <string name="road_help">Start the navigation in Google Maps, or say “navigate to India Gate by car”. Your pet rides along and shows the next turn. For that it needs “Know my notifications” below. What Maps says stays on this phone.</string>
+    <string name="road_along">Ride along with Maps</string>
+    <string name="road_by">I travel by</string>
+    <string name="road_aloud">Say the turns aloud</string>
+    <string name="road_safe">Maps speaks too: mute it there, or switch this off. Look at the road, not at your pet.</string>
+    <string name="road_needs_access">To ride along, I need “Know my notifications” in my app</string>
+    <string name="by_foot">On foot</string>
+    <string name="by_bicycle">Bicycle</string>
+    <string name="by_motorcycle">Motorcycle</string>
+    <string name="by_car">Car</string>
+
     <string name="hide_in_landscape">Hide in landscape</string>
     <string name="watermark">Small pet on photos</string>
     <string name="start_on_boot">Start with the phone</string>

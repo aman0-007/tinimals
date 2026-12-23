@@ -32,6 +32,15 @@ enum class NewsStyle(@param:StringRes val label: Int) {
     fun next() = entries[(ordinal + 1) % entries.size]
 }
 
+/** Where the pet's house stands. */
+enum class HomePlace(@param:StringRes val label: Int) {
+    NONE(R.string.home_none),
+    LEFT(R.string.home_left),
+    RIGHT(R.string.home_right);
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
+
 /** The user's choices. [onChange] runs after each change. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -57,6 +66,30 @@ class Settings(context: Context) {
             prefs.edit().putInt("news", value.ordinal).apply()
             onChange()
         }
+
+    var home by choice("home", HomePlace.entries, HomePlace.LEFT)
+
+    /** Whether the house is there when the pet is not. */
+    var homeAlways by flag(false)
+
+    /** Whether other pets come by on their own. */
+    var guests by flag(true)
+
+    /** Whether it notices when the phone is shaken or its screen becomes very bright. */
+    var senses by flag(true)
+
+    /** Minutes from one glass of water to the next, or 0. */
+    var waterMinutes: Int
+        get() = prefs.getInt("water", 120)
+        set(value) {
+            prefs.edit().putInt("water", value).apply()
+            onChange()
+        }
+
+    /** Whether it rides along while a map app shows the way, and says the turns. */
+    var ridesAlong by flag(true)
+    var saysTurns by flag(true)
+    var vehicle by choice("vehicle", Vehicle.entries, Vehicle.MOTORCYCLE)
 
     /** Whether to wait for one of the [names] to be said. */
     var wakeByName by flag(false)
@@ -135,6 +168,15 @@ class Settings(context: Context) {
 
         override fun setValue(thisRef: Settings, property: KProperty<*>, value: Boolean?) {
             prefs.edit().apply { if (value == null) remove(key) else putBoolean(key, value) }.apply()
+            onChange()
+        }
+    }
+
+    private fun <T : Enum<T>> choice(key: String, all: List<T>, default: T) = object : ReadWriteProperty<Settings, T> {
+        override fun getValue(thisRef: Settings, property: KProperty<*>) = all.getOrElse(prefs.getInt(key, default.ordinal)) { default }
+
+        override fun setValue(thisRef: Settings, property: KProperty<*>, value: T) {
+            prefs.edit().putInt(key, value.ordinal).apply()
             onChange()
         }
     }

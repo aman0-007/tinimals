@@ -19,6 +19,8 @@ pub enum Motion {
     Creep,
     /// Gone at the end of it, and back somewhere else.
     Vanish,
+    /// On wheels, at an easy pace.
+    Ride,
 }
 
 impl Motion {
@@ -28,6 +30,7 @@ impl Motion {
             Motion::Stay | Motion::Jump | Motion::Leap | Motion::Vanish => 0.0,
             Motion::Roll => 1.4,
             Motion::Dash => 2.6,
+            Motion::Ride => 1.5,
             Motion::Creep => 0.25,
         }
     }
@@ -77,6 +80,12 @@ moves! {
     Scratch = "scratch", 1.0;
     Shake = "shake", 0.7;
     Wave = "wave", 0.3;
+    Bicycle = "bicycle", 0.4;
+    Motorcycle = "motorcycle", 0.4;
+    Car = "car", 0.4;
+    Drink = "drink", 0.5;
+    // When something blinds it.
+    Dazzled = "dazzled", 0.0;
     // In their season, or for a festival.
     Snowball = "snowball", 0.0;
     Snowman = "snowman", 0.0;
