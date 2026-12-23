@@ -58,6 +58,7 @@ class MainActivity : Activity() {
                 addView(dayCard())
                 addView(card(R.string.weather) { addView(TownForm(context, brain)) })
                 addView(voiceCard())
+                addView(card(R.string.mind) { addView(MindForm(context, brain)) })
                 addView(hands.view)
                 addView(settingsCard())
             },

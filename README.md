@@ -64,6 +64,10 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Music:** "play music", "pause", "next song", "play Morning Raga on Spotify", or the buttons in the menu.
 - **Looking things up:** "what's the weather", "search for pasta recipes", "navigate to India Gate", "open wifi settings". "Call Mom"
   finds the number, and you press call.
+- **Say its name** once, such as "hey foxy", and it listens until you say "stop listening", tap it, or switch the screen off.
+- **A smart mind, if you like:** with your own free Gemini key, it also understands "it is so dark in here", plans several steps and
+  answers questions. Only what it does not understand by itself is sent to Google, as text; with a free key, Google may use that to
+  improve its products. The key stays on your phone.
 - **In your own words:** "can you please open YouTube for me" works like "open YouTube". Pause in the middle, and it waits for the rest.
   Say "scroll down three times" to repeat something, or just "three" while it shows numbers.
 - **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
@@ -195,6 +199,7 @@ Android would treat anything else as a different app.
 | `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`, and Hindi is put into English in `hindi.rs`. |
 | `camera` | Taking a photo without the camera app. |
 | `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
+| `mind` | Asks Gemini about what the pet does not understand by itself. |
 | `device` | The flashlight, the installed apps, music keys, the weather, and opening things in other apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
 | `ui` | The app's own screens, made from the small building blocks in `Widgets.kt`. |

@@ -34,7 +34,7 @@ class PetService : Service() {
     private val notifications by lazy { Notifications(this, brain.settings) }
     /** The one in the notification. */
     private var animal: Animal? = null
-    private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this) } }
+    private val wakeListener by lazy { WakeListener(assets) { ListenActivity.open(this, session = true) } }
     private val update = { updateVisibility() }
 
     private val receiver = object : BroadcastReceiver() {

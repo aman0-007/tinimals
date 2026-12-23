@@ -7,7 +7,7 @@ use crate::since::Since;
 use crate::sky::{Sky, Weather};
 use crate::toss::Toss;
 use crate::touch::Touch;
-use crate::voice::{guess, is_unfinished, lone_number, tidy, understand_any, Request};
+use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand_any, Request};
 use crate::hindi::{in_english, romanize};
 use crate::{outfit, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Pet, Phase, Planner, Power, State, World};
 use serde::{Deserialize, Serialize};
@@ -409,6 +409,26 @@ impl Companion {
         self.sky.sprite(now.unix).filter(|_| is_seen)
     }
 
+    /// Whether `obey` will know what to do with `texts`. If not, somebody
+    /// smarter may be asked, and this is over for the pet itself.
+    pub fn is_sure(&mut self, texts: &[String], apps: &[String], now: &Clock) -> bool {
+        let begun = self.begun.clone().filter(|(_, at)| now.unix - at <= PAUSE);
+        let clear = self.complete(self.make_clear(texts), begun, apps, now);
+        let text = clear.first().map_or("", String::as_str);
+        let is_sure = text.trim().is_empty()
+            || is_name(text)
+            || self.in_session && is_unfinished(text)
+            || self.called(&clear).is_some()
+            || !is_vague(&clear, apps, now);
+        if !is_sure {
+            self.begun = None;
+            self.guess = None;
+            self.hearing = None;
+            self.is_thinking = false;
+        }
+        is_sure
+    }
+
     /// Does what was said, and returns what is left for the app to do. `texts`
     /// are versions of the same sentence, the likeliest first.
     pub fn obey(&mut self, texts: &[String], apps: &[String], now: &Clock) -> Vec<Deed> {
@@ -418,6 +438,10 @@ impl Companion {
         self.pet.pose(State::Happy, 1.0);
         if text.trim().is_empty() {
             self.say("I didn't hear anything");
+            return Vec::new();
+        }
+        if is_name(text) {
+            self.say("I'm listening!");
             return Vec::new();
         }
         let begun = self.begun.take().filter(|(_, at)| now.unix - at <= PAUSE);
