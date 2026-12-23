@@ -1899,6 +1899,100 @@ def sick(i):
     return c
 
 
+# On the road. They face to the right, and their wheels turn from cell to cell.
+
+TYRE, STEEL = (52, 48, 62, 255), (170, 178, 196, 255)
+
+
+def wheel(c, x, y, r, i):
+    c.oval((x - r, y - r, x + r, y + r), N); c.oval((x - r + 1, y - r + 1, x + r - 1, y + r - 1), STEEL)
+    a = math.pi * i / 3
+    for k in range(2):
+        dx, dy = round((r - 1) * math.cos(a + k * math.pi / 2)), round((r - 1) * math.sin(a + k * math.pi / 2))
+        c.d.line([(x - dx, y - dy), (x + dx, y + dy)], fill=TYRE)
+    c.px(x, y, YELLOW)
+
+
+def rider(i, x, y):
+    """Sits on whatever it drives, and bobs a little."""
+    return sit(0, "glad", i % 2).moved(x, y - (i == 1))
+
+
+def gust(c, i, *rows):
+    for k, y in enumerate(rows):
+        c.d.line([(-6 + (i + k) % 3 * 2, y), (-2 + (i + k) % 3 * 2, y)], fill=WHITE)
+    return c
+
+
+def bicycle(i):
+    c = rider(i, -3, -5)
+    for x in (7, 29):
+        wheel(c, x, 23, 5, i)
+    for points in ([(7, 23), (13, 18), (25, 18), (29, 23)], [(13, 18), (17, 24), (25, 18)], [(25, 18), (24, 14), (28, 13)]):
+        c.d.line(points, fill=N, width=3); c.d.line(points, fill=BLUE)
+    foot = ((17, 26), (15, 24), (19, 24))[i]
+    c.box((foot[0] - 1, foot[1] - 1, foot[0] + 2, foot[1] + 1), N); c.box((foot[0], foot[1], foot[0] + 1, foot[1]), A.paw)
+    c.box((25, 13, 28, 15), N); c.box((26, 14, 27, 14), A.hand or A.paw)
+    return gust(c, i, 8, 14)
+
+
+def motorcycle(i):
+    c = rider(i, -4, -5)
+    c.poly([(3, 17), (18, 18), (24, 16), (29, 13), (31, 17), (28, 23), (9, 24), (3, 21)], N)
+    c.poly([(4, 18), (18, 19), (25, 17), (28, 15), (29, 17), (27, 22), (10, 23), (4, 20)], RED)
+    c.d.line([(5, 18), (17, 19)], fill=TYRE, width=2); c.d.line([(11, 22), (26, 21)], fill=PALE_GOLD)
+    c.d.line([(29, 13), (25, 11)], fill=N, width=2); c.box((23, 10, 26, 12), N); c.box((24, 11, 25, 11), A.hand or A.paw)
+    c.oval((29, 13, 34, 18), N); c.oval((30, 14, 33, 17), YELLOW)
+    c.box((0, 23, 10, 25), N); c.box((1, 24, 10, 24), SILVER)
+    for x in (8, 30):
+        wheel(c, x, 23, 5, i)
+    c.oval((-4 - i, 22 - i % 2, -1 - i, 25 - i % 2), DUST)
+    return gust(c, i, 6, 13)
+
+
+def car(i):
+    """Open at the top, for the wind in its ears."""
+    c = rider(i, -6, -4)
+    c.poly([(-3, 16), (0, 14), (22, 15), (25, 15), (33, 17), (39, 19), (40, 25), (-4, 25), (-4, 18)], N)
+    c.poly([(-2, 17), (1, 15), (22, 16), (32, 18), (38, 20), (39, 24), (-3, 24), (-3, 18)], (255, 178, 58, 255))
+    c.d.line([(-2, 20), (38, 21)], fill=WHITE); c.d.line([(8, 17), (8, 23)], fill=(214, 128, 34, 255)); c.d.line([(21, 17), (21, 23)], fill=(214, 128, 34, 255))
+    c.d.line([(25, 15), (29, 8)], fill=N, width=2); c.d.line([(26, 15), (30, 9)], fill=Z)
+    c.box((36, 20, 39, 22), PALE_GOLD); c.box((-4, 20, -3, 22), RED); c.box((18, 18, 20, 18), N)
+    for x in (4, 32):
+        wheel(c, x, 24, 4, i)
+    return gust(c, i, 5, 11)
+
+
+def drink(i):
+    """A tall glass of water, and then an empty one."""
+    c = holding(i, ("open", "shut", "shut", "glad")[i], (18, 13, 11, 18)[i], nod=(0, 0, -1, 0)[i])
+    x, y = ((27, 12), (26, 8), (26, 6), (27, 12))[i]
+    c.box((x, y, x + 7, y + 11), N); c.box((x + 1, y, x + 6, y + 10), (226, 240, 252, 255))
+    c.box((x + 1, y + (2, 4, 7, 10)[i], x + 6, y + 10), WATER)
+    if i < 3:
+        c.box((x + 1, y + (2, 4, 7)[i], x + 6, y + (2, 4, 7)[i]), WHITE)
+    else:
+        sparks(c, ((25, 6), (38, 8), (36, 5), (39, 14)), YELLOW)
+    return c
+
+
+def dazzled(i):
+    """The light is too bright: paws over the eyes, and a careful look."""
+    c = sit(i % 2, "shut", nod=1 + i % 2, droop=True)
+    x, y = c.head
+    for px in (x + 2, x + 9) if i < 2 else (x + 2,):
+        c.d.line([(px + 1, y + 13), (px + 1, y + 7)], fill=N, width=5); c.d.line([(px + 1, y + 13), (px + 1, y + 7)], fill=A.sleeve or A.fur, width=3)
+        c.box((px - 1, y + 3, px + 4, y + 8), N); c.box((px, y + 4, px + 3, y + 7), A.hand or A.paw)
+    if i == 2:
+        c.box((x + 9, y + 3, x + 12, y + 6), WHITE); c.box((x + 10, y + 4, x + 11, y + 5), N)
+    for k in range(6):
+        a = math.pi * (0.55 + k * 0.16) + math.pi * 0.35
+        far = 14 + (i + k) % 2 * 2
+        px, py = round(x + 6 + far * math.cos(a)), round(y + 5 + far * 0.8 * math.sin(a))
+        c.px(px, py, YELLOW); c.px(px + 1, py, PALE_GOLD)
+    return c
+
+
 # One more that only each of them knows.
 
 LEAVES = (214, 110, 40, 255), (232, 168, 58, 255), (178, 66, 42, 255)
@@ -2053,7 +2147,7 @@ def groove(i):
 class Move:
     """cells: what to draw. order: which of them, one after the other, each with its milliseconds.
 
-    motion: jump, leap, roll, dash, creep or vanish, which ends somewhere else; otherwise it stays where it is. follow: the move after it.
+    motion: jump, leap, roll, dash, ride, creep or vanish, which ends somewhere else; otherwise it stays where it is. follow: the move after it.
     called: what to say to see it. says: what it answers then.
     """
     def __init__(self, cells, order, called, says=None, motion=None, follow=None):
@@ -2201,6 +2295,11 @@ def moves():
         "sparkler": Move(draw(sparkler, 3), each(3, 110, 12), ["light a sparkler", "sparkler", "phuljhadi"], "So bright!"),
         "powder": Move(draw(powder, 3), [(0, 800), (1, 300), (2, 1300)] * 2, ["play holi", "throw some colours", "throw colours"], "Colours for everyone!"),
         "flag": Move(draw(flag, 3), each(3, 180, 9), ["wave the flag", "wave your flag"], "Hip hip hooray!"),
+        "bicycle": Move(draw(bicycle, 3), each(3, 110, 9), ["ride your bicycle", "ride your cycle", "go cycling"], "Ring ring!", motion="ride"),
+        "motorcycle": Move(draw(motorcycle, 3), each(3, 70, 14), ["ride your motorcycle", "ride your motorbike", "ride your bike"], "Vroom!", motion="dash"),
+        "car": Move(draw(car, 3), each(3, 70, 14), ["drive your car", "go for a drive"], "Beep beep!", motion="dash"),
+        "drink": Move(draw(drink, 4), [(0, 700), (1, 600), (2, 900), (1, 300), (2, 700), (3, 1500)], ["drink water", "drink some water", "have some water"], "So fresh!"),
+        "dazzled": Move(draw(dazzled, 3), [(0, 450), (1, 450)] * 3 + [(2, 900), (0, 450), (1, 450)], ["cover your eyes", "close your eyes"], "Too bright!"),
         "sick": Move(draw(sick, 6), [(0, 900), (1, 600)] + [(2, 170), (3, 170)] * 4 + [(4, 1300), (5, 900)], ["throw up", "are you sick", "vomit"], "Bleurgh! Not so fast..."),
         "groove": Move(draw(groove, 4), each(4, 270, 6), ["vibe", "groove", "listen to music", "nod your head"]),
         **({"appear": Move(draw(time_back, 3), [(0, 200), (1, 200), (2, 900)], [])} if A.name == "Tocky" else {}),

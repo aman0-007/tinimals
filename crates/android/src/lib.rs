@@ -52,23 +52,25 @@ pub extern "system" fn Java_app_deskpet_core_Engine_create(
     }
 }
 
-#[no_mangle]
-pub extern "system" fn Java_app_deskpet_core_Engine_change(
-    mut env: JNIEnv,
-    _: JClass,
-    handle: jlong,
-    manifest: JString,
-    sheet: JByteArray,
-) {
-    let mut change = || -> Result<(), String> {
+/// Reads a character for `take`. Throws if it is not one.
+fn give_character(env: &mut JNIEnv, manifest: &JString, sheet: &JByteArray, take: impl FnOnce(&str, &[u8]) -> Result<(), String>) {
+    let mut read = || -> Result<(String, Vec<u8>), String> {
         let text = |e: jni::errors::Error| e.to_string();
-        let manifest: String = env.get_string(&manifest).map_err(text)?.into();
-        let sheet = env.convert_byte_array(&sheet).map_err(text)?;
-        unsafe { session(handle) }.change(&manifest, &sheet)
+        Ok((env.get_string(manifest).map_err(text)?.into(), env.convert_byte_array(sheet).map_err(text)?))
     };
-    if let Err(message) = change() {
+    if let Err(message) = read().and_then(|(manifest, sheet)| take(&manifest, &sheet)) {
         let _ = env.throw_new("java/lang/IllegalArgumentException", message);
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_deskpet_core_Engine_change(mut env: JNIEnv, _: JClass, handle: jlong, manifest: JString, sheet: JByteArray) {
+    give_character(&mut env, &manifest, &sheet, |manifest, sheet| unsafe { session(handle) }.change(manifest, sheet));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_deskpet_core_Engine_receive(mut env: JNIEnv, _: JClass, handle: jlong, manifest: JString, sheet: JByteArray) {
+    give_character(&mut env, &manifest, &sheet, |manifest, sheet| unsafe { session(handle) }.receive(manifest, sheet));
 }
 
 #[no_mangle]

@@ -71,6 +71,8 @@ class MainActivity : Activity() {
                 })
                 addView(dayCard())
                 addView(card(R.string.weather) { addView(TownForm(context, brain)) })
+                addView(lifeCard(settings))
+                addView(roadCard(settings))
                 addView(voiceCard())
                 addView(card(R.string.mind) { addView(MindForm(context, brain)) })
                 addView(hands.view)
@@ -245,7 +247,7 @@ class MainActivity : Activity() {
             R.string.mood, status.feeling, status.doing, status.season, percent(status.energy), percent(status.joy),
         )
         today.show(status.today, status.slot)
-        counts.text = getString(R.string.counts, status.pets, status.naps)
+        counts.text = getString(R.string.counts, status.pets, status.naps, status.glasses)
         lessons.show(status.lessons)
         notes.show(status.notes)
         reminders.removeAllViews()

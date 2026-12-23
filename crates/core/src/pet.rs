@@ -1,7 +1,7 @@
 //! The pet's behaviour and physics. Positions are in screen pixels and refer
 //! to the point between the pet's feet (bottom centre of the sprite).
 
-use crate::{Activity, Character, Feeling, Mood, Motion, Move, World};
+use crate::{Activity, Character, Feeling, Mood, Motion, Move, Vehicle, World};
 use std::time::Duration;
 
 const GRAVITY: f32 = 2400.0;
@@ -36,6 +36,9 @@ const BEDTIME: f32 = 180.0;
 const MORE: f32 = 60.0;
 const MUSIC_KEEPS_UP: f32 = 4.0;
 const YAWN: f32 = 2.2;
+/// Closer to its bed than this, in body widths, it is there.
+const NEAR_WIDTHS: f32 = 0.2;
+const ARRIVE: f32 = 0.4;
 const YAWNS: u32 = 3;
 /// A nap lasts this long, and up to so much longer.
 const NAP: f32 = 480.0;
@@ -88,6 +91,8 @@ pub enum State {
     Land,
     /// Something for fun.
     Do(Move),
+    /// On the road together with the user.
+    Ride(Vehicle),
 }
 
 impl State {
@@ -115,6 +120,10 @@ impl State {
             State::Fall => "fall",
             State::Land => "land",
             State::Do(m) => m.name(),
+            State::Ride(Vehicle::Foot) => "walk",
+            State::Ride(Vehicle::Bicycle) => "bicycle",
+            State::Ride(Vehicle::Motorcycle) => "motorcycle",
+            State::Ride(Vehicle::Car) => "car",
         }
     }
 
@@ -125,11 +134,20 @@ impl State {
     pub fn activity(self) -> Activity {
         match self {
             State::Sleep => Activity::Sleep,
-            State::Walk | State::Run => Activity::Active,
+            State::Walk | State::Run | State::Ride(_) => Activity::Active,
             State::Drag | State::Happy | State::Do(_) => Activity::Play,
             _ => Activity::Rest,
         }
     }
+}
+
+/// Where the pet lives, if it has a home on the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bed {
+    /// The middle of its cushion.
+    pub x: f32,
+    /// How it lies there.
+    pub facing_left: bool,
 }
 
 /// How the device is powered, for pets that live on a battery.
@@ -193,6 +211,14 @@ pub struct Pet {
     ride: f32,
     roughest: f32,
     is_queasy: bool,
+    bed: Option<Bed>,
+    /// Where it walks to.
+    heading: Option<f32>,
+    /// It has been to its bed since it became sleepy.
+    went_home: bool,
+    /// It was sent to sleep, and is on its way.
+    is_sent_to_bed: bool,
+    vehicle: Option<Vehicle>,
     pub mood: Mood,
     rng: u64,
 }
@@ -243,6 +269,11 @@ impl Pet {
             ride: 0.0,
             roughest: 0.0,
             is_queasy: false,
+            bed: None,
+            heading: None,
+            went_home: false,
+            is_sent_to_bed: false,
+            vehicle: None,
             mood: Mood::default(),
             rng: seed | 1,
         }
@@ -290,6 +321,13 @@ impl Pet {
         match self.state {
             State::Walk => self.walk(WALK_WIDTHS, dt.min(0.1), world),
             State::Run => self.walk(RUN_WIDTHS, dt.min(0.1), world),
+            State::Ride(_) => {
+                if self.left <= 0.0 {
+                    self.decide(c);
+                } else if self.glide > 0.0 {
+                    self.walk(self.glide, dt.min(0.1), world);
+                }
+            }
             State::Do(m) => {
                 if self.left <= 0.0 {
                     self.finish(m, c, world);
@@ -323,6 +361,11 @@ impl Pet {
 
     fn animate(&mut self, dt: f32, c: &Character) {
         let a = c.animation(self.animation());
+        if matches!(self.state, State::Ride(_)) && self.glide == 0.0 && self.frame != usize::MAX {
+            // The wheels stand still.
+            self.frame_left = self.left.max(0.001);
+            return;
+        }
         if self.frame == usize::MAX {
             self.frame = 0;
             self.frame_left = a.ms[0] as f32 / 1000.0;
@@ -348,6 +391,7 @@ impl Pet {
         if self.state != state {
             self.x += std::mem::take(&mut self.tucked);
             self.state = state;
+            self.heading = None;
             self.stride = 0.0;
             (self.leaping, self.glide) = (false, 0.0);
             self.restart_animation();
@@ -363,6 +407,7 @@ impl Pet {
     fn stay_up(&mut self, secs: f32) {
         self.alone = secs;
         self.yawns = 0;
+        (self.went_home, self.is_sent_to_bed) = (false, false);
         self.bedtime = BEDTIME + MORE * self.random();
     }
 
@@ -378,6 +423,7 @@ impl Pet {
     /// What it is up to, in words.
     pub fn doing(&self) -> &'static str {
         match (self.state, self.alone()) {
+            _ if self.vehicle.is_some() => "on the road with you",
             (State::Sleep, _) => "fast asleep",
             (_, Alone::NotYet) => "waiting for you",
             (_, Alone::Busy) => "keeping itself busy",
@@ -396,8 +442,14 @@ impl Pet {
         if self.quiet {
             return self.enter(State::Sleep, f32::INFINITY);
         }
+        if std::mem::take(&mut self.is_sent_to_bed) {
+            return self.enter(State::Sleep, f32::INFINITY);
+        }
         if std::mem::take(&mut self.is_queasy) && c.animations.contains_key(Move::Sick.name()) {
             return self.perform(Move::Sick, c);
+        }
+        if let Some(vehicle) = self.vehicle {
+            return self.travel(vehicle);
         }
         if self.state == State::Sleep {
             // Up again by itself, for another round of play. A good stretch comes first.
@@ -481,6 +533,9 @@ impl Pet {
 
     /// Yawns, blinks, yawns again, and is gone.
     fn doze_off(&mut self) {
+        if self.yawns == 0 && !std::mem::replace(&mut self.went_home, true) && self.go_home() {
+            return;
+        }
         if self.state != State::Yawn {
             self.yawns += 1;
             self.enter(State::Yawn, YAWN);
@@ -490,6 +545,97 @@ impl Pet {
         } else {
             self.nap();
         }
+    }
+
+    /// Sets off to its bed. Returns false if there is none, or it is there already.
+    fn go_home(&mut self) -> bool {
+        let Some(bed) = self.bed.filter(|_| self.gravity && !self.paused) else { return false };
+        let way = bed.x - self.x;
+        if way.abs() < NEAR_WIDTHS * self.w {
+            self.facing_left = bed.facing_left;
+            return false;
+        }
+        self.enter(State::Walk, way.abs() / (WALK_WIDTHS * self.w) * 1.5 + 2.0);
+        self.facing_left = way < 0.0;
+        self.heading = Some(bed.x);
+        true
+    }
+
+    /// Whether it is in its bed or on the way there.
+    pub fn is_at_home(&self) -> bool {
+        let is_near = self.bed.is_some_and(|bed| (bed.x - self.x).abs() < self.w / 2.0);
+        self.heading.is_some() || is_near && self.vehicle.is_none() && (self.state == State::Sleep || self.alone() == Alone::Drowsy)
+    }
+
+    /// Rides for a while, and waits for a while.
+    fn travel(&mut self, vehicle: Vehicle) {
+        let was_moving = self.state == State::Ride(vehicle) && self.glide > 0.0;
+        let secs = if was_moving { 5.0 + 6.0 * self.random() } else { 3.0 + 4.0 * self.random() };
+        self.ride(vehicle, secs, !was_moving);
+    }
+
+    fn ride(&mut self, vehicle: Vehicle, secs: f32, is_moving: bool) {
+        self.enter(State::Ride(vehicle), secs);
+        self.stride = 0.0;
+        let speed = if vehicle == Vehicle::Foot { WALK_WIDTHS } else { Motion::Ride.speed() };
+        self.glide = if is_moving && self.gravity && !self.paused && !self.held { speed } else { 0.0 };
+        self.restart_animation();
+    }
+
+    /// The user is on the way somewhere, or None once they are there.
+    pub fn set_vehicle(&mut self, vehicle: Option<Vehicle>) {
+        if vehicle == self.vehicle {
+            return;
+        }
+        self.vehicle = vehicle;
+        self.notice();
+        if matches!(self.state, State::Drag | State::Fall) {
+            return;
+        }
+        match vehicle {
+            Some(vehicle) => self.travel(vehicle),
+            None => self.rest(),
+        }
+    }
+
+    /// Shows where to turn next.
+    pub fn turn(&mut self, left: bool) {
+        if let (Some(vehicle), State::Ride(_)) = (self.vehicle, self.state) {
+            self.facing_left = left;
+            self.ride(vehicle, 4.0, true);
+        }
+    }
+
+    pub fn set_bed(&mut self, bed: Option<Bed>) {
+        self.bed = bed;
+    }
+
+    /// The whole phone was shaken, for the second time already if it is `again`.
+    pub fn shake(&mut self, again: bool, c: &Character) {
+        self.notice();
+        let m = if again { Move::Sick } else { Move::Dizzy };
+        self.perform(m, c);
+    }
+
+    /// Looks to where somebody comes from, and waits.
+    pub(crate) fn await_guest(&mut self, on_left: bool) {
+        let is_free = !matches!(self.state, State::Drag | State::Fall | State::Watch | State::Do(_));
+        if is_free {
+            self.pose(State::Watch, 2.0);
+        }
+        if self.state == State::Watch {
+            self.facing_left = on_left;
+        }
+    }
+
+    pub(crate) fn pastimes(&self) -> &'static [Move] {
+        self.pastimes
+    }
+
+    /// Whether it is up and has nothing better to do than to have a guest.
+    pub(crate) fn wants_company(&self) -> bool {
+        self.alone() == Alone::Busy && self.gravity && self.vehicle.is_none() && self.power != Power::Low
+            && !self.quiet && !self.excited && !matches!(self.state, State::Sleep | State::Peek | State::Drag | State::Fall)
     }
 
     fn save_power(&mut self) {
@@ -577,6 +723,12 @@ impl Pet {
             return;
         }
         self.x += step;
+        if let Some(to) = self.heading.filter(|to| (to - self.x) * dir <= 0.0) {
+            self.x = to;
+            self.enter(State::Idle, ARRIVE);
+            self.facing_left = self.bed.is_some_and(|bed| bed.facing_left);
+            return;
+        }
         if world.floor(self.x, self.y) > self.y + 1.0 {
             self.vx = dir * speed * self.w;
             self.vy = 0.0;
@@ -788,7 +940,12 @@ impl Pet {
     }
 
     /// Sleeps until woken by a click, a drag or `wake`.
+    /// If it has a bed, it goes there first.
     pub fn sleep(&mut self, world: &World) {
+        if !matches!(self.state, State::Drag | State::Fall | State::Peek) && self.go_home() {
+            self.is_sent_to_bed = true;
+            return;
+        }
         if self.gravity {
             self.y = world.floor(self.x, self.y);
         }

@@ -93,6 +93,29 @@ class InboxTest {
     }
 
     @Test
+    fun `follows the way in Maps, and keeps it out of the messages`() {
+        fun way(distance: String, category: String = Notification.CATEGORY_NAVIGATION) =
+            builder(category).setOngoing(true).setContentTitle(distance).setContentText("Turn right onto Station Road").setSubText("9 min · 3 km").build()
+        val maps = "com.google.android.apps.maps"
+        val posted = post(way("300 m"), maps)
+        pass()
+        assertEquals("In 300 metres, turn right onto Station Road", said)
+        pass(9000)
+        assertEquals("→ 300 m\nTurn right onto Station Road\n9 min · 3 km", said)
+        post(way("40 m", Notification.CATEGORY_SERVICE), maps)
+        pass()
+        assertEquals("Now turn right onto Station Road", said)
+        assertNull(brain.question)
+        service.onNotificationRemoved(posted)
+        pass(9000)
+        assertEquals("", said)
+        val download = builder(Notification.CATEGORY_PROGRESS).setOngoing(true).setContentTitle("Downloading maps").build()
+        post(download, maps)
+        pass()
+        assertEquals("", said)
+    }
+
+    @Test
     fun `a no keeps the answer from being sent`() {
         post(chat("Mom", "Where are you?"))
         pass(3000)

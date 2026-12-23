@@ -12,6 +12,8 @@ import android.view.WindowManager
 import app.deskpet.camera.Photo
 import app.deskpet.core.Area
 import app.deskpet.core.Brain
+import app.deskpet.core.HomePlace
+import app.deskpet.device.PhoneSense
 import app.deskpet.voice.ListenActivity
 import kotlin.math.roundToInt
 
@@ -27,6 +29,9 @@ class PetOverlay(
     private val ask = AskView(context, brain::answer)
     private val marks = MarksView(context, bubble.seeThrough)
     private val sky = SkyView(context, bubble.seeThrough)
+    private val home = HomeView(context, bubble.seeThrough)
+    private val guest = GuestView(context, brain)
+    private val sense = PhoneSense(context, brain::shake, brain::dazzle)
     private val menu = PetMenu(context, brain)
     private val handler = Handler(Looper.getMainLooper())
     private val choreographer = Choreographer.getInstance()
@@ -59,6 +64,9 @@ class PetOverlay(
         bubble.hide()
         coin.hide()
         sky.hide()
+        home.hide()
+        guest.hide()
+        sense.set(false)
         ask.hide()
         marks.hide()
         brain.onPrint = {}
@@ -70,6 +78,7 @@ class PetOverlay(
 
     /** Adapts to a new screen shape or pet size, then draws. */
     private fun layout() {
+        sense.set(brain.settings.senses)
         val screen = usableScreen()
         if (view.character != brain.character) {
             view.character = brain.character
@@ -112,14 +121,18 @@ class PetOverlay(
 
     private fun draw() {
         val pet = petArea()
+        home.show(brain.picture.home, brain.settings.home == HomePlace.RIGHT, scale, screen)
+        guest.show(brain.guest, brain.picture, scale)
         brain.character.cellAround(pet).run { window.show(left, top, width, height) }
         view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.wears)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
         val isAsking = ask.show(brain.question, pet, screen, canOnlyStop = brain.isSending)
         // One thing at a time above its head.
         val hasRoom = petAndCoin == pet && !isAsking
-        val everything = sky.show(if (hasRoom) brain.picture.sky else -1, scale, petAndCoin, screen)
-        if (isAsking) bubble.hide() else bubble.show(brain.speech, everything, screen)
+        val underSky = sky.show(if (hasRoom) brain.picture.sky else -1, scale, petAndCoin, screen)
+        // It sits higher on its vehicle.
+        val everything = if (brain.speech?.isWay == true) underSky.upTo(brain.character.cellAround(pet).top) else underSky
+        if (isAsking) bubble.hide() else bubble.show(brain.speech, everything, screen, brain.turn)
         marks.show(brain.marks, screen.left + screen.right, screen.top + screen.bottom)
     }
 

@@ -2,6 +2,7 @@
 //! song, the way to somewhere, a phone number, or one of the settings.
 
 use crate::voice::{closest_app, norm};
+use crate::Vehicle;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -34,7 +35,8 @@ pub enum Launch {
     Search { text: String, app: Option<usize> },
     /// A song or video, in that app if one was named.
     Play { text: String, app: Option<usize> },
-    Directions { text: String },
+    /// By the vehicle that was named, if any.
+    Directions { text: String, by: Option<Vehicle> },
     /// Fills in the number; the user presses call.
     Call { text: String },
     Settings { page: Page },
@@ -45,7 +47,7 @@ impl Launch {
         match self {
             Launch::Search { text, .. } => format!("Looking up {text}"),
             Launch::Play { text, .. } => format!("\u{266a} {text}"),
-            Launch::Directions { text } => format!("The way to {text}"),
+            Launch::Directions { text, .. } => format!("The way to {text}"),
             Launch::Call { text } => format!("Looking for {text}'s number"),
             Launch::Settings { .. } => "Here you can switch it".into(),
         }
@@ -85,7 +87,8 @@ pub(crate) fn launch(raw: &[&str], apps: &[String]) -> Option<Launch> {
     });
     let directions = ["navigate to", "directions to", "show me the way to", "take me to", "show the way to", "how do i get to"];
     if let Some(text) = after(&directions) {
-        return Some(Launch::Directions { text });
+        let (text, by) = Vehicle::after(&text);
+        return Some(Launch::Directions { text, by });
     }
     if let Some(text) = after(&["search for", "search", "google", "look up"]) {
         let (text, app) = inside(&text, apps);

@@ -19,6 +19,10 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
   a scarf or sunglasses to match. Type your town in the app. Only the town is sent, and only to
   [Open-Meteo](https://open-meteo.com), which needs no account.
 - **Loves music:** it puts on a headset, nods and dances with notes above its head, and plays, pauses and skips songs for you.
+- **Rides along with Google Maps:** while Maps leads the way, it rides a bicycle, a motorcycle or a car, or walks, shows the next turn and says it.
+- **A home and friends:** a small house in the corner, decorated for the season, where it goes to sleep, and other pets that come over to play.
+- **Water breaks:** every hour or so it drinks a glass, asks you to join in, and counts yours.
+- **Feels the phone:** shaking makes it dizzy, and a very bright screen makes it cover its eyes.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
 - **Messages and calls:** it tells you who wrote or is calling, reads it out, and answers for you.
@@ -71,6 +75,10 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Music:** "play music", "pause", "next song", "play Morning Raga on Spotify", or the buttons in the menu.
 - **Looking things up:** "what's the weather", "search for pasta recipes", "navigate to India Gate", "open wifi settings". "Call Mom"
   finds the number, and you press call.
+- **On the road:** allow *Know my notifications*, then start Google Maps yourself or say "navigate to India Gate by car", "by bike",
+  "by bicycle" or "on foot". Maps speaks as well, so mute one of the two. Look at the road, not at the pet.
+- **Home and friends:** choose the corner of its house in the app. "Invite a friend" brings another pet; hold or push that one to say bye.
+- **Water:** tap the pet in a water break, or say "I drank water". "How much water did I drink" tells how many glasses it was today.
 - **It listens from the start** until you say "stop listening". A tap does not end it, and it goes on after a call or a locked screen.
   Switch *Listen all the time* off if you do not want that. When you have not talked to it for a minute, it ignores what does not
   sound like it is for your pet.
@@ -152,7 +160,7 @@ An animal is a folder in `characters` with:
 `idle`, `walk`, `sleep`, `drag`, `fall` and `land` are required. Any other animation falls back to one of those.
 The movement, moods, reminders and voice work the same for every animal.
 
-`tools/make_animals.py` draws all of this. The poses are shared, so a new animal is a small class with its colours, tail,
+`tools/make_animals.py` draws all of this, and `tools/make_home.py` the house. The poses are shared, so a new animal is a small class with its colours, tail,
 ears and markings, plus a coin, its food and its own tricks. Then run `tools/make_android_assets.py` for its notification icon, and add a line to
 `Animal.kt`, which the app's picker is made from.
 
@@ -170,6 +178,7 @@ ears and markings, plus a coin, its food and its own tricks. Then run `tools/mak
 - While the pet wears its headset, the phone's speech recognition hears everything that is said near it.
 - With *Know my notifications* on, the pet reads notifications on the phone itself, except those of banks and payment apps, and hides
   one-time codes. They are forgotten when they are gone. Only *Let Gemini tell what is important* sends them to Google, when you ask.
+- What Google Maps shows about your way is read from its notification, on the phone, and is not kept.
 - What you tell it to remember and your habits stay on the phone. Facts go to Google only with *Let Gemini know it too*. It refuses PINs,
   passwords and card numbers. The calendar never leaves the phone.
 - "Look at this" sends one photo to Google, after asking you the first time, and does not keep it.
@@ -228,9 +237,9 @@ Android would treat anything else as a different app.
 | `voice` | Waiting for the pet's name, listening to a sentence with the phone's speech recognition, and talking. What it means is decided in `crates/core/src/voice.rs`, and Hindi is put into English in `hindi.rs`. |
 | `camera` | Taking a photo without the camera app. |
 | `hands` | Using other apps: reading the screen, tapping, typing, WhatsApp, and what is off limits. What a sentence means is decided in `crates/core/src/touch.rs`. |
-| `inbox` | What other apps report: messages to read out and answer, and calls. |
+| `inbox` | What other apps report: messages to read out and answer, calls, and the way in Google Maps. |
 | `mind` | Asks Gemini about what the pet does not understand by itself. |
-| `device` | The flashlight, the installed apps, music keys, the weather, and opening things in other apps. |
+| `device` | The flashlight, the installed apps, music keys, the weather, shaking and brightness, and opening things in other apps. |
 | `alarm` | Waking the phone, ringing, notifications and the lock-screen alarm. |
 | `ui` | The app's own screens, made from the small building blocks in `Widgets.kt`. |
 

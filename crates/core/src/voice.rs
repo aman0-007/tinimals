@@ -47,6 +47,11 @@ pub enum Request {
     Usual,
     /// The last request once more.
     Again,
+    /// Bring another pet to play with.
+    Invite,
+    /// The user had a glass of water.
+    Drank,
+    TellWater,
     /// Tell what today brings.
     Brief,
     /// What is in the calendar today, or tomorrow.
@@ -171,6 +176,19 @@ const PHRASES: &[(&str, Request)] = &[
     ("sleep", Request::Sleep),
     ("good night", Request::Sleep),
     ("wake up", Request::Wake),
+    ("invite a friend", Request::Invite),
+    ("invite your friend", Request::Invite),
+    ("call your friend", Request::Invite),
+    ("bring a friend", Request::Invite),
+    ("i drank water", Request::Drank),
+    ("i drank some water", Request::Drank),
+    ("i drank a glass of water", Request::Drank),
+    ("i had water", Request::Drank),
+    ("i had a glass of water", Request::Drank),
+    ("how much water did i drink", Request::TellWater),
+    ("how much water did i drink today", Request::TellWater),
+    ("how many glasses of water did i drink", Request::TellWater),
+    ("how many glasses did i drink today", Request::TellWater),
     ("good morning", Request::Brief),
     ("brief me", Request::Brief),
     ("my briefing", Request::Brief),

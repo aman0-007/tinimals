@@ -2,7 +2,7 @@
 //! JSON commands for everything that happens rarely.
 
 use deskpet_core::{
-    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Season, Festival, Speech, State, Weather, World, SLOTS,
+    is_clear, parse, Character, Clock, Companion, Deed, Diary, Memory, Move, News, Phase, Rect, Season, Festival, Vehicle, Bed, Speech, State, Weather, World, SLOTS,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -12,8 +12,10 @@ use std::time::Duration;
 /// headlamp brightness (0 to 3), coin cell (-1 for none), the coin's height
 /// above the pet in sprite pixels, whether it wears the headset (0 or 1),
 /// its clothes (0 for none, or their number in clothes*.png), and the cell of
-/// sky.png above it (-1 for none), and its sweater like its clothes.
-pub type Picture = [f32; 12];
+/// sky.png above it (-1 for none), its sweater like its
+/// clothes, the cell of home.png in the corner (-1 for none), and its guest:
+/// sprite cell (-1 for none), left, top, flipped.
+pub type Picture = [f32; 17];
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
@@ -21,6 +23,17 @@ pub enum Command {
     /// The part of the screen the pet may use, and screen pixels per sprite pixel.
     Screen { x: f32, y: f32, w: f32, h: f32, scale: f32 },
     Options { paused: bool, stay: bool },
+    /// The middle of the pet's bed, or null without a home. `always`: it stays when the pet is not there.
+    Home { x: Option<f32>, facing_left: bool, always: bool },
+    /// Minutes from one glass of water to the next, or 0.
+    Water { minutes: i64 },
+    /// What the notification of a map app says; nothing once it is gone.
+    Route { lines: Vec<String>, vehicle: Vehicle, aloud: bool, picture: bool },
+    /// The phone was shaken.
+    Shake,
+    /// The screen is as bright as it gets.
+    Dazzle,
+    GuestLeaves,
     Battery { percent: u8, charging: bool },
     /// Stand still, for example while a menu is open.
     Hold { on: bool },
@@ -115,6 +128,7 @@ struct Status {
     slot: usize,
     pets: u32,
     naps: u32,
+    glasses: u32,
     entries: Vec<String>,
     lessons: Vec<String>,
     /// What the user told it about themselves; the first of the `notes`.
@@ -163,6 +177,14 @@ impl Session {
         self.companion.pet.drag_to(x, y);
     }
 
+    /// Another animal comes by.
+    pub fn receive(&mut self, manifest: &str, sheet: &[u8]) -> Result<(), String> {
+        let character = Character::load(manifest, sheet)?;
+        let name = character.name.clone();
+        self.companion.receive(character, name);
+        Ok(())
+    }
+
     /// Becomes another animal.
     pub fn change(&mut self, manifest: &str, sheet: &[u8]) -> Result<(), String> {
         self.companion.set_character(Character::load(manifest, sheet)?);
@@ -181,7 +203,7 @@ impl Session {
             // Lands on whole seconds, so the clock never skips one.
             wait = wait.min(Duration::from_millis(1000 - millis.rem_euclid(1000) as u64));
         }
-        let coin = self.companion.coin();
+        let (coin, guest) = (self.companion.coin(), self.companion.guest());
         *out = [
             pet.x - pet.w / 2.0,
             pet.y - pet.h,
@@ -195,6 +217,11 @@ impl Session {
             self.companion.outfit(&now).map_or(0.0, |o| f32::from(o as u8)),
             self.companion.sky(&now).map_or(-1.0, |cell| cell as f32),
             self.companion.sweater(&now).map_or(0.0, |o| f32::from(o as u8)),
+            self.companion.home(&now).map_or(-1.0, |cell| cell as f32),
+            guest.map_or(-1.0, |g| g.sprite() as f32),
+            guest.map_or(0.0, |g| g.x - g.w / 2.0),
+            guest.map_or(0.0, |g| g.y - pet.h),
+            guest.map_or(0.0, |g| f32::from(u8::from(g.facing_left))),
         ];
         if speech == self.speech && news == News::default() {
             return None;
@@ -223,6 +250,12 @@ impl Session {
                     c.set_gravity(!stay);
                 }
             }
+            Command::Home { x, facing_left, always } => c.set_home(x.map(|x| Bed { x, facing_left }), always),
+            Command::Water { minutes } => c.water.every = minutes * 60,
+            Command::Route { lines, vehicle, aloud, picture } => c.set_route(&lines, vehicle, aloud, picture),
+            Command::Shake => c.shake(),
+            Command::Dazzle => c.dazzle(),
+            Command::GuestLeaves => c.send_guest_home(),
             Command::Battery { percent, charging } => c.set_battery(percent, charging, now),
             Command::Hold { on } => c.pet.set_held(on),
             Command::Poke => c.poke(),
@@ -295,6 +328,7 @@ impl Session {
             slot: Diary::slot_at(now),
             pets: c.diary().pets,
             naps: c.diary().naps,
+            glasses: c.water.today(now),
             entries: c.planner.entries().iter().map(|e| e.describe(now)).collect(),
             lessons,
             facts,

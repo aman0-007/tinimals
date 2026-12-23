@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 /** Where to draw which sprite, and when to look again. Reused for every step. */
 class Picture {
-    internal val raw = FloatArray(12)
+    internal val raw = FloatArray(17)
     val left get() = raw[0]
     val top get() = raw[1]
     val sprite get() = raw[2].toInt()
@@ -24,16 +24,24 @@ class Picture {
     val coinHeight get() = raw[7]
     /** Cell of sky.png, or -1 for none. */
     val sky get() = raw[10].toInt()
+    /** Cell of home.png, or -1 without it. */
+    val home get() = raw[12].toInt()
+
+    /** Another pet that comes by: its sprite, or -1 for nobody. */
+    val guest get() = raw[13].toInt()
+    val guestLeft get() = raw[14]
+    val guestTop get() = raw[15]
+    val guestFlipped get() = raw[16] != 0f
     val wears get() = Wears(lamp, raw[8] != 0f, raw[9].toInt(), raw[11].toInt())
 }
 
-/** What the bubble shows. A ticker is a running clock that touches pass through. */
-data class Speech(val text: String, val isTicker: Boolean)
+/** What the bubble shows. A ticker is a running clock that touches pass through, and so is the next turn on the way. */
+data class Speech(val text: String, val isTicker: Boolean, val isWay: Boolean = false)
 
 data class Ring(val text: String, val isAlarm: Boolean)
 
-/** [signature] is true when the pet begins its own special move, [aloud] when the speech is an answer to be heard. [due] is what the user's own rules ask for now. */
-data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val aloud: Boolean, val due: List<String>, val save: Boolean)
+/** [signature] is true when the pet begins its own special move, [aloud] when the speech is an answer to be heard. [due] is what the user's own rules ask for now. [wantsCompany]: another pet may come by. */
+data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val aloud: Boolean, val due: List<String>, val wantsCompany: Boolean, val save: Boolean)
 
 data class Status(
     val feeling: String,
@@ -46,6 +54,8 @@ data class Status(
     val slot: Int,
     val pets: Int,
     val naps: Int,
+    /** Of water, today. */
+    val glasses: Int,
     val entries: List<String>,
     /** What it was taught, as "heard → meant". */
     val lessons: List<String>,
@@ -85,6 +95,8 @@ sealed interface Deed {
     /** Obey [text] as if the user had said it. */
     data class Do(val text: String) : Deed
     data object Brief : Deed
+    /** Bring another pet. */
+    data object Invite : Deed
     data class Agenda(val tomorrow: Boolean) : Deed
     /** Answer [question], or say what it is, from what the camera sees. */
     data class LookAt(val question: String) : Deed
@@ -107,7 +119,8 @@ sealed interface Launch {
 
     data class Search(val text: String, override val app: Int?) : Launch
     data class Play(val text: String, override val app: Int?) : Launch
-    data class Directions(val text: String) : Launch
+    /** [by] is null if the user did not say how. */
+    data class Directions(val text: String, val by: Vehicle?) : Launch
     data class Call(val text: String) : Launch
     data class Settings(val page: Page) : Launch
 }
@@ -166,6 +179,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     /** Becomes another animal, with the same memory. */
     fun change(manifest: String, sheet: ByteArray) = change(handle, manifest, sheet)
 
+    /** Another animal comes by. */
+    fun receive(manifest: String, sheet: ByteArray) = receive(handle, manifest, sheet)
+
     fun grab(x: Float, y: Float) = grab(handle, x, y)
     fun drag(x: Float, y: Float) = drag(handle, x, y)
     fun release(vx: Float, vy: Float) = run("release", "vx" to vx, "vy" to vy)
@@ -174,6 +190,17 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
         run("screen", "x" to area.left, "y" to area.top, "w" to area.width, "h" to area.height, "scale" to scale)
 
     fun setOptions(paused: Boolean, stay: Boolean) = run("options", "paused" to paused, "stay" to stay)
+
+    /** The middle of the pet's bed on the screen, or null without a home. */
+    fun setHome(x: Int?, facingLeft: Boolean, always: Boolean) = run("home", "x" to (x ?: JSONObject.NULL), "facing_left" to facingLeft, "always" to always)
+    fun setWater(minutes: Int) = run("water", "minutes" to minutes)
+
+    /** What a map app shows about the way; nothing once it is over. */
+    fun setRoute(lines: List<String>, vehicle: Vehicle, aloud: Boolean, hasPicture: Boolean) =
+        run("route", "lines" to JSONArray(lines), "vehicle" to vehicle.name.lowercase(), "aloud" to aloud, "picture" to hasPicture)
+    fun shake() = run("shake")
+    fun dazzle() = run("dazzle")
+    fun sendGuestHome() = run("guest_leaves")
     fun setBattery(percent: Int, charging: Boolean) = run("battery", "percent" to percent, "charging" to charging)
     fun hold(on: Boolean) = run("hold", "on" to on)
     fun poke() = run("poke")
@@ -299,6 +326,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
         private external fun change(handle: Long, manifest: String, sheet: ByteArray)
 
         @JvmStatic
+        private external fun receive(handle: Long, manifest: String, sheet: ByteArray)
+
+        @JvmStatic
         private external fun destroy(handle: Long)
 
         @JvmStatic
@@ -319,6 +349,9 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
 
 /** A rectangle in screen pixels. */
 data class Area(val left: Int, val top: Int, val width: Int, val height: Int) {
+    /** The same, but at least as high as [height] on the screen. */
+    fun upTo(height: Int) = minOf(top, height).let { copy(top = it, height = bottom - it) }
+
     val right get() = left + width
     val bottom get() = top + height
 }
@@ -328,12 +361,13 @@ private fun JSONObject.text(name: String): String? = if (isNull(name)) null else
 private fun JSONArray.strings(): List<String> = List(length(), ::getString)
 
 private fun readNews(json: JSONObject) = News(
-    speech = json.optJSONObject("speech")?.let { Speech(it.getString("text"), it.getString("kind") == "ticker") },
+    speech = json.optJSONObject("speech")?.let { Speech(it.getString("text"), it.getString("kind") != "say", it.getString("kind") == "way") },
     ring = json.optJSONObject("ring")?.let { Ring(it.getString("text"), it.getBoolean("alarm")) },
     unseen = json.getJSONArray("unseen").strings(),
     signature = json.getBoolean("signature"),
     aloud = json.getBoolean("aloud"),
     due = json.getJSONArray("due").strings(),
+    wantsCompany = json.getBoolean("wants_company"),
     save = json.getBoolean("save"),
 )
 
@@ -350,6 +384,7 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("reply") -> Deed.Reply(json.getString("reply"))
     json is JSONObject && json.has("call") -> Deed.Call(json.getJSONObject("call").getBoolean("pick_up"))
     json == "brief" -> Deed.Brief
+    json == "invite" -> Deed.Invite
     json is JSONObject && json.has("do") -> Deed.Do(json.getString("do"))
     json is JSONObject && json.has("agenda") -> Deed.Agenda(json.getJSONObject("agenda").getBoolean("tomorrow"))
     json is JSONObject && json.has("look_at") -> Deed.LookAt(json.getString("look_at"))
@@ -368,7 +403,7 @@ private fun readLaunch(json: JSONObject): Launch {
     return when (val what = json.getString("what")) {
         "search" -> Launch.Search(json.getString("text"), app())
         "play" -> Launch.Play(json.getString("text"), app())
-        "directions" -> Launch.Directions(json.getString("text"))
+        "directions" -> Launch.Directions(json.getString("text"), json.text("by")?.let { Vehicle.valueOf(it.uppercase()) })
         "call" -> Launch.Call(json.getString("text"))
         "settings" -> Launch.Settings(Launch.Page.valueOf(json.getString("page").uppercase()))
         else -> error("unknown launch: $what")
@@ -408,6 +443,7 @@ private fun readStatus(json: JSONObject) = Status(
     slot = json.getInt("slot"),
     pets = json.getInt("pets"),
     naps = json.getInt("naps"),
+    glasses = json.getInt("glasses"),
     entries = json.getJSONArray("entries").strings(),
     lessons = json.getJSONArray("lessons").strings(),
     facts = json.getJSONArray("facts").strings(),
