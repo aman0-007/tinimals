@@ -9,6 +9,11 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /** What Gemini suggests: [commands] in the pet's own words, or something to [say]. */
 data class Advice(val commands: List<String>, val say: String)
@@ -32,6 +37,7 @@ class Advisor(
     private val instructions: String,
     private val atlas: String = "",
     private val pilot: String = "",
+    private val knock: () -> Unit = ::connect,
     private val post: (key: String, body: String) -> Reply = ::send,
 ) {
     private class Turn(val asked: String, val answered: String, val at: Long)
@@ -72,16 +78,16 @@ class Advisor(
     @Synchronized
     fun earlier() = JSONArray(turns.flatMap { listOf(it.asked, it.answered) })
 
-    /** The next step on the screen, as pilot.txt explains. */
+    /** The next steps on the screen, as pilot.txt explains. */
     @Throws(NoAdvice::class)
-    fun next(key: String, situation: JSONObject, picture: ByteArray?): Move {
+    fun next(key: String, situation: JSONObject, picture: ByteArray?): List<Move> {
         val content: Any = if (picture == null) situation.toString() else JSONArray()
             .put(JSONObject().put("type", "text").put("text", situation.toString()))
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(picture))))
         val messages = JSONArray().put(message("system", pilot)).put(message("user", content))
         return call(key, { request(it, messages, MOVE) }) { body ->
-            val json = JSONObject(contentOf(body))
-            Move(json.getString("act"), json.optInt("at"), json.optString("text").trim())
+            val moves = JSONObject(contentOf(body)).getJSONArray("moves")
+            List(moves.length()) { moves.getJSONObject(it) }.map { Move(it.getString("act"), it.optInt("at"), it.optString("text").trim()) }
         }
     }
 
@@ -101,29 +107,52 @@ class Advisor(
         return found.getOrNull()
     }
 
-    /** Tries one model after the other until [take] can use an answer. */
+    /**
+     * Asks one model, and another one too if that fails or is slow today.
+     * Returns the first answer that [take] can use.
+     */
     private fun <T : Any> call(key: String, request: (model: String) -> String, take: (body: String) -> T): T {
+        val left = ArrayDeque(MODELS.sortedBy { busy[it]?.takeIf { until -> until > System.nanoTime() } ?: 0 })
+        val answers = LinkedBlockingQueue<Result<T>>()
+        var running = 0
         var trouble = Trouble.OFFLINE
-        for (model in MODELS) {
-            val reply = try {
-                post(key, request(model))
-            } catch (_: IOException) {
-                continue
+        while (left.isNotEmpty() || running > 0) {
+            left.removeFirstOrNull()?.let { model ->
+                running++
+                callers.execute { answers += runCatching { answerOf(key, model, request(model), take) } }
             }
-            when (reply.code) {
-                HttpURLConnection.HTTP_OK -> try {
-                    return take(reply.body)
-                } catch (_: JSONException) {
-                    // Nonsense. The next one may do better.
-                }
-                // Another model would not take this key either.
-                401, 403 -> throw NoAdvice(Trouble.KEY)
-                400 -> if (reply.body.contains("API key", ignoreCase = true)) throw NoAdvice(Trouble.KEY)
+            val answer = answers.poll(if (left.isEmpty()) LONGEST else SLOW, TimeUnit.MILLISECONDS) ?: if (left.isEmpty()) break else continue
+            running--
+            answer.onSuccess { return it }
+            trouble = when ((answer.exceptionOrNull() as? NoAdvice)?.trouble) {
+                Trouble.KEY -> throw NoAdvice(Trouble.KEY)
+                Trouble.BUSY -> Trouble.BUSY
+                else -> trouble
             }
-            trouble = Trouble.BUSY
         }
         throw NoAdvice(trouble)
     }
+
+    /** Models that were busy, and until when others go first. */
+    private val busy = ConcurrentHashMap<String, Long>()
+
+    private fun <T : Any> answerOf(key: String, model: String, body: String, take: (body: String) -> T): T {
+        val reply = post(key, body)
+        val isKeyWrong = reply.code == 401 || reply.code == 403 || reply.code == 400 && reply.body.contains("API key", ignoreCase = true)
+        // Another model would not take this key either.
+        if (isKeyWrong) throw NoAdvice(Trouble.KEY)
+        if (reply.code == HttpURLConnection.HTTP_OK) try {
+            return take(reply.body)
+        } catch (_: JSONException) {
+            // Nonsense. The next one may do better.
+        } else {
+            busy[model] = System.nanoTime() + TimeUnit.MINUTES.toNanos(1)
+        }
+        throw NoAdvice(Trouble.BUSY)
+    }
+
+    /** Opens the way to Gemini, so that the next question need not wait for that. Nothing is sent. */
+    fun warmUp() = callers.execute { runCatching { knock() } }
 
     @Synchronized
     fun forget() = turns.clear()
@@ -155,7 +184,8 @@ class Advisor(
     }
 
     private companion object {
-        const val ADDRESS = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        const val HOST = "https://generativelanguage.googleapis.com/"
+        const val ADDRESS = "${HOST}v1beta/openai/chat/completions"
 
         /** The first is the quickest; the others help out when it is busy, used up or gone. */
         val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest")
@@ -164,8 +194,27 @@ class Advisor(
         const val PLACE =
             """{"type":"object","properties":{"name":{"type":"string"},"latitude":{"type":"number"},"longitude":{"type":"number"}},"required":["name","latitude","longitude"]}"""
         const val MOVE =
-            """{"type":"object","properties":{"thought":{"type":"string"},"act":{"type":"string","enum":["tap","hold","type","enter","send","down","up","left","right","back","wait","see","point","command","done","ask","fail"]},"at":{"type":"integer"},"text":{"type":"string"}},"required":["thought","act","at","text"]}"""
+            """{"type":"object","properties":{"thought":{"type":"string"},"moves":{"type":"array","items":{"type":"object","properties":{"act":{"type":"string","enum":["tap","hold","type","enter","send","down","up","left","right","back","wait","see","point","command","done","ask","fail"]},"at":{"type":"integer"},"text":{"type":"string"}},"required":["act","at","text"]}}},"required":["thought","moves"]}"""
         const val PATIENCE = 8_000
+        /** Most answers take half a second. */
+        const val SLOW = 1_500L
+        const val LONGEST = 2L * PATIENCE
+
+        val callers: ExecutorService = Executors.newCachedThreadPool { Thread(it, "gemini").apply { isDaemon = true } }
+
+        fun connect() {
+            val connection = URL(HOST).openConnection() as HttpURLConnection
+            connection.connectTimeout = PATIENCE
+            connection.readTimeout = PATIENCE
+            finish(connection)
+        }
+
+        /** Reads all of it, as only then Android keeps the connection for the next question. */
+        private fun finish(connection: HttpURLConnection): Reply {
+            val code = connection.responseCode
+            val stream = if (code == HttpURLConnection.HTTP_OK) connection.inputStream else connection.errorStream
+            return Reply(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+        }
         const val MEMORY_MILLIS = 120_000L
         const val MOST_TURNS = 4
         const val MOST_VERSIONS = 3
@@ -178,14 +227,8 @@ class Advisor(
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("Authorization", "Bearer $key")
-            try {
-                connection.outputStream.use { it.write(body.toByteArray()) }
-                val code = connection.responseCode
-                val stream = if (code == HttpURLConnection.HTTP_OK) connection.inputStream else connection.errorStream
-                return Reply(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
-            } finally {
-                connection.disconnect()
-            }
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            return finish(connection)
         }
     }
 }

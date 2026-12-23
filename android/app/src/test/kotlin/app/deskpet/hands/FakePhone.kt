@@ -45,6 +45,7 @@ class FakePhone(private vararg val people: String) : Phone {
     /** The pet's own page is in front, so nothing else can be seen or pressed. */
     override var isCovered = false
 
+    override fun app() = screen()?.app
     override fun screen(): Screen? = if (isCovered) null else open()
 
     private fun open(): Screen = when (page) {

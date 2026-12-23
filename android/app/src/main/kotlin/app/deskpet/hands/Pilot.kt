@@ -9,10 +9,10 @@ import org.json.JSONObject
 /** One step towards a goal: [act] is a word of pilot.txt, [at] the number of a thing in the [Sight]. */
 data class Move(val act: String, val at: Int = 0, val text: String = "")
 
-/** What decides on the next [Move]. Waits for the internet. */
+/** What decides on the next [Move]s. Waits for the internet. */
 fun interface Mind {
-    /** [picture] is a JPEG of the screen, if it was asked for. */
-    fun next(situation: JSONObject, picture: ByteArray?): Move
+    /** What to do in a row. [picture] is a JPEG of the screen, if it was asked for. */
+    fun next(situation: JSONObject, picture: ByteArray?): List<Move>
 }
 
 /** How it ended, and whether [text] is a question to the user. */
@@ -38,8 +38,11 @@ class Pilot(
     /** What the owner has let happen, with the words that were typed for it. */
     private val agreed = mutableSetOf<Pair<String, String>>()
     private var typed = ""
-    private var moves = 0
-    private var last: Pair<Move, String>? = null
+    private var turns = 0
+
+    /** The end, if what the owner agreed to was all that was left. */
+    private var promised: Move? = null
+    private var last: Pair<List<Move>, String>? = null
     private var repeats = 0
     private var picture: ByteArray? = null
 
@@ -52,33 +55,49 @@ class Pilot(
      * stop first. Call it again after that. [carryOut] does a step of another kind.
      */
     fun fly(hands: Hands, carryOut: (Step) -> Question?): Question? {
-        while (moves++ < MOST_MOVES) {
+        promised?.let { return end(it) }
+        while (turns++ < MOST_TURNS) {
             val screen = hands.glance()
             val sight = screen?.let { Sight(it, hands.phone.width, hands.phone.height) }
-            val move = mind.next(situation(hands, screen, sight), picture)
+            val moves = mind.next(situation(hands, screen, sight), picture).ifEmpty { listOf(Move("wait")) }
             picture = null
-            if (move.act in ENDS) return end(move)
-            repeats = if (last == move to sight?.text.orEmpty()) repeats + 1 else 0
-            last = move to sight?.text.orEmpty()
+            repeats = if (last == moves to sight?.text.orEmpty()) repeats + 1 else 0
+            last = moves to sight?.text.orEmpty()
             if (repeats >= MOST_REPEATS) break
-            val name = sight?.things?.getOrNull(move.at - 1)?.let { screen.inside(it).firstOrNull { part -> part.label.isNotBlank() }?.label }
-            val step = listOfNotNull(move.act, name?.let { "\"${it.take(SHORT)}\"" }, move.text.ifEmpty { null }).joinToString(" ")
-            try {
-                val question = make(move, hands, screen, sight, carryOut)
-                if (question != null) {
-                    if (!agreed.add(question.about to typed)) throw CannotDo("that was done already, do not do it again")
-                    // It only goes on from here once that has happened.
-                    steps += "$step: done, the owner agreed" + if (question.isMessage) ". The message is sent" else ""
-                    return question
+            for ((i, move) in moves.withIndex()) {
+                if (move.act in ENDS) {
+                    // It was promised before the last step was seen to work.
+                    if (i > 0 && !hasWorked(hands, sight, moves[i - 1])) break
+                    return end(move)
                 }
-                steps += step
-            } catch (e: CannotDo) {
-                if (e.isFinal) throw e
-                steps += "$step: failed, ${e.message}"
+                val name = sight?.things?.getOrNull(move.at - 1)?.let { screen.inside(it).firstOrNull { part -> part.label.isNotBlank() }?.label }
+                val step = listOfNotNull(move.act, name?.let { "\"${it.take(SHORT)}\"" }, move.text.ifEmpty { null }).joinToString(" ")
+                try {
+                    val question = make(move, hands, screen, sight, carryOut)
+                    if (question != null) {
+                        if (!agreed.add(question.about to typed)) throw CannotDo("that was done already, do not do it again")
+                        // It only goes on from here once that has happened.
+                        steps += "$step: done, the owner agreed" + if (question.isMessage) ". The message is sent" else ""
+                        promised = moves.getOrNull(i + 1)?.takeIf { it.act == "done" }
+                        return question
+                    }
+                    steps += step
+                } catch (e: CannotDo) {
+                    if (e.isFinal) throw e
+                    steps += "$step: failed, ${e.message}"
+                    break
+                }
+                if (move.act != "see" && move.act != "wait") hands.settle()
             }
-            hands.settle(null)
         }
         return end(Move("fail", text = context.getString(R.string.pilot_stuck)))
+    }
+
+    /** Whether the screen shows that [move] did something; what is said and played cannot be seen. */
+    private fun hasWorked(hands: Hands, before: Sight?, move: Move): Boolean {
+        if (move.act == "command") return true
+        val now = hands.glance() ?: return false
+        return Sight(now, hands.phone.width, hands.phone.height).text != before?.text
     }
 
     private fun end(move: Move): Question? {
@@ -120,7 +139,10 @@ class Pilot(
             "command" -> {
                 if (Safety.isUnasked(move.text, goal)) throw CannotDo("the owner did not ask for that")
                 val known = understand(move.text).ifEmpty { throw CannotDo("no such command") }
-                known.forEach { step -> carryOut(step)?.let { return it } }
+                known.forEachIndexed { i, step ->
+                    if (i > 0) hands.settle()
+                    carryOut(step)?.let { return it }
+                }
             }
             else -> throw CannotDo("no such act")
         }
@@ -137,7 +159,7 @@ class Pilot(
         val ENDS = setOf("done", "ask", "fail")
         /** To see what is on the right, a finger moves to the left. */
         val WAYS = mapOf("down" to Touch.Toward.DOWN, "up" to Touch.Toward.UP, "left" to Touch.Toward.RIGHT, "right" to Touch.Toward.LEFT)
-        const val MOST_MOVES = 25
+        const val MOST_TURNS = 25
         const val MOST_REPEATS = 2
         const val MOST_STEPS = 25
         const val SHORT = 40

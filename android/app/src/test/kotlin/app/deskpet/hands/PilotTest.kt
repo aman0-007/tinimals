@@ -44,7 +44,7 @@ class PilotTest : Errands.Report {
             if (picture != null) pictures++
             val (act, thing, text) = left.removeFirstOrNull() ?: Triple("fail", "", "no more ideas")
             val line = situation.getString("screen").lines().firstOrNull { thing.isNotEmpty() && thing in it && it.startsWith("[") }
-            Move(act, line?.substringAfter('[')?.substringBefore(']')?.toInt() ?: 0, text)
+            listOf(Move(act, line?.substringAfter('[')?.substringBefore(']')?.toInt() ?: 0, text))
         }
         val understand = { command: String -> if (command == "go home") listOf(Step.Use(Touch.Press(Touch.Key.HOME))) else emptyList() }
         return Step.Pursue(Pilot(context, goal, JSONObject(), mind, understand) { outcome = it })
@@ -116,6 +116,29 @@ class PilotTest : Errands.Report {
         errands.start(listOf(pilot("read it", move("command", text = "call 12345"), move("command", text = "go home"), move("done"))))
         assertTrue(seen[1].getJSONArray("steps").getString(0).contains("did not ask"))
         assertEquals(listOf("HOME"), phone.pressed)
+    }
+
+    @Test
+    fun `does several moves for one answer, but believes the end only if something happened`() {
+        val answers = mutableListOf(
+            listOf(Move("tap", 99), Move("done", text = "too early")),
+            listOf(Move("tap", 2), Move("done", text = "Opened")),
+        )
+        var asked = 0
+        val pilot = Pilot(context, "open it", JSONObject(), { _, _ -> asked++; answers.removeFirst() }, { emptyList() }) { outcome = it }
+        errands.start(listOf(Step.Pursue(pilot)))
+        assertEquals("Opened", outcome!!.text)
+        assertEquals(2, asked)
+        assertEquals(FakePhone.Page.CHAT, phone.page)
+    }
+
+    @Test
+    fun `him is whoever the open chat is with`() {
+        phone.page = FakePhone.Page.CHAT
+        phone.person = "Mom"
+        errands.start(listOf(Step.Use(Touch.OpenChat("him"))))
+        assertNull(failure)
+        assertEquals("Mom", phone.person)
     }
 
     @Test

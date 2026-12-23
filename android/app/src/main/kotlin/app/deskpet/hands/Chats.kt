@@ -35,7 +35,13 @@ class Chats(private val context: Context, private val hands: Hands) {
     /** Opens the chat with [wanted], from the contacts if allowed, or else by searching in WhatsApp. */
     fun open(wanted: String) {
         val now = hands.until(0) { isChat(it.app) }
+        if (now != null && title(now) != null && wanted.trim().lowercase() in PRONOUNS) return
         if (now != null && isWith(now, wanted)) return
+        // Often it is in the list that is open already.
+        if (now != null && title(now) == null) matches(now, wanted).singleOrNull()?.let {
+            hands.press(hands.look(), it)
+            if (hands.until(hands.patience) { page -> isWith(page, wanted) } != null) return
+        }
         val people = people()
         val found = Hands.choose(wanted, people.map { it.name }).map { people[it] }.distinctBy { it.name }
         when {
@@ -66,8 +72,10 @@ class Chats(private val context: Context, private val hands: Hands) {
     private fun openContact(person: Person) {
         val chat = Intent(Intent.ACTION_VIEW).setDataAndType(person.chat, PROFILE).setPackage(WHATSAPP)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val before = hands.until(0) { isChat(it.app) }?.let(::title)
         start(chat)
-        hands.until(Hands.OPENING) { isChat(it.app) && title(it) == person.name }
+        // WhatsApp may write the name in another way than the contacts do.
+        hands.until(Hands.OPENING) { page -> isWith(page, person.name) || title(page).let { it != null && it != before } }
             ?: hands.cannot(R.string.chat_not_open, person.name)
     }
 
@@ -82,18 +90,18 @@ class Chats(private val context: Context, private val hands: Hands) {
         while (title(screen) != null || screen.searchButton == null) {
             if (steps++ == MOST_BACK) hands.cannot(R.string.chat_not_open, wanted)
             hands.back()
-            screen = hands.until(Hands.LOOKING) { it.elements.isNotEmpty() && isChat(it.app) }
+            screen = hands.until(hands.patience) { it.elements.isNotEmpty() && isChat(it.app) }
                 ?: hands.cannot(R.string.chat_not_open, wanted)
         }
         val button = screen.searchButton!!
         hands.press(screen, button)
-        hands.until(Hands.LOOKING) { it.field != null } ?: hands.cannot(R.string.chat_not_open, wanted)
+        hands.until(hands.patience) { it.field != null } ?: hands.cannot(R.string.chat_not_open, wanted)
         hands.type(wanted, fresh = true)
-        var results = hands.until(Hands.LOOKING) { matches(it, wanted).isNotEmpty() }
+        var results = hands.until(hands.patience) { matches(it, wanted).isNotEmpty() }
         if (results == null && wanted.length > BEGINNING) {
             // It may be spelled in another way, which the first letters seldom are.
             hands.type(wanted.take(BEGINNING), fresh = true)
-            results = hands.until(Hands.LOOKING) { matches(it, wanted).isNotEmpty() }
+            results = hands.until(hands.patience) { matches(it, wanted).isNotEmpty() }
         }
         if (results == null) hands.cannot(R.string.no_chat, wanted)
         val found = matches(results, wanted)
@@ -131,6 +139,8 @@ class Chats(private val context: Context, private val hands: Hands) {
     private companion object {
         const val WHATSAPP = "com.whatsapp"
         val APPS = setOf(WHATSAPP, "com.whatsapp.w4b")
+        /** Whoever the open chat is with. */
+        val PRONOUNS = setOf("him", "her", "them", "this", "this person", "that person", "this one", "usko", "isko", "unko", "inko", "this guy", "this group", "the group")
         const val PROFILE = "vnd.android.cursor.item/vnd.com.whatsapp.profile"
         const val MOST_BACK = 4
         const val BEGINNING = 2

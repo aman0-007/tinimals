@@ -37,6 +37,12 @@ class Hands(
     private var marked = emptyList<Element>()
     private var lastTyped = ""
 
+    /** What the screen was like when it was last looked at, to see that it changes. */
+    private var seen = 0
+
+    /** Shorter if somebody else knows what to do once the pet does not find something. */
+    var patience = LOOKING
+
     /** Returns a question if the user may want to stop it first. */
     fun perform(touch: Touch): Question? {
         uncover()
@@ -61,21 +67,31 @@ class Hands(
             Touch.ReadScreen -> readScreen(look())
             Touch.NameApp -> read(context.getString(R.string.this_is, nameOf(look().app)))
         }
-        pause(SETTLE)
         return null
     }
 
-    /** Waits until [app] is in front, or only until the last page has closed. */
-    fun settle(app: String?) {
+    /** Waits until [app] is in front, and then until the page has changed and stands still, but not for long. */
+    fun settle(app: String? = null) {
         if (app != null) until(OPENING) { it.app == app }
-        pause(SETTLE)
+        var before = 0
+        var waited = 0L
+        while (waited < SLOWEST) {
+            pause(LOOK_AGAIN)
+            waited += LOOK_AGAIN
+            val now = phone.screen()?.traits() ?: continue
+            // Whatever was done may have changed nothing.
+            if (now == before && (now != seen || waited >= UNCHANGED)) break
+            before = now
+        }
+        seen = before
     }
 
     /** What is on the screen, unless it is none of the pet's business. */
     fun look(): Screen {
-        val screen = until(LOOKING) { it.elements.isNotEmpty() } ?: cannot(R.string.cannot_see)
+        val screen = until(patience) { it.elements.isNotEmpty() } ?: cannot(R.string.cannot_see)
         if (Safety.isPrivateApp(screen.app, nameOf(screen.app))) refuse(R.string.private_app)
         if (Safety.asksForSecret(screen)) refuse(R.string.private_screen)
+        seen = screen.traits()
         return screen
     }
 
@@ -121,7 +137,7 @@ class Hands(
         val called = name ?: nameOf(closing)
         phone.press(Touch.Key.RECENTS)
         pause(SETTLE)
-        val card = until(LOOKING) { cardOf(it, called) != null }?.let { cardOf(it, called) }
+        val card = until(patience) { cardOf(it, called) != null }?.let { cardOf(it, called) }
         val isGone = card != null && dismiss(card, called)
         // Back to where the user was, unless that was just closed.
         phone.press(if (front == closing) Touch.Key.HOME else Touch.Key.BACK)
@@ -143,14 +159,14 @@ class Hands(
             phone.swipe(x, phone.height * 6 / 10, x, phone.height / 10)
         }
         pause(SWIPING)
-        return until(LOOKING) { cardOf(it, name) == null } != null
+        return until(patience) { cardOf(it, name) == null } != null
     }
 
     private fun closeAll() {
         phone.press(Touch.Key.RECENTS)
         pause(SETTLE)
         fun button(screen: Screen) = screen.elements.firstOrNull { it.label.trim().lowercase() in CLOSE_ALL }
-        val screen = until(LOOKING) { button(it) != null }
+        val screen = until(patience) { button(it) != null }
         if (screen == null) {
             phone.press(Touch.Key.HOME)
             cannot(R.string.nothing_to_close)
@@ -161,7 +177,7 @@ class Hands(
     fun back() {
         uncover()
         phone.press(Touch.Key.BACK)
-        pause(SETTLE)
+        settle()
     }
 
     /** Presses whatever belongs to [element], unless it would send or pay. */
@@ -233,7 +249,7 @@ class Hands(
     /** [look], but for a page to write on, which may still be opening. */
     private fun lookForField(): Screen {
         val screen = look()
-        return if (screen.field != null || until(LOOKING) { it.field != null } == null) screen else look()
+        return if (screen.field != null || until(patience) { it.field != null } == null) screen else look()
     }
 
     private fun fieldOf(screen: Screen): Element = screen.field ?: cannot(R.string.no_field)
@@ -241,13 +257,12 @@ class Hands(
     /** Searches in whatever app is open. */
     fun find(text: String) {
         uncover()
-        val button = until(LOOKING) { it.searchButton != null }?.let { look().searchButton } ?: cannot(R.string.cannot_find, "search")
+        val button = until(patience) { it.searchButton != null }?.let { look().searchButton } ?: cannot(R.string.cannot_find, "search")
         if (!button.isEditable) press(look(), button)
         type(text, fresh = true)
         // Many apps show what they find at once, and take no enter.
         val screen = look()
         if (screen.sendButton == null) fieldOf(screen).enter()
-        pause(SETTLE)
     }
 
     private fun typedIn(screen: Screen, field: Element) = if (chats.isEmpty(screen)) "" else field.typed
@@ -276,11 +291,11 @@ class Hands(
         if (chats.isChat(app) && text.isBlank()) cannot(R.string.nothing_to_send)
         return Question(context.getString(R.string.sending_to, to ?: nameOf(app))) {
             // Only what was agreed to: the same words to the same person.
-            val now = until(LOOKING) { it.app == app && it.sendButton != null }
+            val now = until(patience) { it.app == app && it.sendButton != null }
             if (now == null || now.field?.typed.orEmpty() != text || chats.title(now) != to) cannot(R.string.changed)
             click(now.sendButton!!)
             lastTyped = ""
-            val isGone = text.isBlank() || until(LOOKING) { it.field?.typed != text } != null
+            val isGone = text.isBlank() || until(patience) { it.field?.typed != text } != null
             if (!isGone) cannot(R.string.maybe_not_sent)
         }
     }
@@ -309,7 +324,7 @@ class Hands(
         var found = labelled(screen, name)
         if (found.isEmpty()) {
             // The page may still be opening.
-            until(LOOKING) { labelled(it, name).isNotEmpty() } ?: cannot(R.string.cannot_find, name)
+            until(patience) { labelled(it, name).isNotEmpty() } ?: cannot(R.string.cannot_find, name)
             screen = look()
             found = labelled(screen, name).ifEmpty { cannot(R.string.cannot_find, name) }
         }
@@ -378,10 +393,14 @@ class Hands(
     }
 
     companion object {
-        const val SETTLE = 400L
+        private const val SETTLE = 400L
+        /** Longest waits for a page to change, and to stand still. */
+        private const val UNCHANGED = 500L
+        private const val SLOWEST = 1_200L
         const val LOOKING = 2_000L
+        const val HURRIED = 700L
         const val OPENING = 5_000L
-        private const val LOOK_AGAIN = 200L
+        private const val LOOK_AGAIN = 100L
         private const val BETWEEN_PRESSES = 500L
         private const val LOADING = 1_500L
         private const val SWIPING = 400L

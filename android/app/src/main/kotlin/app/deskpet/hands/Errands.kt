@@ -105,13 +105,15 @@ class Errands(
         current = started
         if (started != round) return
         val hands = hands(::pause) ?: return tell(started, report::onNotAllowed)
-        hands.settle(opened)
+        hands.patience = if (rescue == null) Hands.LOOKING else Hands.HURRIED
+        if (opened != null) hands.settle(opened)
         if (agreed != null) {
             agreed.act()
             if (agreed.isMessage) tell(started, report::onSent)
-            pause(Hands.SETTLE)
+            if (steps.isNotEmpty()) hands.settle()
         }
         steps.forEachIndexed { i, step ->
+            if (i > 0 && steps[i - 1] !is Step.Do) hands.settle()
             var left = steps.drop(i + 1)
             val question = try {
                 carryOut(hands, step, started)
@@ -135,7 +137,7 @@ class Errands(
         when (step) {
             is Step.Do -> {
                 tell(started, step.act)
-                hands.settle(step.opens)
+                if (step.opens != null) hands.settle(step.opens)
             }
             is Step.Find -> hands.find(step.text)
             is Step.Close -> hands.close(step.app, step.name)
