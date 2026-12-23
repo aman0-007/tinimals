@@ -36,6 +36,8 @@ pub enum Request {
     TellTime,
     TellBattery,
     TellWeather,
+    /// The same, somewhere else.
+    WeatherIn(String),
     Music(Music),
     Launch(Launch),
     /// Things to do in the app that is open, in this order.
@@ -267,6 +269,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     let spoken = words.concat();
     answer(&words)
         .or_else(|| touch::dictation(raw).map(Request::Touch))
+        .or_else(|| launch::weather_in(raw).map(|place| place.map_or(Request::TellWeather, Request::WeatherIn)))
         .or_else(|| close_app(&words, apps, SURE))
         .or_else(|| phrase(&words, SURE))
         .or_else(|| touch::scroll(&words).map(|t| Request::Touch(vec![t])))

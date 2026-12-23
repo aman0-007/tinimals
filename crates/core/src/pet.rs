@@ -53,6 +53,10 @@ pub enum State {
     Peek,
     /// Looking up, all ears: at a coin in the air, or listening.
     Watch,
+    /// Hand on its chin.
+    Think,
+    /// On its feet for the user.
+    Work,
     /// Holding up a small camera, and the moment it flashes.
     Aim,
     Snap,
@@ -80,6 +84,8 @@ impl State {
             State::Tired => "tired",
             State::Peek => "peek",
             State::Watch => "watch",
+            State::Think => "groom",
+            State::Work => "run",
             State::Aim => "aim",
             State::Snap => "snap",
             State::Sleep => "sleep",

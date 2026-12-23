@@ -44,6 +44,8 @@ pub enum Command {
     Music { on: bool },
     /// The weather outside now; null to forget it.
     Weather { now: Option<Weather> },
+    /// The weather somewhere else.
+    Visit { now: Weather },
     Flashlight { on: bool },
     /// Words heard so far; null when the microphone is off.
     Listen { words: Option<String> },
@@ -53,8 +55,10 @@ pub enum Command {
     Session { on: bool },
     /// Versions of a finished sentence, and the names of the apps it may ask for.
     Obey { texts: Vec<String>, apps: Vec<String> },
-    /// Still doing what was asked.
-    Working { on: bool },
+    /// Whether somebody smarter is being asked.
+    Ponder { on: bool },
+    /// What the app is busy with, or null once it is done.
+    Task { text: Option<String> },
     /// Whether there are numbers on the screen to choose from.
     Numbers { on: bool },
     /// Whether `text` is a whole request that need not wait for more words.
@@ -229,6 +233,7 @@ impl Session {
             Command::Trick => c.perform(Move::Signature),
             Command::Greet => c.greet(),
             Command::Music { on } => c.set_music(on),
+            Command::Visit { now: weather } => c.visit(weather),
             Command::Weather { now: weather } => c.set_weather(weather, now),
             Command::FlipCoin => c.flip_coin(),
             Command::Flashlight { on } => c.set_flashlight(on),
@@ -236,7 +241,8 @@ impl Session {
             Command::Think => c.think(),
             Command::Session { on } => c.set_session(on),
             Command::Obey { texts, apps } => reply.deeds = c.obey(&texts, &apps, now),
-            Command::Working { on } => c.set_working(on),
+            Command::Ponder { on } => c.ponder(on),
+            Command::Task { text } => c.set_task(text),
             Command::Numbers { on } => c.set_numbers(on),
             Command::IsSure { texts, apps } => reply.yes = Some(c.is_sure(&texts, &apps, now)),
             Command::IsClear { text } => reply.yes = Some(is_clear(&text)),

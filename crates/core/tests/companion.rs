@@ -225,7 +225,8 @@ fn listens_then_obeys() {
     let mut c = companion();
     let apps = ["Camera".to_string(), "WhatsApp".to_string()];
     c.listen(Some(String::new()));
-    assert_eq!((c.pet.state(), c.speech(&NOW)), (State::Watch, Some(Speech::Say("Listening...".into()))));
+    assert_eq!((c.pet.state(), c.speech(&NOW)), (State::Watch, None));
+    assert_eq!(sign(&c), Some(Scene::Listening));
     c.listen(Some("open what".into()));
     assert_eq!(c.speech(&NOW), Some(Speech::Say("open what...".into())));
     assert_eq!(c.obey(&["open whats app".to_string()], &apps, &NOW), vec![Deed::OpenApp(1)]);
@@ -317,14 +318,14 @@ fn a_session_goes_on_until_it_is_stopped() {
     let mut c = companion();
     assert_eq!(c.obey(&["start listening".to_string()], &[], &NOW), vec![Deed::Session(true)]);
     c.set_session(true);
-    assert_eq!(c.speech(&NOW), Some(Speech::Say("Listening...".into())));
+    assert_eq!((c.speech(&NOW), sign(&c)), (None, Some(Scene::Listening)));
     assert_eq!(c.obey(&["scroll down and go back".to_string()], &[], &NOW).len(), 2);
     c.obey(&["bla bla".to_string()], &[], &NOW);
     assert_eq!(c.speech(&NOW), Some(Speech::Say("I heard \"bla bla\"".into())));
     for i in 0..400 {
         c.advance(0.1, &later(i / 10), true);
     }
-    assert_eq!(c.speech(&NOW), Some(Speech::Say("Listening...".into())));
+    assert_eq!((c.speech(&NOW), sign(&c)), (None, Some(Scene::Listening)));
     assert_eq!(c.pet.state(), State::Watch, "keeps listening instead of walking away");
     assert_eq!(c.obey(&["stop listening".to_string()], &[], &NOW), vec![Deed::Session(false)]);
 }
@@ -402,8 +403,8 @@ fn asks_what_was_meant_and_remembers_it() {
 fn listens_on_while_it_works() {
     let mut c = companion();
     c.set_session(true);
-    c.set_working(true);
-    assert_eq!(c.speech(&NOW), Some(Speech::Say("On it! Keep talking...".into())));
+    c.set_task(Some("Opening Maps".into()));
+    assert_eq!((c.speech(&NOW), sign(&c)), (Some(Speech::Ticker("Opening Maps".into())), Some(Scene::Working)));
     c.listen(Some("scroll".into()));
     assert_eq!(c.speech(&NOW), Some(Speech::Say("scroll...".into())), "words come first");
     let maps = ["Maps".to_owned()];
@@ -553,4 +554,70 @@ fn knows_what_it_does_not_know() {
         assert_eq!(c.is_sure(&[text.to_owned()], &apps, &NOW), sure, "{text:?}");
     }
     assert!(c.obey(&["hey fox".to_owned()], &apps, &NOW).is_empty());
+}
+
+/// The picture above the pet.
+fn sign(c: &Companion) -> Option<Scene> {
+    let row = c.sky(&NOW)? / 4;
+    [Scene::Notes, Scene::Listening, Scene::Thinking, Scene::Working].into_iter().find(|s| *s as usize == row)
+}
+
+#[test]
+fn shows_what_it_does_in_pictures_and_keeps_the_bubble_for_the_timer() {
+    let c = &mut companion();
+    c.set_session(true);
+    c.obey(&["set a timer for 5 minutes".to_owned()], &[], &NOW);
+    run(c, 0, 10);
+    let is_timer = |c: &Companion| matches!(c.speech(&later(10)), Some(Speech::Ticker(t)) if t.starts_with("4:"));
+    assert!(is_timer(c), "{:?}", c.speech(&later(10)));
+    assert_eq!((sign(c), c.pet.state()), (Some(Scene::Listening), State::Watch));
+    c.think();
+    assert_eq!(sign(c), Some(Scene::Listening), "a noise is nothing to think about");
+    c.listen(Some("it is dark".into()));
+    c.think();
+    assert_eq!(c.speech(&later(10)), Some(Speech::Say("it is dark".into())));
+    run(c, 10, 11);
+    assert_eq!((sign(c), c.pet.state()), (Some(Scene::Thinking), State::Think));
+    c.listen(Some(String::new()));
+    assert!(is_timer(c), "nothing is left of words that came to nothing");
+    c.ponder(true);
+    assert_eq!(sign(c), Some(Scene::Thinking));
+    c.ponder(false);
+    c.set_task(Some("Writing".into()));
+    run(c, 11, 12);
+    assert_eq!((c.speech(&later(12)), c.pet.state()), (Some(Speech::Ticker("Writing".into())), State::Work));
+    c.set_task(None);
+    c.set_session(false);
+    run(c, 12, 15);
+    assert_eq!(sign(c), None);
+    assert!(!matches!(c.pet.state(), State::Work | State::Think | State::Watch));
+}
+
+#[test]
+fn stays_awake_at_night_while_it_listens() {
+    let night = Clock { unix: NOW.unix + 10 * 3600, ..NOW };
+    let mut c = Companion::new(fox(), Memory::default(), 7, &night);
+    c.set_screen(phone(), 5.0);
+    let pass = |c: &mut Companion| (0..300).for_each(|_| { c.advance(0.1, &night, true); });
+    c.set_session(true);
+    c.obey(&["what time is it".to_owned()], &[], &night);
+    pass(&mut c);
+    assert_eq!(c.pet.state(), State::Watch);
+    c.obey(&["go to sleep".to_owned()], &[], &night);
+    pass(&mut c);
+    assert_eq!(c.pet.state(), State::Sleep);
+}
+
+#[test]
+fn visits_the_weather_of_other_places() {
+    let c = &mut companion();
+    c.set_session(true);
+    assert_eq!(c.obey(&["what's the weather in the Amazon rainforest".to_owned()], &[], &NOW), vec![Deed::Weather("Amazon rainforest".into())]);
+    let rain = Weather { place: "Amazon rainforest".into(), ..weather(63, true, 27.0).unwrap() };
+    c.visit(rain);
+    run(c, 0, 1);
+    assert_eq!(c.speech(&NOW), Some(Speech::Say("It's 27\u{b0}C and raining in Amazon rainforest".into())));
+    assert_eq!((c.sky(&NOW).map(|cell| cell / 4), c.outfit(&NOW)), (Some(Scene::Rain as usize), Some(Outfit::RainHat)));
+    run(c, 1, 14);
+    assert_eq!((sign(c), c.outfit(&NOW)), (Some(Scene::Listening), Some(Outfit::SantaHat)), "back home");
 }

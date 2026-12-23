@@ -11,8 +11,8 @@ import app.deskpet.core.Touch
 /** Why something was not done, in words for the user. */
 class CannotDo(message: String) : Exception(message)
 
-/** Has to be answered with yes before [act] happens. */
-class Question(val text: String, val act: () -> Unit)
+/** Something is about to be sent to [to], by [act], unless the user stops it. */
+class Question(val to: String, val act: () -> Unit)
 
 /** A numbered thing that can be tapped. */
 class Mark(val number: Int, val area: Area)
@@ -37,7 +37,7 @@ class Hands(
     private var marked = emptyList<Element>()
     private var lastTyped = ""
 
-    /** Returns a question if the user has to agree first. */
+    /** Returns a question if the user may want to stop it first. */
     fun perform(touch: Touch): Question? {
         uncover()
         val before = marked
@@ -226,8 +226,7 @@ class Hands(
         val app = screen.app
         val to = chats.title(screen)
         if (chats.isChat(app) && text.isBlank()) cannot(R.string.nothing_to_send)
-        val question = context.getString(R.string.send_to, to ?: nameOf(app)) + if (text.isBlank()) "" else "\n“$text”"
-        return Question(question) {
+        return Question(to ?: nameOf(app)) {
             // Only what was agreed to: the same words to the same person.
             val now = until(LOOKING) { it.app == app && it.sendButton != null }
             if (now == null || now.field?.typed.orEmpty() != text || chats.title(now) != to) cannot(R.string.changed)

@@ -110,7 +110,6 @@
     <string name="mind_wrong_key">Gemini doesn\'t accept this key. Copy it once more from Google AI Studio</string>
     <string name="mind_busy">Gemini is busy, or today\'s free share is used up. Your pet uses its own rules until then</string>
     <string name="mind_offline">I couldn\'t reach Gemini. Is the internet on?</string>
-    <string name="mind_thinking">Let me think…</string>
     <string name="session_over">OK, I stopped listening</string>
 
     <!-- Using other apps -->
@@ -118,7 +117,7 @@
     <string name="hands_service">Tinimals: use apps by voice</string>
     <string name="hands_summary">Lets your pet scroll, tap and type when you ask it to</string>
     <string name="hands_description">When you ask it to, your pet reads what is on the screen and scrolls, taps or types in the app that is open. It looks only when you ask for something, keeps nothing and sends nothing anywhere. It stays out of payment apps, banks and passwords.</string>
-    <string name="hands_help">Your pet can scroll, tap, type and use WhatsApp for you. For that it has to see and touch the app that is open, and it does so only when you ask. It always asks before it sends a message, and stays out of payment apps, banks and passwords. Some bank apps refuse to open while this is on.</string>
+    <string name="hands_help">Your pet can scroll, tap, type and use WhatsApp for you. For that it has to see and touch the app that is open, and it does so only when you ask. Before it sends a message, it gives you a few seconds to check and stop it. It stays out of payment apps, banks and passwords. Some bank apps refuse to open while this is on.</string>
     <string name="hands_allow">See and touch other apps</string>
     <string name="hands_greyed">Can\'t switch it on? Open App info, tap ⋮ at the top and choose \"Allow restricted settings\"</string>
     <string name="hands_contacts">Find people in my contacts</string>
@@ -128,7 +127,22 @@
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="hands_off">Open my app and switch on \"See and touch other apps\" first</string>
-    <string name="send_to">Send to %1$s?</string>
+    <string name="sending">Please check it. Sending to %1$s in %2$d…</string>
+    <string name="dont_send">Don\'t send</string>
+    <string name="task">On it</string>
+    <string name="task_open">Opening %1$s</string>
+    <string name="task_find">Searching for %1$s</string>
+    <string name="task_close">Closing %1$s</string>
+    <string name="task_close_this">Closing it</string>
+    <string name="task_chat">Opening the chat with %1$s</string>
+    <string name="task_write">Writing</string>
+    <string name="task_scroll">Scrolling</string>
+    <string name="task_tap">Tapping %1$s</string>
+    <string name="task_read">Reading</string>
+    <string name="task_weather">Looking at the sky in %1$s</string>
+    <string name="no_such_place">I don\'t know where %1$s is</string>
+    <string name="no_weather">I couldn\'t find out the weather in %1$s. Try again later?</string>
+    <string name="task_send">Getting ready to send</string>
     <string name="sent">Sent!</string>
     <string name="not_sent">OK, I didn\'t send it</string>
     <string name="maybe_not_sent">I pressed send, but please check it</string>

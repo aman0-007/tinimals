@@ -68,6 +68,9 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **A smart mind, if you like:** with your own free Gemini key, it also understands "it is so dark in here", plans several steps and
   answers questions. Only what it does not understand by itself is sent to Google, as text; with a free key, Google may use that to
   improve its products. The key stays on your phone.
+- **Pictures instead of words:** a microphone while it listens, a cloud of thought while it thinks, and a gear while it works. The text
+  above its head is for your timer, or for what it is doing.
+- **The weather anywhere:** "what's the weather in the Amazon rainforest" puts it there for a moment, with an umbrella if it rains.
 - **In your own words:** "can you please open YouTube for me" works like "open YouTube". Pause in the middle, and it waits for the rest.
   Say "scroll down three times" to repeat something, or just "three" while it shows numbers.
 - **Several things in a row:** say "start listening" (or hold the pet and choose it). The pet puts on a headset and takes one
@@ -103,9 +106,10 @@ opening chats more reliable.
 | "type I'm on my way", "delete that", "press enter" | Types into the open field. |
 | "change texting to testing" | Corrects a misheard word. |
 | "open Rahul's chat", "read the last message" | In WhatsApp. |
-| "send", or "message Rahul saying I'm late" | Asks first, and sends only after a yes. |
+| "send", or "message Rahul saying I'm late" | Shows "Please check it" and counts down five seconds, then sends. |
 
-- It never sends anything without a yes, and only if the chat and the words are still the same.
+- Before it sends, say "no" or "stop", ask for anything else, or tap "Don't send", and it won't. It waits while you speak, sends only
+  if the chat and the words are still the same, and never with the screen off.
 - If two people fit a name, it asks for the full name.
 - It does nothing in payment apps, banks and Android's permission questions, or while a password field is on the screen, and
   presses no button that pays. It recognises these by name, so stay careful with apps it may not know.

@@ -115,7 +115,7 @@ class PetOverlay(
         window.show(pet.left, pet.top, pet.width, pet.height)
         view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.wears)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
-        val isAsking = ask.show(brain.question, pet, screen)
+        val isAsking = ask.show(brain.question, pet, screen, canOnlyStop = brain.isSending)
         // One thing at a time above its head.
         val hasRoom = petAndCoin == pet && !isAsking
         val everything = sky.show(if (hasRoom) brain.picture.sky else -1, scale, petAndCoin, screen)

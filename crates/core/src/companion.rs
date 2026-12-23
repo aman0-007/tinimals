@@ -4,7 +4,7 @@
 
 use crate::launch::{Launch, Music};
 use crate::since::Since;
-use crate::sky::{Sky, Weather};
+use crate::sky::{Scene, Sky, Weather, VISIT};
 use crate::toss::Toss;
 use crate::touch::Touch;
 use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand_any, Request};
@@ -87,6 +87,8 @@ pub enum Deed {
     Touch(Touch),
     Music(Music),
     Launch(Launch),
+    /// Look up the weather there, and `visit` it.
+    Weather(String),
     Session(bool),
     Answer(bool),
     /// Ask this, and pass on the yes or no.
@@ -115,9 +117,13 @@ pub struct Companion {
     /// Listens to one request after the other, wearing a headset.
     in_session: bool,
     /// Still doing what was asked, while it listens on.
-    is_working: bool,
+    task: Option<String>,
+    /// The user sent it to sleep, so it may even while it listens.
+    may_nap: bool,
     /// The user stopped talking, and the words are being worked out.
     is_thinking: bool,
+    /// Somebody smarter is being asked.
+    is_pondering: bool,
     /// What it asked "did you mean ...?" about, and when.
     guess: Option<Guess>,
     /// The beginning of a sentence, and when it was heard.
@@ -147,8 +153,10 @@ impl Companion {
             planner: memory.planner.clone(),
             diary: memory.diary.clone(),
             lessons: memory.lessons.clone(),
-            is_working: false,
+            task: None,
+            may_nap: false,
             is_thinking: false,
+            is_pondering: false,
             guess: None,
             begun: None,
             has_numbers: false,
@@ -357,8 +365,41 @@ impl Companion {
         self.hearing = words;
     }
 
+    /// The voice stopped. That is worth a thought only if it said something.
     pub fn think(&mut self) {
-        self.is_thinking = true;
+        self.is_thinking = self.hearing.as_ref().is_some_and(|words| !words.is_empty());
+    }
+
+    pub fn ponder(&mut self, on: bool) {
+        self.is_pondering = on;
+    }
+
+    /// What the pet does for the user now.
+    fn activity(&self) -> Option<Scene> {
+        if self.is_thinking || self.is_pondering {
+            Some(Scene::Thinking)
+        } else if self.task.is_some() {
+            Some(Scene::Working)
+        } else {
+            (self.hearing.is_some() || self.in_session).then_some(Scene::Listening)
+        }
+    }
+
+    /// Lets its body show what it is doing for the user.
+    fn act_out(&mut self) {
+        let state = self.pet.state();
+        let wanted = match self.activity() {
+            Some(Scene::Thinking) => State::Think,
+            Some(Scene::Working) => State::Work,
+            Some(_) => State::Watch,
+            None if matches!(state, State::Think | State::Work) => return self.pet.pose(State::Happy, 1.0),
+            None => return,
+        };
+        let is_free = matches!(state, State::Idle | State::Walk | State::Run | State::Sit | State::Watch | State::Think | State::Work)
+            || state == State::Sleep && !self.may_nap;
+        if is_free && state != wanted {
+            self.pet.pose(wanted, LISTENING);
+        }
     }
 
     pub fn set_session(&mut self, on: bool) {
@@ -368,9 +409,9 @@ impl Companion {
         self.pet.pose(if on { State::Watch } else { State::Happy }, if on { LISTENING } else { 1.0 });
     }
 
-    /// The app is busy with what was asked.
-    pub fn set_working(&mut self, on: bool) {
-        self.is_working = on;
+    /// What the app is busy with for the user, or None once it is done.
+    pub fn set_task(&mut self, task: Option<String>) {
+        self.task = task;
     }
 
     pub fn set_numbers(&mut self, on: bool) {
@@ -403,8 +444,21 @@ impl Companion {
         }
     }
 
+    /// Shows the weather of somewhere else for a moment, as if the pet was there.
+    pub fn visit(&mut self, weather: Weather) {
+        self.say(weather.describe());
+        self.sky.visit(weather);
+        self.pet.pose(State::Sit, VISIT);
+    }
+
     /// The cell of sky.png to show above the pet.
     pub fn sky(&self, now: &Clock) -> Option<usize> {
+        let activity = self.activity().filter(|_| self.pet.state() != State::Peek);
+        // The headset is enough to show that it listens on.
+        let is_quiet = activity == Some(Scene::Listening) && self.in_session && self.sky.shown(now.unix).is_some();
+        if let Some(scene) = activity.filter(|_| !is_quiet) {
+            return Some(self.sky.cell(scene));
+        }
         let is_seen = self.pet.state() != State::Peek && (self.hears_music() || !self.sky.has_music);
         self.sky.sprite(now.unix).filter(|_| is_seen)
     }
@@ -433,6 +487,7 @@ impl Companion {
     /// are versions of the same sentence, the likeliest first.
     pub fn obey(&mut self, texts: &[String], apps: &[String], now: &Clock) -> Vec<Deed> {
         let text = texts.first().map_or("", String::as_str);
+        self.may_nap = false;
         self.hearing = None;
         self.is_thinking = false;
         self.pet.pose(State::Happy, 1.0);
@@ -544,8 +599,8 @@ impl Companion {
         let is_asleep = self.pet.state() == State::Sleep;
         let weather = self.sky.weather(now.unix);
         // While the weather is in the picture, it goes before a festival.
-        let is_topic = !is_asleep && !self.sky.has_music && self.sky(now).is_some();
-        let for_now = weather.filter(|_| is_topic).and_then(Weather::outfit);
+        let is_seen = !is_asleep && self.pet.state() != State::Peek;
+        let for_now = self.sky.shown(now.unix).filter(|_| is_seen).and_then(Weather::outfit);
         for_now.or_else(|| outfit(now, is_asleep, weather))
     }
 
@@ -589,7 +644,10 @@ impl Companion {
             Request::FlipCoin => self.flip_coin(),
             Request::Pomodoro => self.toggle_pomodoro(now),
             Request::Stopwatch => self.toggle_stopwatch(now),
-            Request::Sleep => self.pet.sleep(&self.world),
+            Request::Sleep => {
+                self.may_nap = true;
+                self.pet.sleep(&self.world);
+            }
             Request::Wake => self.say("I'm awake!"),
             Request::Stop => {
                 self.dismiss();
@@ -600,6 +658,7 @@ impl Companion {
                 Some((percent, _)) => self.say(format!("Battery is at {percent}%")),
                 None => self.say("I can't tell"),
             },
+            Request::WeatherIn(place) => return vec![Deed::Weather(place)],
             Request::TellWeather => match self.sky.weather(now.unix).map(Weather::describe) {
                 Some(text) => {
                     self.sky.show();
@@ -636,17 +695,13 @@ impl Companion {
             return Some(Speech::Say(ring.text.clone()));
         }
         if let Some(words) = self.hearing.as_ref().filter(|w| !w.is_empty()) {
-            return Some(Speech::Say(if self.is_thinking { format!("{words}\nThinking...") } else { format!("{words}...") }));
-        }
-        if self.is_thinking && self.said.is_none() {
-            return Some(Speech::Say("Thinking...".into()));
+            return Some(Speech::Say(if self.is_thinking { words.clone() } else { format!("{words}...") }));
         }
         if let Some((text, _)) = &self.said {
             return Some(Speech::Say(text.clone()));
         }
-        if self.hearing.is_some() || self.in_session {
-            let busy = self.is_working && self.hearing.is_none();
-            return Some(Speech::Say(if busy { "On it! Keep talking..." } else { "Listening..." }.into()));
+        if let Some(task) = &self.task {
+            return Some(Speech::Ticker(task.clone()));
         }
         self.planner.ticker(now).map(Speech::Ticker)
     }
@@ -666,9 +721,7 @@ impl Companion {
         if visible {
             let before = self.pet.state();
             self.pet.update(dt, &self.world, &self.character);
-            if self.in_session && matches!(self.pet.state(), State::Idle | State::Walk | State::Run | State::Sit) {
-                self.pet.pose(State::Watch, LISTENING);
-            }
+            self.act_out();
             let state = self.pet.state();
             let is_signature = |s| s == State::Do(Move::Signature);
             news.signature = is_signature(state) && !is_signature(self.shown);
@@ -755,8 +808,8 @@ impl Companion {
             let moving = Duration::from_secs_f32(1.0 / 30.0);
             wait = wait.min(if toss.is_moving() { moving } else { Duration::from_secs_f32(toss.left().max(0.001)) });
         }
-        if let Some(next) = self.sky(now).and_then(|_| self.sky.next_wake(now.unix)) {
-            wait = wait.min(next);
+        if self.sky(now).is_some() {
+            wait = wait.min(Sky::frame());
         }
         if self.lamp.is_some() {
             wait = wait.min(Duration::from_secs_f32(GLOW));

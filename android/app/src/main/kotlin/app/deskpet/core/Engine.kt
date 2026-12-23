@@ -60,6 +60,8 @@ data class Status(
 /** Something spoken that only the app can do. */
 sealed interface Deed {
     data class OpenApp(val index: Int) : Deed
+    /** Look up how the weather is there. */
+    data class Weather(val place: String) : Deed
     /** The same, or null for whichever is in front. */
     data class CloseApp(val index: Int?) : Deed
     data class Flashlight(val on: Boolean) : Deed
@@ -185,7 +187,8 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun setSession(on: Boolean) = run("session", "on" to on)
 
     /** Shows that it is still doing what was asked. */
-    fun setWorking(on: Boolean) = run("working", "on" to on)
+    fun ponder(on: Boolean) = run("ponder", "on" to on)
+    fun setTask(text: String?) = run("task", "text" to (text ?: JSONObject.NULL))
 
     /** There are numbers on the screen, so that a number alone means a tap. */
     fun setNumbers(on: Boolean) = run("numbers", "on" to on)
@@ -215,9 +218,13 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
     fun setMusic(on: Boolean) = run("music", "on" to on)
 
     /** The weather in the town called [place], or null to forget it. */
-    fun setWeather(now: Weather?, place: String) = run("weather", "now" to (now?.run {
+    fun setWeather(now: Weather?, place: String) = run("weather", "now" to (now?.json(place) ?: JSONObject.NULL))
+
+    /** Shows for a moment how the weather is in another [place]. */
+    fun visit(weather: Weather, place: String) = run("visit", "now" to weather.json(place))
+
+    private fun Weather.json(place: String) =
         JSONObject().put("code", code).put("is_day", isDay).put("celsius", celsius).put("wind", wind).put("place", place)
-    } ?: JSONObject.NULL))
 
     fun togglePomodoro() = run("toggle_pomodoro")
     fun toggleStopwatch() = run("toggle_stopwatch")
@@ -310,6 +317,7 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("touch") -> Deed.Use(readTouch(json.getJSONObject("touch")))
     json is JSONObject && json.has("music") -> Deed.Play(Music.valueOf(json.getString("music").uppercase()))
     json is JSONObject && json.has("launch") -> Deed.Open(readLaunch(json.getJSONObject("launch")))
+    json is JSONObject && json.has("weather") -> Deed.Weather(json.getString("weather"))
     json is JSONObject && json.has("session") -> Deed.Session(json.getBoolean("session"))
     json is JSONObject && json.has("ask") -> Deed.Ask(json.getString("ask"))
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))

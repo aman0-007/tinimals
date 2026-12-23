@@ -6,7 +6,7 @@ import java.util.concurrent.Executor
 /** One part of what the user asked for. */
 sealed interface Step {
     /** Something the pet does itself. [opens] is the app that comes to the front, if any. */
-    class Do(val opens: String? = null, val act: () -> Unit) : Step
+    class Do(val opens: String? = null, val name: String? = null, val act: () -> Unit) : Step
     class Use(val touch: Touch) : Step
     /** Searches in the app that is open. */
     class Find(val text: String) : Step
@@ -16,7 +16,7 @@ sealed interface Step {
 
 /**
  * Works through what was asked, one step after the other, and waits for a yes
- * where one is needed. Call it from the main thread; [report] is called there.
+ * before anything is sent. Call it from the main thread; [report] is called there.
  */
 class Errands(
     /** Null while the user has not allowed it. */
@@ -27,13 +27,13 @@ class Errands(
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) {
     interface Report {
-        /** Null once there is nothing left to answer. */
-        fun onQuestion(text: String?)
+        /** Something waits to be sent [to] somebody, or null once it does not. */
+        fun onQuestion(to: String?)
         fun onFailure(text: String)
         fun onNotAllowed()
         fun onSent()
-        /** Whether something is still being done. */
-        fun onWorking(on: Boolean)
+        /** What is being done now, or null once everything is. */
+        fun onStep(step: Step?)
     }
 
     private class Stopped : RuntimeException()
@@ -79,7 +79,7 @@ class Errands(
 
     private fun run(steps: List<Step>, opened: String?, agreed: Question? = null) {
         val started = round
-        if (running++ == 0) report.onWorking(true)
+        if (running++ == 0) report.onStep(steps.firstOrNull())
         worker.execute {
             try {
                 work(steps, opened, agreed, started)
@@ -88,7 +88,7 @@ class Errands(
             } catch (_: Stopped) {
                 // The user knows.
             } finally {
-                main.execute { if (--running == 0) report.onWorking(false) }
+                main.execute { if (--running == 0) report.onStep(null) }
             }
         }
     }
@@ -104,6 +104,7 @@ class Errands(
         }
         steps.forEachIndexed { i, step ->
             pause(0)
+            tell(started) { report.onStep(step) }
             when (step) {
                 is Step.Do -> {
                     tell(started, step.act)
@@ -114,7 +115,7 @@ class Errands(
                 is Step.Use -> hands.perform(step.touch)?.let { question ->
                     return tell(started) {
                         pending = Pending(question, steps.drop(i + 1))
-                        report.onQuestion(question.text)
+                        report.onQuestion(question.to)
                     }
                 }
             }

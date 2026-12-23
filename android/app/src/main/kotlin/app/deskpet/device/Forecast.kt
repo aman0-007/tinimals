@@ -27,11 +27,18 @@ data class Weather(val code: Int, val isDay: Boolean, val celsius: Double, val w
  * key. It is told only the town. Every call waits for the internet, so it
  * belongs on a background thread; null means that it did not work.
  */
-class Forecast(private val read: (String) -> String = ::download) {
-    /** The place called [name], if there is one. */
-    fun find(name: String): Result<Place?> = ask("$TOWNS?count=1&language=en&format=json&name=${URLEncoder.encode(name.trim(), "UTF-8")}") {
-        val town = it.optJSONArray("results")?.optJSONObject(0)
-        town?.run { Place(getString("name"), getDouble("latitude"), getDouble("longitude")) }
+class Forecast(private val home: String = Locale.getDefault().country, private val read: (String) -> String = ::download) {
+    /** The place called [name], if there is one: rather in the user's country, or else the biggest. */
+    fun find(name: String): Result<Place?> = ask("$TOWNS?count=10&language=en&format=json&name=${URLEncoder.encode(name.trim(), "UTF-8")}") {
+        val all = it.optJSONArray("results")?.let { found -> List(found.length()) { i -> found.getJSONObject(i) } }.orEmpty()
+        val exact = all.filter { town -> town.getString("name").equals(name.trim(), ignoreCase = true) }.ifEmpty { all }
+        val isHome = { town: JSONObject -> town.optString("country_code") == home }
+        val town = exact.firstOrNull { town -> isHome(town) && town.optInt("population") >= TOWN } ?: exact.maxByOrNull { town -> town.optInt("population") }
+        town?.run {
+            // Whoever hears of a namesake far away should know.
+            val country = optString("country").takeIf { !isHome(this) && it.isNotEmpty() && it != getString("name") }
+            Place(listOfNotNull(getString("name"), country).joinToString(", "), getDouble("latitude"), getDouble("longitude"))
+        }
     }
 
     fun now(place: Place): Weather? {
@@ -54,6 +61,8 @@ class Forecast(private val read: (String) -> String = ::download) {
     private companion object {
         const val WEATHER = "https://api.open-meteo.com/v1/forecast"
         const val TOWNS = "https://geocoding-api.open-meteo.com/v1/search"
+        /** More people than in a village. */
+        const val TOWN = 10_000
         const val PATIENCE = 10_000
 
         fun download(url: String): String {
