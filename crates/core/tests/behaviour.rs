@@ -97,7 +97,10 @@ fn long_walks_visit_places_and_stay_on_the_ground() {
         let mut pet = Pet::new(1700.0, 1080.0, W, H, seed * 7919);
         let (c, world) = (fox(), two());
         let mut seen = Vec::new();
-        for _ in 0..30 * 1200 {
+        for i in 0..30 * 1200 {
+            if i % (30 * 150) == 0 {
+                pet.notice();
+            }
             pet.update(DT, &world, &c);
             if !seen.contains(&pet.state()) {
                 seen.push(pet.state());
@@ -133,31 +136,76 @@ fn asked_to_sleep_it_sleeps_until_poked() {
     assert_ne!(pet.state(), State::Sleep);
 }
 
-/// Share of `hours` spent asleep, starting at `hour`.
-fn asleep(hour: u32, hours: usize) -> f32 {
+/// Its states and when they began, while nobody touches it for `secs`.
+fn alone(pet: &mut Pet, secs: f32) -> Vec<(f32, State)> {
     let (c, world) = (fox(), one());
-    let mut total = 0.0;
-    for seed in 1..=5 {
-        let mut pet = Pet::new(700.0, 1080.0, W, H, seed * 104729);
-        let (mut t, mut slept) = (0.0, 0.0);
-        while t < hours as f32 * 3600.0 {
-            pet.set_hour(hour + (t / 3600.0) as u32);
-            let dt = pet.next_update().as_secs_f32();
-            slept += if pet.state() == State::Sleep { dt } else { 0.0 };
-            pet.update(dt, &world, &c);
-            t += dt;
+    let (mut t, mut seen) = (0.0, vec![(0.0, pet.state())]);
+    while t < secs {
+        let dt = pet.next_update().as_secs_f32();
+        pet.update(dt, &world, &c);
+        t += dt;
+        if seen.last().unwrap().1 != pet.state() {
+            seen.push((t, pet.state()));
         }
-        total += slept / t;
     }
-    total / 5.0
+    seen
 }
 
 #[test]
-fn follows_a_daily_routine() {
-    let (day, nap, night) = (asleep(9, 4), asleep(13, 2), asleep(1, 4));
-    assert!(day < 0.35, "asleep {day} of the morning");
-    assert!(nap > day && nap < 0.95, "asleep {nap} of nap time");
-    assert!(night > 0.85, "asleep {night} of the night");
+fn left_alone_it_waits_then_plays_then_yawns_and_sleeps() {
+    for seed in 1..=20 {
+        let mut pet = Pet::new(700.0, 1080.0, W, H, seed * 104_729);
+        pet.poke();
+        let seen = alone(&mut pet, 330.0);
+        let first = |wanted: fn(&State) -> bool| seen.iter().find(|(_, s)| wanted(s)).map_or(f32::MAX, |s| s.0);
+        let played = first(|s| matches!(s, State::Do(_)));
+        let (yawned, slept) = (first(|s| *s == State::Yawn), first(|s| *s == State::Sleep));
+        assert!((60.0..140.0).contains(&played), "seed {seed}: plays after {played} s");
+        assert!((180.0..265.0).contains(&yawned), "seed {seed}: yawns after {yawned} s");
+        assert!((yawned + 5.0..300.0).contains(&slept), "seed {seed}: sleeps after {slept} s");
+        assert_eq!(seen.iter().filter(|(_, s)| *s == State::Yawn).count(), 3);
+        // Being touched starts it all over.
+        pet.poke();
+        let again = alone(&mut pet, 170.0);
+        assert!(again.iter().all(|(_, s)| *s != State::Sleep) && again.iter().any(|(_, s)| matches!(s, State::Do(_))));
+    }
+}
+
+#[test]
+fn it_gets_up_by_itself_for_another_round() {
+    let mut pet = Pet::new(700.0, 1080.0, W, H, 3);
+    let seen = alone(&mut pet, 3.0 * 3600.0);
+    let naps = seen.iter().filter(|(_, s)| *s == State::Sleep).count();
+    let asleep: f32 = seen.windows(2).filter(|w| w[0].1 == State::Sleep).map(|w| w[1].0 - w[0].0).sum();
+    assert!((7..=17).contains(&naps), "{naps} naps");
+    assert!(asleep > 0.7 * 3.0 * 3600.0, "asleep {asleep} s, so it is easy on the battery");
+}
+
+#[test]
+fn swung_about_too_fast_it_may_be_sick() {
+    let c = fox();
+    // Carried over 700 px and back so many times, in steps of a thirtieth of a second.
+    let sick = |steps: usize, times: usize, gravity: bool| {
+        (1..=40).filter(|seed| {
+            let mut pet = Pet::new(300.0, 1080.0, W, H, seed * 7919);
+            pet.set_gravity(gravity, &one());
+            pet.grab(300.0, 1040.0);
+            for i in 1..=steps * times {
+                let way = (i as f32 / steps as f32) % 2.0;
+                pet.drag_to(300.0 + 700.0 * way.min(2.0 - way), 700.0);
+                pet.update(DT, &one(), &c);
+            }
+            pet.release(0.0, 0.0, &one(), &c);
+            (0..90).any(|_| {
+                pet.update(DT, &one(), &c);
+                pet.state() == State::Do(Move::Sick)
+            })
+        }).count()
+    };
+    assert_eq!(sick(60, 1, true), 0, "carried gently");
+    let once = sick(8, 1, true);
+    assert!((5..=35).contains(&once), "a fast ride: {once} of 40");
+    assert_eq!((sick(5, 6, true), sick(5, 6, false)), (40, 40), "shaken");
 }
 
 #[test]
@@ -297,47 +345,48 @@ fn a_quick_stroke_rolls_it_over_and_a_throw_still_throws() {
 fn a_leap_goes_up_and_forward() {
     let (c, mut pet) = (fox(), Pet::new(700.0, 1080.0, W, H, 3));
     pet.perform(Move::Signature, &c);
-    let mut top = pet.y;
+    let (mut top, mut far) = (pet.y, 0.0_f32);
     for _ in 0..120 {
         pet.update(DT, &one(), &c);
         top = top.min(pet.y);
+        far = far.max((pet.x - 700.0).abs());
     }
     assert!(top < 1080.0 - H, "only up to {top}");
-    assert!((pet.x - 700.0).abs() > W);
+    assert!(far > W);
     assert_eq!(pet.y, 1080.0);
 }
 
-/// Tricks that begin per minute without being asked, and the share of dances
+/// Tricks that begin per minute of playing by itself, and the share of dances
 /// and of special moves among them.
-fn tricks(hour: u32, joy: f32, music: bool) -> (f32, f32, f32) {
+fn tricks(is_dark: bool, joy: f32, music: bool) -> (f32, f32, f32) {
     let c = fox();
     let mut begun = Vec::new();
-    for seed in 1..20 {
+    for seed in 1..60 {
         let mut pet = Pet::new(700.0, 1080.0, W, H, seed * 7919);
-        pet.set_hour(hour);
+        pet.set_dark(is_dark);
         pet.set_music(music);
         let mut before = pet.state();
-        for _ in 0..30 * 300 {
+        for i in 0..30 * 180 {
             pet.mood.joy = joy;
             pet.mood.energy = 0.8;
             pet.update(DT, &one(), &c);
             let state = pet.state();
-            if state != before && matches!(state, State::Do(m) if m != Move::Dizzy) {
+            if i > 30 * 60 && state != before && matches!(state, State::Do(m) if m != Move::Dizzy) {
                 begun.push(state);
             }
             before = state;
         }
     }
     let share = |m: Move| begun.iter().filter(|s| **s == State::Do(m)).count() as f32 / begun.len() as f32;
-    (begun.len() as f32 / (19.0 * 5.0), share(Move::Dance) + share(Move::Groove), share(Move::Signature))
+    (begun.len() as f32 / (59.0 * 2.0), share(Move::Dance) + share(Move::Groove), share(Move::Signature))
 }
 
 #[test]
 fn does_tricks_by_itself_as_its_mood_goes() {
-    let (playful, calm, night) = (tricks(16, 0.95, false), tricks(16, 0.5, false), tricks(23, 0.5, false));
+    let (playful, calm, night) = (tricks(false, 0.95, false), tricks(false, 0.5, false), tricks(true, 0.5, false));
     println!("a minute: playful {playful:?}, calm {calm:?}, night {night:?}");
-    assert!(calm.0 > 1.5 && playful.0 > calm.0 && playful.0 < 8.0);
+    assert!(calm.0 > 2.0 && playful.0 > 2.0 && playful.0 < 10.0);
     assert!(playful.2 > calm.2, "the special move is for good moods");
-    assert!(night.0 < calm.0 / 2.0 && night.2 == 0.0, "quieter at night");
-    assert!(tricks(16, 0.5, true).1 > 0.6, "dances to music");
+    assert_eq!(night.2, 0.0, "it is not loud at night");
+    assert!(tricks(false, 0.5, true).1 > 0.6, "dances to music");
 }

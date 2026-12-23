@@ -1,10 +1,10 @@
 //! What the pet wears: a nightcap in bed, something for the festivals, and
-//! otherwise what suits the weather.
+//! otherwise what suits the weather and the season.
 
-use crate::clock::{date_from_days, days_from_date};
-use crate::{Clock, Weather};
+use crate::season::Air;
+use crate::{Clock, Festival, Season, Weather};
 
-/// In the order of the blocks in clothes.png.
+/// The number of its sheet in the folder of each character, such as clothes1.png.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Outfit {
     Nightcap = 1,
@@ -18,41 +18,33 @@ pub enum Outfit {
     Scarf,
     /// With sunglasses.
     SunHat,
+    /// Goes with any of the others.
+    Sweater,
 }
 
-/// Holi and Diwali follow the moon: (year, month and day of each).
-const FESTIVALS: [(i64, (i64, i64), (i64, i64)); 10] = [
-    (2026, (3, 4), (11, 8)),
-    (2027, (3, 22), (10, 29)),
-    (2028, (3, 11), (10, 17)),
-    (2029, (3, 1), (11, 5)),
-    (2030, (3, 20), (10, 26)),
-    (2031, (3, 9), (11, 14)),
-    (2032, (3, 27), (11, 2)),
-    (2033, (3, 16), (10, 22)),
-    (2034, (3, 5), (11, 10)),
-    (2035, (3, 24), (10, 30)),
-];
-
+/// What it has on, besides a sweater.
 pub fn outfit(now: &Clock, is_asleep: bool, weather: Option<&Weather>) -> Option<Outfit> {
-    let today = now.day();
-    let (year, month, day) = date_from_days(today);
     if is_asleep && !(7..21).contains(&now.hour()) {
         return Some(Outfit::Nightcap);
     }
-    if month == 12 && (20..=26).contains(&day) {
-        return Some(Outfit::SantaHat);
+    match Festival::at(now) {
+        Some(Festival::Christmas) => return Some(Outfit::SantaHat),
+        Some(Festival::Holi) => return Some(Outfit::Colours),
+        Some(Festival::Diwali) => return Some(Outfit::Lamps),
+        _ if is_asleep => return None,
+        _ => {}
     }
-    festival(year, today).or_else(|| weather.filter(|_| !is_asleep)?.outfit())
+    let is_sunny = weather.is_none() && Season::at(now) == Season::Summer && (10..17).contains(&now.hour());
+    weather.map_or_else(|| (is_sunny && feels_like_it(now)).then_some(Outfit::SunHat), Weather::outfit)
 }
 
-fn festival(year: i64, today: i64) -> Option<Outfit> {
-    let (_, holi, diwali) = FESTIVALS.iter().find(|f| f.0 == year)?;
-    // The day before and after too, as calendars differ by a day.
-    let is_near = |(m, d): (i64, i64)| days_from_date(year, m, d).is_some_and(|at| (at - today).abs() <= 1);
-    if is_near(*holi) {
-        Some(Outfit::Colours)
-    } else {
-        is_near(*diwali).then_some(Outfit::Lamps)
-    }
+/// Whether it wears a sweater, which it does on some of the cold days' hours.
+pub fn sweater(now: &Clock, weather: Option<&Weather>) -> Option<Outfit> {
+    let is_cold = matches!(Air::at(Season::at(now), weather), Air::Cold | Air::Snowy);
+    (is_cold && feels_like_it(now)).then_some(Outfit::Sweater)
+}
+
+/// It changes its clothes every few hours, two times out of three into these.
+fn feels_like_it(now: &Clock) -> bool {
+    (now.day() + i64::from(now.hour() / 3)).rem_euclid(3) != 0
 }

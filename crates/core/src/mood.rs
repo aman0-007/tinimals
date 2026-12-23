@@ -1,54 +1,8 @@
-//! How the pet feels, and how its day is laid out.
+//! How the pet feels.
 
-use crate::Activity;
 use serde::{Deserialize, Serialize};
 
 const HOUR: f32 = 3600.0;
-
-/// The parts of the pet's day.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Routine {
-    Morning,
-    Exploring,
-    Nap,
-    Playtime,
-    Evening,
-    Night,
-}
-
-impl Routine {
-    pub fn at(hour: u32) -> Self {
-        match hour {
-            6..=8 => Routine::Morning,
-            9..=12 => Routine::Exploring,
-            13..=14 => Routine::Nap,
-            15..=18 => Routine::Playtime,
-            19..=21 => Routine::Evening,
-            _ => Routine::Night,
-        }
-    }
-
-    /// What the pet mostly does in this part of the day.
-    pub fn usual(self) -> Activity {
-        match self {
-            Routine::Night | Routine::Nap => Activity::Sleep,
-            Routine::Morning | Routine::Evening => Activity::Rest,
-            Routine::Exploring => Activity::Active,
-            Routine::Playtime => Activity::Play,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Routine::Morning => "Waking up",
-            Routine::Exploring => "Exploring",
-            Routine::Nap => "Nap time",
-            Routine::Playtime => "Playtime",
-            Routine::Evening => "Winding down",
-            Routine::Night => "Night sleep",
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Feeling {

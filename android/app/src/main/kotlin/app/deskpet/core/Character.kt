@@ -4,11 +4,12 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.util.LruCache
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** What the pet has on: the lamp's brightness, a headset, and the block of its [outfit] in clothes.png. 0 is nothing. */
-data class Wears(val lamp: Int = 0, val headset: Boolean = false, val outfit: Int = 0)
+/** What the pet has on: the lamp's brightness, a headset, and the numbers of its [outfit] and [sweater] in clothes*.png. 0 is nothing. */
+data class Wears(val lamp: Int = 0, val headset: Boolean = false, val outfit: Int = 0, val sweater: Int = 0)
 
 /** A character folder from the assets: its sprites, animations, clothes, coin and sound. */
 class Character(assets: AssetManager, id: String) {
@@ -30,8 +31,9 @@ class Character(assets: AssetManager, id: String) {
     /** The same cells as the body. */
     private val headset = SpriteSheet(assets.read("$id/headset.png"), cellWidth, cellHeight)
 
-    /** The same cells as the body, once for each outfit. */
-    private val clothes = SpriteSheet(assets.read("$id/clothes.png"), cellWidth, cellHeight)
+    /** By number, each with the same cells as the body. Only what is worn now stays in memory. */
+    private val clothes = LruCache<Int, SpriteSheet>(WORN_AT_ONCE)
+    private val readClothes = { number: Int -> SpriteSheet(assets.read("$id/clothes$number.png"), cellWidth, cellHeight) }
 
     /** The sound of its special move, as mono samples. */
     val signature: ShortArray by lazy {
@@ -50,7 +52,9 @@ class Character(assets: AssetManager, id: String) {
     /** Draws one cell to fill [to], with what the pet wears. */
     fun draw(canvas: Canvas, sprite: Int, flipped: Boolean, to: Rect, wears: Wears = Wears()) {
         body.draw(canvas, sprite, flipped, to)
-        if (wears.outfit > 0) clothes.draw(canvas, sprite + (wears.outfit - 1) * body.count, flipped, to)
+        for (number in intArrayOf(wears.sweater, wears.outfit)) {
+            if (number > 0) (clothes[number] ?: readClothes(number).also { clothes.put(number, it) }).draw(canvas, sprite, flipped, to)
+        }
         if (wears.headset) headset.draw(canvas, sprite, flipped, to)
         if (wears.lamp > 0) lamp.draw(canvas, sprite + (wears.lamp - 1) * body.count, flipped, to)
     }
@@ -61,6 +65,7 @@ class Character(assets: AssetManager, id: String) {
     }
 
     private companion object {
+        const val WORN_AT_ONCE = 2
         const val COIN_SIZE = 18
         const val WAV_HEADER = 44
     }

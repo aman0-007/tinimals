@@ -10,7 +10,7 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
 
 ![All ten pets doing their tricks](docs/tricks.png)
 
-- **A pet with a day of its own:** it walks, naps, plays and gets tired, and learns your usual day.
+- **A pet with a day of its own:** left alone for a minute it finds something to do, then it yawns and falls asleep until you or a new idea wakes it. It dresses and plays for the season, the weather and the festivals, and being swung about too fast upsets its stomach.
 - **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire, Rusty bounces
   on springs, Gizmo tries out gadgets, Tocky vanishes and turns up elsewhere, Pockets does magic, and Benny rides a skateboard, plays the guitar and drinks chai. They also snack, play, jump, and dance when music plays,
   all by themselves, more often in a good mood and seldom at night.
@@ -145,7 +145,7 @@ An animal is a folder in `characters` with:
 | `sheet.png` | All its poses in one picture, in cells of the same size. |
 | `lamp.png` | The same cells again with a headlamp, once for each of three brightnesses. |
 | `headset.png` | The same cells again with a headset. |
-| `clothes.png` | The same cells again with each outfit: nightcap, Santa hat, Holi colours, Diwali lamps. |
+| `clothes1.png` ... | The same cells again with each outfit: nightcap, Santa hat, Holi colours, Diwali lamps, rain hat, scarf, sun hat, sweater. |
 | `signature.wav` | The sound of its special move, made by `tools/make_sounds.py`. |
 | `coin.png` | Its coin in seven cells, turning from heads over the edge to tails. |
 
