@@ -513,14 +513,14 @@ fn a_number_alone_taps_only_while_numbers_are_shown() {
     assert_eq!(in_a_row(c, &[(20, "three"), (21, "the second one"), (22, "for")]), [tap("3"), tap("2"), tap("4")]);
 }
 
-/// Everything that Gemini is told it may ask for.
+/// Everything that Gemini is told it may ask for, but what needs a look at the screen, which the app does.
 #[test]
 fn knows_every_command_of_the_advisor() {
     let text = include_str!("../../../android/app/src/main/assets/advisor.txt");
     let forms = text.split("own words.").nth(1).unwrap().split("Rules:").next().unwrap();
     let apps = ["WhatsApp".to_owned(), "YouTube".to_owned()];
     let c = &mut companion();
-    for form in forms.lines().flat_map(|line| line.split(" / ")).filter(|f| !f.trim().is_empty()) {
+    for form in forms.lines().flat_map(|line| line.split(" / ")).filter(|f| !f.trim().is_empty() && !f.starts_with("on the screen:")) {
         let mut said = form.trim().to_owned();
         for (sign, words) in [("APP", "WhatsApp"), ("LABEL", "Settings"), ("OLD", "tea"), ("NEW", "milk"), ("PERSON", "Rahul"), ("PLACE", "India Gate"),
             ("SONG", "Morning Raga"), ("TIME", "09:00"), ("TEXT", "buy fruit"), ("N", "8")] {

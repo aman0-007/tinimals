@@ -14,6 +14,9 @@ class Apps(private val context: Context, private val worker: Executor) {
     /** Quick after a [refresh]: reading the names of all apps takes a while. */
     fun list(): List<App> = known ?: load().also { known = it }
 
+    /** What the user calls the app with this [packageName], or empty for parts of Android. */
+    fun nameOf(packageName: String) = list().firstOrNull { it.open.component?.packageName == packageName }?.name.orEmpty()
+
     /** Looks for new apps in the background. */
     fun refresh() = worker.execute { known = load() }
 

@@ -25,6 +25,10 @@ import app.deskpet.hands.HandsService
 import app.deskpet.hands.Mark
 import app.deskpet.hands.Phone
 import app.deskpet.hands.Step
+import app.deskpet.hands.Rescue
+import app.deskpet.hands.Pilot
+import app.deskpet.hands.Mind
+import app.deskpet.hands.CannotDo
 import app.deskpet.hands.TaskNames
 import app.deskpet.ui.PetPortrait
 import app.deskpet.mind.Advice
@@ -45,6 +49,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import org.json.JSONObject
 
 /**
  * The one pet of this app. It keeps reminders going whether or not the pet is
@@ -54,7 +60,9 @@ import java.util.concurrent.Executors
 class Brain(
     private val context: Context,
     private val forecast: Forecast = Forecast(),
-    private val advisor: Advisor = Advisor(context.assets.read("advisor.txt").decodeToString(), context.assets.read("atlas.txt").decodeToString()),
+    private val advisor: Advisor = Advisor(
+        context.assets.read("advisor.txt").decodeToString(), context.assets.read("atlas.txt").decodeToString(), context.assets.read("pilot.txt").decodeToString(),
+    ),
     /** The phone to touch, or null without Android's permission. */
     private val phone: () -> Phone? = { HandsService.connected },
 ) {
@@ -117,10 +125,10 @@ class Brain(
     }) { reason, code -> context.getString(reason, code) }
     private var hands: Hands? = null
     private val errands: Errands = Errands(::hands, Executors.newSingleThreadExecutor(), main::post, object : Errands.Report {
-        override fun onQuestion(to: String?) {
+        override fun onQuestion(about: String?) {
             isGuess = false
-            recipient = to
-            if (to != null) return countdown.start()
+            upcoming = about
+            if (about != null) return countdown.start()
             countdown.stop()
             ask(null)
         }
@@ -136,13 +144,13 @@ class Brain(
     })
     private val taskNames = TaskNames(context)
 
-    /** Who gets a message in a moment, unless the user stops it. */
-    private var recipient: String? = null
-    val isSending get() = recipient != null
+    /** What happens in a moment, such as "Sending to Mom", unless the user stops it. */
+    private var upcoming: String? = null
+    val isSending get() = upcoming != null
 
     private val countdown = Countdown(
         isHeld = { isHearingWords || consulting > 0 },
-        onTick = { seconds -> ask(context.getString(R.string.sending, recipient, seconds)) },
+        onTick = { seconds -> ask(context.getString(R.string.sending, upcoming, seconds)) },
         onZero = { errands.answer(true) },
         onGiveUp = { answer(false) },
     )
@@ -158,6 +166,9 @@ class Brain(
 
     /** Whether the [question] is "did you mean ...?". */
     private var isGuess = false
+
+    /** What the [question] is about if it asks whether Gemini may see the screen. */
+    private var waitingForEyes: (() -> Unit)? = null
 
     /** Numbers over the screen, to tap by voice. */
     var marks = emptyList<Mark>()
@@ -387,6 +398,9 @@ class Brain(
         isHearingWords = false
         // An answer to a question of Gemini's own is for Gemini, unless it is as clear as "stop".
         val isReply = isAdvisorAsking && question == null && texts.none(engine::isClear)
+        // A yes to it counts as the user's own words, as they have heard the question.
+        confirmed = asked.takeIf { isReply }
+        asked = null
         isAdvisorAsking = false
         if (settings.mindKey.isNotEmpty() && (isReply || !engine.isSure(texts, appNames()))) consult(texts) else obeyAlone(texts)
     }
@@ -394,6 +408,10 @@ class Brain(
     /** Uses one thread, and never two sentences at once. */
     private val thinker = Executors.newSingleThreadExecutor()
     private var isAdvisorAsking = false
+
+    /** The question that Gemini asked about the screen, and the one that was just answered. */
+    private var asked: String? = null
+    private var confirmed: String? = null
 
     /** Goes up when the user says stop, so that late advice is not followed. */
     private var consultation = 0
@@ -409,9 +427,10 @@ class Brain(
         engine.listen(null)
         consulting++
         val (key, asked) = settings.mindKey to consultation
-        val language = if (settings.language == SpokenLanguage.HINDI) "Hinglish in Latin letters" else "English"
+        val (language, isSeeing) = replyLanguage() to (settings.mindSees == true)
         thinker.execute {
-            val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime()) }
+            val app = if (isSeeing) phone()?.screen()?.app?.let(apps::nameOf).orEmpty() else ""
+            val advice = runCatching { advisor.ask(key, texts, language, timeNow(), SystemClock.elapsedRealtime(), app) }
             main.post {
                 if (asked != consultation) return@post
                 consulting--
@@ -436,15 +455,81 @@ class Brain(
             if (advice.say.isNotEmpty()) readOut(advice.say)
             return
         }
+        // Whatever is to be done by looking takes care of all that follows.
+        val simple = advice.commands.takeWhile { !it.startsWith(LOOKING) }
+        val task = advice.commands.getOrNull(simple.size)?.removePrefix(LOOKING)?.trim()
+        val deeds = deedsOf(simple)
+        if (isSending && Deed.Answer(false) in deeds) return answer(false)
+        val steps = stepsOf(deeds)
+        when {
+            task != null -> withEyes {
+                // It goes on from here, so an older one is not needed any more.
+                errands.stop()
+                begin(steps + pursue(texts, task), texts)
+            }
+            steps.isNotEmpty() -> begin(steps, texts)
+            deeds.isEmpty() && settings.mindSees == true -> begin(listOf(pursue(texts, advice.commands.joinToString())), texts)
+            deeds.isEmpty() -> obeyAlone(texts)
+        }
+    }
+
+    /** What the pet understands of these [commands], in its own words. */
+    private fun deedsOf(commands: List<String>): List<Deed> {
+        val names = appNames()
+        val known = commands.filter { engine.isSure(listOf(it), names) }
+        return if (known.isEmpty()) emptyList() else act { known.flatMap { engine.obey(listOf(it), names) } }
+    }
+
+    /** What Gemini may have the pet do; a yes is only for the user to say. */
+    private fun stepsOf(deeds: List<Deed>): List<Step> {
+        val allowed = deeds.filterNot { it is Deed.Answer || it is Deed.Ask }
+        if (allowed.any(::isAboutSound)) silencer.pause()
         val apps = apps.list()
-        val names = apps.map { it.name }
-        val known = advice.commands.filter { engine.isSure(listOf(it), names) }
-        if (known.isEmpty()) return obeyAlone(texts)
-        val all = act { known.flatMap { engine.obey(listOf(it), names) } }
-        if (isSending && Deed.Answer(false) in all) return answer(false)
-        val deeds = all.filterNot { it is Deed.Answer || it is Deed.Ask }
-        if (deeds.any(::isAboutSound)) silencer.pause()
-        if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) })
+        return allowed.flatMap { stepsOf(it, apps) }
+    }
+
+    private fun replyLanguage() = if (settings.language == SpokenLanguage.HINDI) "Hinglish in Latin letters" else "English"
+
+    /** Lets Gemini find the way to what [texts] ask for, one look at the screen after the other. */
+    private fun pursue(texts: List<String>, task: String, done: String? = null): Step.Pursue {
+        val (key, goal) = settings.mindKey to texts.first()
+        val briefing = JSONObject().put("reply_in", replyLanguage()).put("now", timeNow()).put("task", task).put("earlier", advisor.earlier())
+        val mind = Mind { situation, picture ->
+            try {
+                advisor.next(key, situation, picture)
+            } catch (e: NoAdvice) {
+                throw CannotDo(context.getString(MindForm.messageOf(e.trouble)), isFinal = true)
+            }
+        }
+        val pilot = Pilot(context, listOfNotNull(goal, confirmed).joinToString(". "), briefing, mind, ::understand) { outcome ->
+            advisor.remember(goal, outcome.text, SystemClock.elapsedRealtime())
+            main.post {
+                isAdvisorAsking = outcome.isQuestion
+                asked = outcome.text.takeIf { outcome.isQuestion }
+                readOut(outcome.text)
+            }
+        }
+        done?.let(pilot::note)
+        return Step.Pursue(pilot)
+    }
+
+    /** The steps of a [command], for a thread that waits for them. */
+    private fun understand(command: String): List<Step> =
+        FutureTask { stepsOf(deedsOf(listOf(command)).filterNot { it == Deed.Stop || it is Deed.Session || it == Deed.Hide }) }
+            .also(main::post).get()
+
+    /** For when the pet's own way fails: Gemini may know another. */
+    private fun rescue(texts: List<String>): Rescue? = if (settings.mindKey.isEmpty() || settings.mindSees == false) null else { reason ->
+        val note = "tried it with fixed rules, which failed: $reason"
+        if (settings.mindSees == true) pursue(texts, "", note)
+        else null.also { main.post { withEyes { begin(listOf(pursue(texts, "", note)), texts) } } }
+    }
+
+    /** Does [act] if Gemini may see the screen, and otherwise asks the user first. */
+    private fun withEyes(act: () -> Unit) {
+        if (settings.mindSees == true) return act()
+        ask(context.getString(R.string.mind_may_see))
+        waitingForEyes = act
     }
 
     private fun timeNow() = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(Date())
@@ -489,7 +574,7 @@ class Brain(
             Deed.Stop -> stopErrands()
             // "Send it" also answers the question whether to send it.
             Deed.Use(Touch.Send) -> if (!errands.answer(true)) begin(listOf(Step.Use(Touch.Send)))
-            else -> if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) })
+            else -> if (deeds.isNotEmpty()) begin(deeds.flatMap { stepsOf(it, apps) }, texts)
         }
         // "Stop" silences the sound too.
         if (ringer.isRinging && engine.status().ringing == null) ringer.stop()
@@ -571,6 +656,7 @@ class Brain(
     private fun ask(text: String?) {
         question = text
         if (text == null) isGuess = false
+        waitingForEyes = null
         main.removeCallbacks(forget)
         if (text != null) main.postDelayed(forget, ANSWER_MILLIS)
         changed()
@@ -587,14 +673,20 @@ class Brain(
 
     /** Answers the [question]. */
     fun answer(yes: Boolean) {
+        waitingForEyes?.let { act ->
+            ask(null)
+            settings.mindSees = yes
+            return if (yes) act() else say(context.getString(R.string.mind_stays_blind))
+        }
         if (isGuess) return obeyAlone(listOf(if (yes) "yes" else "no"))
         if (errands.answer(yes) && !yes) say(context.getString(R.string.not_sent))
     }
 
     /** Whoever asks for something else, such as a better word, does not want it sent as it is. */
-    private fun begin(steps: List<Step>) {
+    private fun begin(steps: List<Step>, texts: List<String> = emptyList()) {
         if (isSending) say(context.getString(R.string.not_sent))
-        errands.start(steps)
+        if (waitingForEyes != null) ask(null)
+        errands.start(steps, if (texts.isEmpty()) null else rescue(texts))
     }
 
     private fun stopErrands() {
@@ -701,6 +793,8 @@ class Brain(
     }
 
     private companion object {
+        /** How advisor.txt begins what needs a look at the screen. */
+        const val LOOKING = "on the screen:"
         val VOLUME = listOf(Touch.Key.VOLUME_UP, Touch.Key.VOLUME_DOWN, Touch.Key.MUTE, Touch.Key.UNMUTE).map(Touch::Press)
         const val MUSIC_MILLIS = 5_000L
         const val MUSIC_STARTS_MILLIS = 2_000L

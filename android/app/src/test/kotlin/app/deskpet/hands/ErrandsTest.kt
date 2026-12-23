@@ -42,7 +42,7 @@ class ErrandsTest : Errands.Report {
         now, now, this, { onSleep() },
     )
 
-    override fun onQuestion(to: String?) { question = to }
+    override fun onQuestion(about: String?) { question = about }
     override fun onFailure(text: String) { failure = text }
     override fun onNotAllowed() { failure = "not allowed" }
     override fun onSent() { sentCount++ }
@@ -63,7 +63,7 @@ class ErrandsTest : Errands.Report {
     @Test
     fun `sends a message only after a yes`() {
         say("message Mom I'm on my way")
-        assertEquals("Mom", question)
+        assertEquals("Sending to Mom", question)
         assertEquals(emptyList<String>(), phone.sent)
         assertTrue(errands.answer(true))
         assertEquals(listOf("Mom: I'm on my way"), phone.sent)
@@ -285,7 +285,7 @@ class ErrandsTest : Errands.Report {
         }
         say("message Mom hello")
         assertNull(failure)
-        assertEquals("Mom", question)
+        assertEquals("Sending to Mom", question)
         assertTrue(naps > 60)
         assertEquals("Opening the chat with Mom", tasks.first())
         assertNull("nothing is left to do", tasks.last())

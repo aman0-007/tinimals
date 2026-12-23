@@ -1,12 +1,14 @@
 package app.deskpet.mind
 
 import app.deskpet.device.Place
+import app.deskpet.hands.Move
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Base64
 
 /** What Gemini suggests: [commands] in the pet's own words, or something to [say]. */
 data class Advice(val commands: List<String>, val say: String)
@@ -21,30 +23,66 @@ class Reply(val code: Int, val body: String)
 
 /**
  * Asks Google's Gemini what a sentence means that the pet does not understand
- * by itself, and where places are. It gets the sentences and the time, or a
- * place and the user's country, and nothing else of the phone. A call waits for the internet, so it belongs on a background thread, always
- * the same one.
+ * by itself, where places are, and what to do next on the screen. It gets the
+ * sentences and the time, or a place and the user's country. What is on the
+ * screen it gets only through [next], which needs the user's permission.
+ * A call waits for the internet, so it belongs on a background thread.
  */
-class Advisor(private val instructions: String, private val atlas: String = "", private val post: (key: String, body: String) -> Reply = ::send) {
+class Advisor(
+    private val instructions: String,
+    private val atlas: String = "",
+    private val pilot: String = "",
+    private val post: (key: String, body: String) -> Reply = ::send,
+) {
     private class Turn(val asked: String, val answered: String, val at: Long)
 
     private val turns = ArrayDeque<Turn>()
 
     /**
      * What [texts], versions of one sentence, ask for. [language] is the one to
-     * answer in. [now] is told to Gemini, [millis] tells how
-     * old earlier turns are.
+     * answer in. [now] is told to Gemini, [millis] tells how old earlier turns
+     * are. [app] is the one that is open, or empty if that is not to be told.
      */
     @Throws(NoAdvice::class)
-    fun ask(key: String, texts: List<String>, language: String, now: String, millis: Long): Advice {
+    fun ask(key: String, texts: List<String>, language: String, now: String, millis: Long, app: String = ""): Advice {
         // Nothing else fits into a request.
         if (key.any { it !in '!'..'~' }) throw NoAdvice(Trouble.KEY)
-        turns.removeAll { millis - it.at > MEMORY_MILLIS }
-        val asked = JSONObject().put("reply_in", language).put("now", now).put("heard", JSONArray(texts.take(MOST_VERSIONS))).toString()
+        val asked = JSONObject().put("reply_in", language).put("now", now).put("heard", JSONArray(texts.take(MOST_VERSIONS)))
+            .apply { if (app.isNotEmpty()) put("open_app", app) }.toString()
+        remember(null, millis)
         val (answer, advice) = call(key, { request(it, conversation(asked), SCHEMA) }, ::read)
-        turns += Turn(asked, answer, millis)
-        while (turns.size > MOST_TURNS) turns.removeFirst()
+        remember(Turn(asked, answer, millis), millis)
         return advice
+    }
+
+    /** Keeps what came of [goal] on the screen, for the user's next sentence. */
+    fun remember(goal: String, outcome: String, millis: Long) = remember(
+        Turn(JSONObject().put("heard", JSONArray(listOf(goal))).toString(), JSONObject().put("do", JSONArray()).put("say", outcome).toString(), millis),
+        millis,
+    )
+
+    @Synchronized
+    private fun remember(turn: Turn?, millis: Long) {
+        turns.removeAll { millis - it.at > MEMORY_MILLIS }
+        turn?.let(turns::add)
+        while (turns.size > MOST_TURNS) turns.removeFirst()
+    }
+
+    /** What was said lately, the user's sentences and the answers in turn. */
+    @Synchronized
+    fun earlier() = JSONArray(turns.flatMap { listOf(it.asked, it.answered) })
+
+    /** The next step on the screen, as pilot.txt explains. */
+    @Throws(NoAdvice::class)
+    fun next(key: String, situation: JSONObject, picture: ByteArray?): Move {
+        val content: Any = if (picture == null) situation.toString() else JSONArray()
+            .put(JSONObject().put("type", "text").put("text", situation.toString()))
+            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(picture))))
+        val messages = JSONArray().put(message("system", pilot)).put(message("user", content))
+        return call(key, { request(it, messages, MOVE) }) { body ->
+            val json = JSONObject(contentOf(body))
+            Move(json.getString("act"), json.optInt("at"), json.optString("text").trim())
+        }
     }
 
     /** Where [place] is, or null if there is no such place. [home] is the code of the user's country. */
@@ -87,8 +125,10 @@ class Advisor(private val instructions: String, private val atlas: String = "", 
         throw NoAdvice(trouble)
     }
 
+    @Synchronized
     fun forget() = turns.clear()
 
+    @Synchronized
     private fun conversation(asked: String): JSONArray {
         val messages = JSONArray().put(message("system", instructions))
         for (turn in turns) messages.put(message("user", turn.asked)).put(message("assistant", turn.answered))
@@ -102,7 +142,7 @@ class Advisor(private val instructions: String, private val atlas: String = "", 
             .put("reasoning_effort", "minimal").toString()
     }
 
-    private fun message(role: String, content: String) = JSONObject().put("role", role).put("content", content)
+    private fun message(role: String, content: Any) = JSONObject().put("role", role).put("content", content)
 
     private fun contentOf(body: String): String =
         JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
@@ -123,7 +163,9 @@ class Advisor(private val instructions: String, private val atlas: String = "", 
             """{"type":"object","properties":{"do":{"type":"array","items":{"type":"string"}},"say":{"type":"string"}},"required":["do","say"]}"""
         const val PLACE =
             """{"type":"object","properties":{"name":{"type":"string"},"latitude":{"type":"number"},"longitude":{"type":"number"}},"required":["name","latitude","longitude"]}"""
-        const val PATIENCE = 5_000
+        const val MOVE =
+            """{"type":"object","properties":{"thought":{"type":"string"},"act":{"type":"string","enum":["tap","hold","type","enter","send","down","up","left","right","back","wait","see","point","command","done","ask","fail"]},"at":{"type":"integer"},"text":{"type":"string"}},"required":["thought","act","at","text"]}"""
+        const val PATIENCE = 8_000
         const val MEMORY_MILLIS = 120_000L
         const val MOST_TURNS = 4
         const val MOST_VERSIONS = 3

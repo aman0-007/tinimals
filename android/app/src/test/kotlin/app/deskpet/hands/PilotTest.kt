@@ -1,0 +1,139 @@
+package app.deskpet.hands
+
+import android.content.Context
+import app.deskpet.core.Touch
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.concurrent.Executor
+
+/** Gemini's part is played by a list of moves, which find their things by name. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PilotTest : Errands.Report {
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val phone = FakePhone("Rahul Verma", "Mom").apply { page = FakePhone.Page.LIST }
+    private val now = Executor(Runnable::run)
+    private val hands = Hands(context, phone, {}, {}, {})
+    private val errands = Errands({ hands }, now, now, this, {})
+    private val seen = mutableListOf<JSONObject>()
+    private var question: String? = null
+    private var failure: String? = null
+    private var outcome: Outcome? = null
+    private var pictures = 0
+
+    override fun onQuestion(about: String?) { question = about }
+    override fun onFailure(text: String) { failure = text }
+    override fun onNotAllowed() {}
+    override fun onSent() {}
+    override fun onStep(step: Step?) {}
+
+    /** Each move is an act, a word of the line to touch, and a text. */
+    private fun pilot(goal: String, vararg moves: Triple<String, String, String>): Step.Pursue {
+        val left = moves.toMutableList()
+        val mind = Mind { situation, picture ->
+            seen += situation
+            if (picture != null) pictures++
+            val (act, thing, text) = left.removeFirstOrNull() ?: Triple("fail", "", "no more ideas")
+            val line = situation.getString("screen").lines().firstOrNull { thing.isNotEmpty() && thing in it && it.startsWith("[") }
+            Move(act, line?.substringAfter('[')?.substringBefore(']')?.toInt() ?: 0, text)
+        }
+        val understand = { command: String -> if (command == "go home") listOf(Step.Use(Touch.Press(Touch.Key.HOME))) else emptyList() }
+        return Step.Pursue(Pilot(context, goal, JSONObject(), mind, understand) { outcome = it })
+    }
+
+    private fun move(act: String, thing: String = "", text: String = "") = Triple(act, thing, text)
+
+    @Test
+    fun `looks, acts and looks again until it is done`() {
+        errands.start(listOf(pilot("read what Mom wrote", move("tap", "Mom"), move("done", text = "Mom asks if you are coming"))))
+        assertEquals("Mom asks if you are coming", outcome!!.text)
+        assertFalse(outcome!!.isQuestion)
+        assertEquals("Mom", phone.person)
+        assertTrue(seen[0].toString(), seen[0].getString("screen").contains("button \"Mom | see you soon\""))
+        assertTrue(seen[1].getString("screen").contains("\"Are you coming?\""))
+        assertEquals("""tap "Mom"""", seen[1].getJSONArray("steps").getString(0))
+    }
+
+    @Test
+    fun `takes over where the fixed rules fail`() {
+        var reason = ""
+        errands.start(listOf(Step.Use(Touch.ReadLast), Step.Use(Touch.Press(Touch.Key.HOME)))) { why ->
+            reason = why
+            pilot("read the last message", move("tap", "Rahul"), move("done", text = "Are you coming?"))
+        }
+        assertTrue(reason, reason.contains("chat"))
+        assertNull(failure)
+        assertEquals("Are you coming?", outcome!!.text)
+        assertEquals("the rest is its job too", FakePhone.Page.CHAT, phone.page)
+    }
+
+    @Test
+    fun `asks before it sends, and then goes on`() {
+        val steps = pilot("tell Mom hello", move("tap", "Mom"), move("type", "Message", "hello"), move("tap", "Send"), move("type", "Message", "hello"), move("tap", "Send"), move("done"))
+        errands.start(listOf(steps))
+        assertEquals("Sending to Mom", question)
+        assertEquals(emptyList<String>(), phone.sent)
+        assertNull(outcome)
+        errands.answer(true)
+        assertEquals("only once", listOf("Mom: hello"), phone.sent)
+        assertNull(question)
+        assertNotNull(outcome)
+    }
+
+    @Test
+    fun `keeps off what is private or costs money`() {
+        for (page in listOf(FakePhone.Page.BANK, FakePhone.Page.PASSWORD)) {
+            phone.page = page
+            errands.start(listOf(pilot("tap next", move("see"), move("done"))))
+            assertEquals("nothing of it was sent", 0, seen.size)
+            assertNotNull(failure)
+        }
+        failure = null
+        phone.page = FakePhone.Page.SHOP
+        errands.start(listOf(pilot("buy it", move("tap", "Pay"))))
+        errands.start(listOf(pilot("buy it", move("point", text = "50,4"))))
+        errands.start(listOf(pilot("buy it", move("point", text = "50,90"))))
+        assertNotNull(failure)
+        assertEquals(emptyList<String>(), phone.pressed)
+    }
+
+    @Test
+    fun `does nothing serious that was not asked for`() {
+        assertTrue(Safety.isUnasked("Delete chat", "open the chat with Mom"))
+        assertFalse(Safety.isUnasked("Delete chat", "is chat ko hata do"))
+        assertFalse(Safety.isUnasked("Settings", "open the chat with Mom"))
+        assertTrue(Safety.isUnasked("call Mom", "read the last message"))
+        assertFalse(Safety.isUnasked("call Mom", "Mom ko phone lagao"))
+        errands.start(listOf(pilot("read it", move("command", text = "call 12345"), move("command", text = "go home"), move("done"))))
+        assertTrue(seen[1].getJSONArray("steps").getString(0).contains("did not ask"))
+        assertEquals(listOf("HOME"), phone.pressed)
+    }
+
+    @Test
+    fun `learns from what fails, and gives up in time`() {
+        errands.start(listOf(pilot("look at it", move("tap"), move("see"), move("done"))))
+        assertTrue(seen[1].getJSONArray("steps").getString(0).contains("failed"))
+        assertEquals(1, pictures)
+        outcome = null
+        seen.clear()
+        errands.start(listOf(pilot("wait", *Array(60) { move("wait") })))
+        assertNotNull(outcome)
+        assertTrue("${seen.size}", seen.size < 5)
+    }
+
+    @Test
+    fun `shows no codes and card numbers to others`() {
+        assertEquals("Your OTP is [hidden].", Safety.hide("Your OTP is 482913."))
+        assertEquals("card [hidden]", Safety.hide("card 4111 1111 1111 1111"))
+        assertEquals("Meet at 1830, room 204", Safety.hide("Meet at 1830, room 204"))
+    }
+}
