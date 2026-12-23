@@ -265,10 +265,7 @@ impl Session {
             Command::Preview { text } => reply.text = Some(parse(&text, now)?.describe(now)),
             Command::Add { text } => {
                 let entry = parse(&text, now)?;
-                let words = entry.describe(now);
-                c.planner.add(entry, now)?;
-                c.say(format!("OK! {words}"));
-                reply.text = Some(words);
+                reply.text = Some(c.remember(entry, now)?);
             }
             Command::Timer { minutes } => c.planner.add_timer(minutes.clamp(1, 24 * 60) * 60, now)?,
             Command::Remove { index } => {

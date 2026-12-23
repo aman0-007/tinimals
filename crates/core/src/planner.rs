@@ -86,7 +86,7 @@ impl Entry {
         due >= now.unix && (due + now.offset).div_euclid(DAY) == now.day()
     }
 
-    fn due_unix(&self, now: &Clock) -> i64 {
+    pub(crate) fn due_unix(&self, now: &Clock) -> i64 {
         match self.kind {
             Kind::Timer { ends } => ends,
             Kind::Repeat { next, .. } => next,
@@ -186,11 +186,7 @@ impl Planner {
 
     /// The running clock to float above the pet, if any.
     pub fn ticker(&self, now: &Clock) -> Option<String> {
-        let timer = self.entries.iter().filter_map(|e| match e.kind {
-            Kind::Timer { ends } => Some(ends),
-            _ => None,
-        });
-        if let Some(ends) = timer.min() {
+        if let Some(ends) = self.next_timer() {
             return Some(format_span(ends - now.unix));
         }
         if let Some(p) = &self.pomodoro {
@@ -198,6 +194,14 @@ impl Planner {
             return Some(format!("{name} {}", format_span(p.ends - now.unix)));
         }
         self.stopwatch.map(|start| format_span(now.unix - start))
+    }
+
+    /// When the first timer ends, which is the one that is shown.
+    pub fn next_timer(&self) -> Option<i64> {
+        self.entries.iter().filter_map(|e| match e.kind {
+            Kind::Timer { ends } => Some(ends),
+            _ => None,
+        }).min()
     }
 
     /// Seconds until something is due.

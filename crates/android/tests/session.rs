@@ -32,13 +32,13 @@ fn a_timer_from_typing_to_snoozing() {
     assert_eq!(status["entries"][0], "tea in 1:00");
 
     let news = step(&mut s, MS + 100, &mut out).unwrap();
-    assert_eq!(news["speech"]["kind"], "say");
+    assert_eq!((&news["speech"]["kind"], &news["speech"]["text"]), (&"ticker".into(), &"1:00".into()), "the clock shows at once");
     assert_eq!(out[..2], [864.0 - 90.0, 2280.0 - 150.0]);
     assert!(out[4] >= 1.0);
     assert!(step(&mut s, MS + 200, &mut out).is_none(), "only speaks up about changes");
 
     let news = s.step(9.0, MS + 9_000, OFFSET, true, &mut out).unwrap();
-    assert!(news.contains(r#""text":"0:51""#), "the clock follows the bubble: {news}");
+    assert!(news.contains(r#""text":"0:51""#), "it goes on: {news}");
 
     let news = step(&mut s, MS + 60_000, &mut out).unwrap();
     assert_eq!((&news["ring"]["text"], &news["ring"]["alarm"]), (&"tea!".into(), &Value::Bool(true)));

@@ -204,8 +204,18 @@ fn swung_about_too_fast_it_may_be_sick() {
     };
     assert_eq!(sick(60, 1, true), 0, "carried gently");
     let once = sick(8, 1, true);
-    assert!((5..=35).contains(&once), "a fast ride: {once} of 40");
-    assert_eq!((sick(5, 6, true), sick(5, 6, false)), (40, 40), "shaken");
+    assert!(once <= 4, "a fast ride: {once} of 40");
+    for gravity in [true, false] {
+        let shaken = sick(3, 10, gravity);
+        assert!((6..=24).contains(&shaken), "shaken: {shaken} of 40");
+    }
+    let mut pet = Pet::new(300.0, 1080.0, W, H, 5);
+    let mut shake = |secs: usize| {
+        (0..secs * 30).for_each(|_| pet.update(DT, &one(), &c));
+        pet.shake(true, &c);
+        pet.state()
+    };
+    assert_eq!([0, 5, 300, 400].map(&mut shake), [Move::Sick, Move::Dizzy, Move::Dizzy, Move::Sick].map(State::Do), "it recovers first");
 }
 
 #[test]
