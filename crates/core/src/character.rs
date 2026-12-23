@@ -41,6 +41,7 @@ impl Animation {
 #[derive(Clone, Debug)]
 pub struct Character {
     pub name: String,
+    /// The size of the pet itself, without the spare room in its cells.
     pub width: usize,
     pub height: usize,
     pub frames: Vec<Frame>,
@@ -53,6 +54,11 @@ struct Manifest {
     name: String,
     frame_width: usize,
     frame_height: usize,
+    /// Spare room in every cell, for hats, ears and tails.
+    #[serde(default)]
+    room_above: usize,
+    #[serde(default)]
+    room_beside: usize,
     animations: HashMap<String, Animation>,
 }
 
@@ -74,6 +80,9 @@ impl Character {
         let m: Manifest = toml::from_str(manifest).map_err(|e| e.to_string())?;
         if !(1..=256).contains(&m.frame_width) || !(1..=256).contains(&m.frame_height) {
             return Err("frame_width and frame_height must be between 1 and 256".into());
+        }
+        if m.room_above >= m.frame_height || m.room_beside >= m.frame_width.div_ceil(2) {
+            return Err("room_above and room_beside leave nothing of the frame".into());
         }
         let frames = slice_sheet(sheet_png, m.frame_width, m.frame_height)?;
         for name in REQUIRED {
@@ -97,8 +106,8 @@ impl Character {
         }
         Ok(Self {
             name: m.name,
-            width: m.frame_width,
-            height: m.frame_height,
+            width: m.frame_width - 2 * m.room_beside,
+            height: m.frame_height - m.room_above,
             frames,
             animations: m.animations,
         })

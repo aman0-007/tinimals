@@ -7,6 +7,8 @@ import app.deskpet.core.Touch
 interface Element {
     /** What it shows, or how it describes itself. */
     val label: String
+    /** Whether the [label] is written there, and no description of a picture or a hint. */
+    val isText: Boolean
     /** Its name inside the app, such as "send", or empty. */
     val id: String
     val area: Area

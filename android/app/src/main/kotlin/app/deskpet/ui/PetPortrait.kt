@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.view.View
+import app.deskpet.core.Area
 import app.deskpet.core.Character
 
 /** A still picture of the pet inside the app's own screens. */
@@ -21,8 +22,8 @@ class PetPortrait(context: Context, character: Character, private val sprite: In
         val scale = minOf(width / character.width, height / character.height)
         val w = character.width * scale
         val h = character.height * scale
-        bounds.set(0, 0, w, h)
-        bounds.offset((width - w) / 2, height - h)
+        val cell = character.cellAround(Area((width - w) / 2, height - h, w, h))
+        bounds.set(cell.left, cell.top, cell.left + cell.width, cell.top + cell.height)
         character.draw(canvas, sprite, false, bounds)
     }
 

@@ -86,6 +86,8 @@ pub enum Touch {
     ReadLast,
     /// Everything that is visible.
     ReadScreen,
+    /// Which app is open.
+    NameApp,
 }
 
 const PAGE_DOWN: Touch = Touch::Scroll { toward: Toward::Down, far: Far::Page };
@@ -120,6 +122,21 @@ const PHRASES: &[(&str, Touch)] = &[
     ("read this", Touch::ReadScreen),
     ("read it to me", Touch::ReadScreen),
     ("what is on the screen", Touch::ReadScreen),
+    ("which app is this", Touch::NameApp),
+    ("what app is this", Touch::NameApp),
+    ("what is this app", Touch::NameApp),
+    ("which app is open", Touch::NameApp),
+    ("what app is open", Touch::NameApp),
+    ("which app is open now", Touch::NameApp),
+    ("which app is running", Touch::NameApp),
+    ("which app am i in", Touch::NameApp),
+    ("which app am i using", Touch::NameApp),
+    ("which is the current app", Touch::NameApp),
+    ("which is current app", Touch::NameApp),
+    ("what is the current app", Touch::NameApp),
+    ("tell me the current app", Touch::NameApp),
+    ("name of this app", Touch::NameApp),
+    ("what is the name of this app", Touch::NameApp),
     ("zoom in", Touch::Zoom { closer: true }),
     ("zoom out", Touch::Zoom { closer: false }),
     ("select all", Touch::Edit { how: Edit::SelectAll }),

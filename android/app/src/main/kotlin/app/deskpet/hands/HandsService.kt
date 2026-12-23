@@ -164,6 +164,7 @@ internal fun screenOf(root: AccessibilityNodeInfo): Screen {
 
 private class Node(private val node: AccessibilityNodeInfo, override val parent: Element?) : Element {
     override val label = (node.text?.takeIf { it.isNotBlank() } ?: node.contentDescription ?: node.hintText ?: "").toString()
+    override val isText = !node.text.isNullOrBlank() && !node.isShowingHintText
     override val id = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
     override val area = areaOf(node)
     override val isClickable = node.isClickable

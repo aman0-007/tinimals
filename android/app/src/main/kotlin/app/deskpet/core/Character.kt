@@ -14,18 +14,24 @@ data class Wears(val lamp: Int = 0, val headset: Boolean = false, val outfit: In
 class Character(assets: AssetManager, id: String) {
     val manifest: String = assets.read("$id/character.toml").decodeToString()
     val sheet: ByteArray = assets.read("$id/sheet.png")
-    val width = manifestNumber("frame_width")
-    val height = manifestNumber("frame_height")
+    private val cellWidth = manifestNumber("frame_width")
+    private val cellHeight = manifestNumber("frame_height")
+    private val above = manifestNumber("room_above")
+    private val beside = manifestNumber("room_beside")
 
-    private val body = SpriteSheet(sheet, width, height)
+    /** The size of the pet itself. Hats, ears and tails may reach beyond it. */
+    val width = cellWidth - 2 * beside
+    val height = cellHeight - above
+
+    private val body = SpriteSheet(sheet, cellWidth, cellHeight)
     /** The same cells as the body, once for each brightness. */
-    private val lamp = SpriteSheet(assets.read("$id/lamp.png"), width, height)
+    private val lamp = SpriteSheet(assets.read("$id/lamp.png"), cellWidth, cellHeight)
 
     /** The same cells as the body. */
-    private val headset = SpriteSheet(assets.read("$id/headset.png"), width, height)
+    private val headset = SpriteSheet(assets.read("$id/headset.png"), cellWidth, cellHeight)
 
     /** The same cells as the body, once for each outfit. */
-    private val clothes = SpriteSheet(assets.read("$id/clothes.png"), width, height)
+    private val clothes = SpriteSheet(assets.read("$id/clothes.png"), cellWidth, cellHeight)
 
     /** The sound of its special move, as mono samples. */
     val signature: ShortArray by lazy {
@@ -34,6 +40,12 @@ class Character(assets: AssetManager, id: String) {
     }
 
     val coin = SpriteSheet(assets.read("$id/coin.png"), COIN_SIZE, COIN_SIZE)
+
+    /** Everything that may be drawn for a pet that is itself at [pet]. */
+    fun cellAround(pet: Area): Area {
+        val scale = pet.width / width
+        return Area(pet.left - beside * scale, pet.top - above * scale, cellWidth * scale, cellHeight * scale)
+    }
 
     /** Draws one cell to fill [to], with what the pet wears. */
     fun draw(canvas: Canvas, sprite: Int, flipped: Boolean, to: Rect, wears: Wears = Wears()) {
@@ -44,8 +56,8 @@ class Character(assets: AssetManager, id: String) {
     }
 
     /** One cell as a picture of its own. */
-    fun picture(sprite: Int): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-        draw(Canvas(it), sprite, false, Rect(0, 0, width, height))
+    fun picture(sprite: Int): Bitmap = Bitmap.createBitmap(cellWidth, cellHeight, Bitmap.Config.ARGB_8888).also {
+        draw(Canvas(it), sprite, false, Rect(0, 0, cellWidth, cellHeight))
     }
 
     private companion object {

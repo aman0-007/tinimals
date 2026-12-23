@@ -12,6 +12,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "android/app/src/main/res"
 W, H = 36, 30
+TOP, SIDE = 7, 7  # the spare room in every cell, as in make_animals.py
 WHITE = (255, 255, 255, 255)
 RATE = 22_050
 
@@ -47,7 +48,7 @@ def shaded(im):
 
 
 def standing(animal):
-    return Image.open(ROOT / f"characters/{animal}/sheet.png").convert("RGBA").crop((0, 0, W, H))
+    return Image.open(ROOT / f"characters/{animal}/sheet.png").convert("RGBA").crop((SIDE, TOP, SIDE + W, TOP + H))
 
 
 def chime():

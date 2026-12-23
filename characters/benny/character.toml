@@ -1,6 +1,9 @@
 name = "Benny"
-frame_width = 36
-frame_height = 30
+frame_width = 50
+frame_height = 37
+# How much of each cell is only spare room, for hats, ears and tails. The rest is the pet's own size.
+room_above = 7
+room_beside = 7
 
 # frames: cells in sheet.png, counted left to right, top to bottom from 0.
 # ms: how long each of those frames shows. The feet sit on the bottom row.

@@ -2,7 +2,6 @@
 //! A platform app feeds in time, pointer input and screen areas, and draws
 //! the frame this crate picks at the position it computes.
 
-mod babble;
 mod character;
 mod clock;
 mod companion;
@@ -24,7 +23,6 @@ mod voice;
 mod wardrobe;
 mod world;
 
-pub use babble::{babble, BABBLE_RATE};
 pub use character::{Animation, Character, Frame};
 pub use clock::{format_date, format_span, format_time, Clock, DAY};
 pub use companion::{Companion, Deed, Memory, News, Ring, Speech};

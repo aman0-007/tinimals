@@ -112,7 +112,7 @@ class PetOverlay(
 
     private fun draw() {
         val pet = petArea()
-        window.show(pet.left, pet.top, pet.width, pet.height)
+        brain.character.cellAround(pet).run { window.show(left, top, width, height) }
         view.show(brain.picture.sprite, brain.picture.flipped, brain.picture.wears)
         val petAndCoin = coin.show(brain.picture, scale, pet, screen)
         val isAsking = ask.show(brain.question, pet, screen, canOnlyStop = brain.isSending)

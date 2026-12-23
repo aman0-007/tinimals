@@ -59,6 +59,7 @@ class Hands(
             is Touch.OpenChat -> chats.open(touch.person)
             Touch.ReadLast -> read(chats.lastMessage(look()))
             Touch.ReadScreen -> readScreen(look())
+            Touch.NameApp -> read(context.getString(R.string.this_is, nameOf(look().app)))
         }
         pause(SETTLE)
         return null
@@ -292,11 +293,12 @@ class Hands(
 
     private fun Element.middle(touch: (Int, Int) -> Unit) = touch(area.left + area.width / 2, area.top + area.height / 2)
 
-    /** Whatever is written there, from top to bottom, but not for minutes. */
+    /** Which app it is and what is written there, from top to bottom, but not its buttons, and not for minutes. */
     private fun readScreen(screen: Screen) {
-        val words = screen.elements.filter { it.area.height > 0 && it.label.isNotBlank() }.sortedBy { it.area.top }.map { it.label.trim() }
-        val all = words.distinct().joinToString(". ")
-        if (all.isEmpty()) cannot(R.string.cannot_see)
+        val visible = screen.elements.filter { it.area.height > 0 && it.label.isNotBlank() }.sortedBy { it.area.top }
+        if (visible.isEmpty()) cannot(R.string.cannot_see)
+        val words = visible.filter { it.isText && !it.isClickable }.ifEmpty { visible }.map { it.label.trim() }
+        val all = (listOf(context.getString(R.string.this_is, nameOf(screen.app))) + words.distinct()).joinToString(". ")
         read(if (all.length > MOST_READ) all.take(MOST_READ).substringBeforeLast(' ') + "…" else all)
     }
 
@@ -333,7 +335,7 @@ class Hands(
         private const val SWIPING = 400L
         private val CLOSE_ALL = setOf("close all", "clear all")
         private const val MOST_PAGES = 40
-        private const val MOST_READ = 500
+        private const val MOST_READ = 250
 
         /** Which of [names] was meant; several if it is not clear. */
         fun choose(wanted: String, names: List<String>): List<Int> =

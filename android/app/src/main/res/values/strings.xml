@@ -17,10 +17,13 @@
     <string name="deaf">Double-tap me once so I can hear my name again</string>
     <string name="talking">Talking</string>
     <string name="voice">Voice</string>
-    <string name="voice_chirps">Chirps</string>
-    <string name="voice_words">Tiny robot</string>
+    <string name="voice_butler">Butler: calm, deep British man</string>
+    <string name="voice_british_man">British man</string>
+    <string name="voice_american_man">American man</string>
+    <string name="voice_indian_man">Indian man</string>
+    <string name="voice_british_woman">British woman</string>
     <string name="voice_silent">Silent</string>
-    <string name="voice_sample">Hello, it\'s me!</string>
+    <string name="voice_sample">Good evening. All systems are ready. How may I help you today?</string>
     <string name="wake_by_name">Start listening when I say its name</string>
     <string name="names">Names, separated by commas</string>
     <string name="names_help">Listens on the phone itself while your pet is on the screen. Uses some battery.</string>
@@ -34,6 +37,10 @@
     <string name="hindi">Hindi</string>
     <string name="no_language">This phone\'s speech recognition doesn\'t know that language. Choose English in my app</string>
     <string name="open">Open</string>
+    <string name="voice_get">Voices of Google on this phone</string>
+    <string name="voice_missing">This voice is not on your phone yet, so you heard another one. Tap “Download”, choose English and get the voices.</string>
+    <string name="download">Download</string>
+    <string name="this_is">This is %s</string>
     <string name="voice_test">Voice test</string>
     <string name="voice_test_row">Test how well I hear you</string>
     <string name="test_help">Read 20 sentences aloud, one after the other. Nothing is carried out.</string>

@@ -244,7 +244,14 @@ fn bad_characters_are_refused() {
     assert!(Character::load(&toml.replace("[animations.walk]", "[animations.stroll]"), png).is_err());
     assert!(Character::load(&toml.replace("frames = [28, 29]", "frames = [28, 999]"), png).is_err());
     assert!(Character::load(&toml.replace("ms = [130, 120]", "ms = [130]"), png).is_err());
-    assert!(Character::load(&toml.replace("frame_width = 36", "frame_width = 0"), png).is_err());
+    let changed = |line: &str, to: &str| {
+        let old = toml.lines().find(|l| l.starts_with(line)).unwrap();
+        Character::load(&toml.replace(old, to), png)
+    };
+    assert!(changed("frame_width", "frame_width = 0").is_err());
+    assert!(changed("room_beside", "room_beside = 25").is_err(), "nothing left of the frame");
+    let fox = Character::load(toml, png).unwrap();
+    assert_eq!((fox.width, fox.height), (36, 30), "the room in its cells is not part of its size");
 }
 
 #[test]

@@ -127,6 +127,7 @@ sealed interface Touch {
     data class OpenChat(val person: String) : Touch
     data object ReadLast : Touch
     data object ReadScreen : Touch
+    data object NameApp : Touch
 }
 
 /** Either the words describing a reminder, or why it was not understood. */
@@ -257,10 +258,6 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
             System.loadLibrary("deskpet")
         }
 
-        /** The pet's voice saying [text], at 1 the usual pitch: mono samples, 22050 per second. */
-        @JvmStatic
-        external fun babble(text: String, height: Float): ShortArray
-
         /** Which of the [names], one per line, was meant by [wanted]. Works on any thread. */
         @JvmStatic
         external fun choose(wanted: String, names: String): IntArray
@@ -359,6 +356,7 @@ private fun readTouch(json: JSONObject): Touch = when (val name = json.getString
     "open_chat" -> Touch.OpenChat(json.getString("person"))
     "read_last" -> Touch.ReadLast
     "read_screen" -> Touch.ReadScreen
+    "name_app" -> Touch.NameApp
     else -> error("unknown touch: $name")
 }
 

@@ -2,18 +2,27 @@ package app.deskpet.ui
 
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.net.Uri
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import app.deskpet.R
 import app.deskpet.brain
 import app.deskpet.core.Animal
 import app.deskpet.core.Status
 import app.deskpet.pet.PetService
+import app.deskpet.voice.PetVoice
+import app.deskpet.voice.VoiceStyle
 import kotlin.math.roundToInt
 
 /** Switches the pet on, and shows its day, the reminders and the settings. */
@@ -119,17 +128,14 @@ class MainActivity : Activity() {
 
     private fun voiceCard() = card(R.string.talking) {
         val style = link(getString(settings.voice.label)) {}
-        style.setOnClickListener {
-            settings.voice = settings.voice.next()
-            style.setText(settings.voice.label)
-            brain.say(getString(R.string.voice_sample))
-        }
+        style.setOnClickListener { chooseVoice(style) }
         val language = link(getString(settings.language.label)) {}
         language.setOnClickListener {
             settings.language = settings.language.next()
             language.setText(settings.language.label)
         }
         addView(row(getString(R.string.voice), style))
+        addView(row(getString(R.string.voice_get), link(getString(R.string.download)) { getVoices() }))
         addView(row(getString(R.string.i_speak), language))
         addView(row(getString(R.string.voice_test_row), link(getString(R.string.open)) {
             startActivity(Intent(context, VoiceTestActivity::class.java))
@@ -137,6 +143,36 @@ class MainActivity : Activity() {
         addView(lessons)
         addView(wake)
         addView(names)
+    }
+
+    /** Each voice says something when it is tapped. */
+    private fun chooseVoice(link: TextView) {
+        val names = VoiceStyle.entries.map { getString(it.label) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.voice)
+            .setSingleChoiceItems(names, settings.voice.ordinal) { _, which ->
+                val chosen = VoiceStyle.entries[which]
+                settings.voice = chosen
+                link.setText(chosen.label)
+                brain.tryVoice(chosen) {
+                    if (chosen != VoiceStyle.SILENT && brain.isVoiceMissing) Toast.makeText(this, R.string.voice_missing, Toast.LENGTH_LONG).show()
+                }
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /** The page of Google's speech where its voices are downloaded, or the shop if it is not installed. */
+    private fun getVoices() {
+        val pages = listOf(
+            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(PetVoice.GOOGLE),
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${PetVoice.GOOGLE}")),
+        )
+        for (page in pages) try {
+            return startActivity(page)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Deskpet", "Not on this phone: $page", e)
+        }
     }
 
     private fun choose(animal: Animal) {

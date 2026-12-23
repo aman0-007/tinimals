@@ -323,6 +323,11 @@ class ErrandsTest : Errands.Report {
         assertEquals("brighter true", phone.pressed.last())
         say("read the screen")
         assertTrue(heard.last(), heard.last().contains("Are you coming?"))
+        assertFalse("no buttons: ${heard.last()}", heard.last().contains("Send"))
+        for (question in listOf("which is current app", "what app is this")) {
+            say(question)
+            assertEquals("This is ${phone.screen()!!.app}", heard.last())
+        }
         say("select all")
         assertNull(failure)
     }
