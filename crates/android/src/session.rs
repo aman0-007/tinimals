@@ -76,6 +76,8 @@ pub enum Command {
     Ponder { on: bool },
     /// What the app is busy with, or null once it is done.
     Task { text: Option<String> },
+    /// End the timer that is shown, or another clock.
+    StopClock,
     /// Whether there are numbers on the screen to choose from.
     Numbers { on: bool },
     /// Whether `text` is a whole request that need not wait for more words.
@@ -301,6 +303,9 @@ impl Session {
             Command::Wifi => c.join_wifi(now),
             Command::Briefing => reply.text = Some(c.briefing(now)),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
+            Command::StopClock => {
+                c.stop_clock(now);
+            }
             Command::ToggleStopwatch => c.toggle_stopwatch(now),
             Command::Dismiss => c.dismiss(),
             Command::Snooze => c.snooze(now)?,

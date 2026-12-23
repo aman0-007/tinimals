@@ -86,7 +86,8 @@ sealed interface Deed {
     data class Answer(val yes: Boolean) : Deed
     /** Show this question, and pass on the yes or no. */
     data class Ask(val text: String) : Deed
-    data object Stop : Deed
+    /** [isDone]: a sound or a game ended already, so nothing else has to. */
+    data class Stop(val isDone: Boolean) : Deed
     /** Tell what other apps reported, or only what matters. */
     data class Inbox(val important: Boolean) : Deed
     /** Answer the latest message. */
@@ -287,6 +288,8 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
 
     fun togglePomodoro() = run("toggle_pomodoro")
     fun toggleStopwatch() = run("toggle_stopwatch")
+    /** Ends the timer that is shown, or another clock. */
+    fun stopClock() = run("stop_clock")
     fun dismiss() = run("dismiss")
     fun snooze() = answer("snooze")
 
@@ -377,7 +380,6 @@ private fun readNews(json: JSONObject) = News(
 /** Rust writes "hide" for a plain deed and {"open_app": 3} for one with a value. */
 private fun readDeed(json: Any): Deed = when {
     json == "hide" -> Deed.Hide
-    json == "stop" -> Deed.Stop
     json is JSONObject && json.has("touch") -> Deed.Use(readTouch(json.getJSONObject("touch")))
     json is JSONObject && json.has("music") -> Deed.Play(Music.valueOf(json.getString("music").uppercase()))
     json is JSONObject && json.has("launch") -> Deed.Open(readLaunch(json.getJSONObject("launch")))
@@ -397,6 +399,7 @@ private fun readDeed(json: Any): Deed = when {
     json is JSONObject && json.has("answer") -> Deed.Answer(json.getBoolean("answer"))
     json is JSONObject && json.has("open_app") -> Deed.OpenApp(json.getInt("open_app"))
     json is JSONObject && json.has("close_app") -> Deed.CloseApp(if (json.isNull("close_app")) null else json.getInt("close_app"))
+    json is JSONObject && json.has("stop") -> Deed.Stop(json.getJSONObject("stop").getBoolean("done"))
     json is JSONObject && json.has("flashlight") -> Deed.Flashlight(json.getBoolean("flashlight"))
     json is JSONObject && json.has("take_photo") -> Deed.TakePhoto(json.getJSONObject("take_photo").getBoolean("selfie"))
     else -> error("unknown deed: $json")

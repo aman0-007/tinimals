@@ -207,6 +207,10 @@
     <string name="sending">Please check it. %1$s in %2$d…</string>
     <string name="dont_send">Stop</string>
     <string name="task">On it</string>
+    <string name="task_part">Step %1$d of %2$d\n%3$s</string>
+    <string name="task_photo">Taking a photo</string>
+    <string name="task_send_photo">Photo for %1$s</string>
+    <string name="stopped">OK, stopped</string>
     <string name="task_open">Opening %1$s</string>
     <string name="task_find">Searching for %1$s</string>
     <string name="task_close">Closing %1$s</string>

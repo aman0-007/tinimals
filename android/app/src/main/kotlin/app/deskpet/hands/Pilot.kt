@@ -9,10 +9,23 @@ import org.json.JSONObject
 /** One step towards a goal: [act] is a word of pilot.txt, [at] the number of a thing in the [Sight]. */
 data class Move(val act: String, val at: Int = 0, val text: String = "")
 
+/** The step being done, counted from one, and how many there are. */
+data class Progress(val part: Int, val parts: Int) {
+    companion object {
+        /** Null for a single step, or numbers that make no sense. */
+        fun of(part: Int, parts: Int) = if (parts in 2..MOST && part in 1..parts) Progress(part, parts) else null
+
+        private const val MOST = 20
+    }
+}
+
+/** The next [moves], the [plan] behind them, and how far that has come. */
+class Course(val moves: List<Move>, val plan: String = "", val progress: Progress? = null)
+
 /** What decides on the next [Move]s. Waits for the internet. */
 fun interface Mind {
     /** What to do in a row. [picture] is a JPEG of the screen, if it was asked for. */
-    fun next(situation: JSONObject, picture: ByteArray?): List<Move>
+    fun next(situation: JSONObject, picture: ByteArray?): Course
 }
 
 /** How it ended, and whether [text] is a question to the user. */
@@ -45,6 +58,11 @@ class Pilot(
     private var last: Pair<List<Move>, String>? = null
     private var repeats = 0
     private var picture: ByteArray? = null
+    private var plan = ""
+
+    /** How far it is, as far as the mind has told. */
+    var progress: Progress? = null
+        private set
 
     /** What must not happen a second time. */
     private val once = mutableSetOf<String>()
@@ -64,13 +82,19 @@ class Pilot(
     /**
      * Goes on until it is done, or returns a question that the user may want to
      * stop first. Call it again after that. [carryOut] does a step of another kind.
+     * [onProgress] is told when there is some.
      */
-    fun fly(hands: Hands, carryOut: (Step) -> Question?): Question? {
+    fun fly(hands: Hands, onProgress: () -> Unit = {}, carryOut: (Step) -> Question?): Question? {
         promised?.let { return end(it) }
         while (turns++ < MOST_TURNS) {
             val screen = hands.glance()
             val sight = screen?.let { Sight(it, hands.phone.width, hands.phone.height) }
-            val moves = mind.next(situation(hands, screen, sight), picture).ifEmpty { listOf(Move("wait")) }
+            val course = mind.next(situation(hands, screen, sight), picture)
+            val moves = course.moves.ifEmpty { listOf(Move("wait")) }
+            plan = course.plan
+            // Going back would only confuse the user.
+            course.progress?.takeIf { it.part >= (progress?.part ?: 0) }?.let { progress = it }
+            onProgress()
             picture = null
             repeats = if (last == moves to sight?.text.orEmpty()) repeats + 1 else 0
             last = moves to sight?.text.orEmpty()
@@ -125,6 +149,7 @@ class Pilot(
         .put("app", screen?.let { hands.nameOf(it.app) }.orEmpty())
         .put("screen", sight?.text?.ifEmpty { null } ?: "(no words here, use see)")
         .put("steps", JSONArray(steps.takeLast(MOST_STEPS)))
+        .apply { if (plan.isNotEmpty()) put("plan", plan) }
 
     private fun make(move: Move, hands: Hands, screen: Screen?, sight: Sight?, carryOut: (Step) -> Question?): Question? {
         val thing = sight?.things?.getOrNull(move.at - 1)

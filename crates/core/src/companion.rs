@@ -112,8 +112,9 @@ pub enum Deed {
     Answer(bool),
     /// Ask this, and pass on the yes or no.
     Ask(String),
-    /// Give up whatever is still being done.
-    Stop,
+    /// Give up whatever is still being done, or else the clock that runs, unless
+    /// that was `done` with: a sound or a game has ended already.
+    Stop { done: bool },
     Inbox { important: bool },
     Reply(String),
     Call { pick_up: bool },
@@ -534,6 +535,20 @@ impl Companion {
             self.said = None;
         }
         self.follow_pomodoro();
+    }
+
+    /// Ends the clock that is shown, or returns false if there is none.
+    pub fn stop_clock(&mut self, now: &Clock) -> bool {
+        if let Some(name) = self.planner.cancel_timer() {
+            self.say(format!("OK! {name} cancelled"));
+        } else if self.planner.phase().is_some() {
+            self.toggle_pomodoro(now);
+        } else if self.planner.stopwatch_running() {
+            self.toggle_stopwatch(now);
+        } else {
+            return false;
+        }
+        true
     }
 
     pub fn toggle_stopwatch(&mut self, now: &Clock) {
@@ -1006,9 +1021,16 @@ impl Companion {
             }
             Request::Wake => self.say("I'm awake!"),
             Request::Stop => {
-                self.game = None;
+                let done = self.game.take().is_some() || self.ringing.is_some();
                 self.dismiss();
-                return vec![Deed::Stop];
+                return vec![Deed::Stop { done }];
+            }
+            Request::StopClock => {
+                if self.ringing.is_some() {
+                    self.dismiss();
+                } else if !self.stop_clock(now) {
+                    self.say("No timer is running");
+                }
             }
             Request::TellTime => self.tell(format!("It's {}", format_time(now.local()))),
             Request::TellBattery => match self.battery {

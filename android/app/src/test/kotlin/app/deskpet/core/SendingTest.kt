@@ -1,6 +1,8 @@
 package app.deskpet.core
 
+import android.Manifest
 import android.content.Context
+import app.deskpet.brain
 import app.deskpet.camera.SnapActivity
 import app.deskpet.device.Forecast
 import app.deskpet.hands.FakePhone
@@ -14,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -170,5 +173,45 @@ class SendingTest {
         assertEquals("no camera today", brain.speech?.text)
         assertNull(app.nextStartedActivity)
         assertNull(brain.question)
+    }
+
+    @Test
+    fun `stop closes the camera at once, and only that`() {
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        app.grantPermissions(Manifest.permission.CAMERA)
+        brain.obey("timer 10 minutes")
+        for (word in listOf("stop", "cancel", "uh stop")) {
+            brain.obey("take a picture and share it to 98765 43210")
+            for (i in 1..1000) if (app.peekNextStartedActivity() == null) { Thread.sleep(5); pass(0) }
+            val camera = Robolectric.buildActivity(SnapActivity::class.java, app.nextStartedActivity).create().start()
+            brain.cancelPhoto = context.brain.cancelPhoto
+            // Before the sentence is over.
+            if (word == "uh stop") brain.listen(word) else brain.obey(word)
+            assertTrue(word, camera.get().isFinishing)
+            brain.listen(null)
+            brain.onNoPhoto("no photo")
+            repeat(20) { Thread.sleep(10); pass(0) }
+            assertNull("nothing goes on", app.nextStartedActivity)
+            assertEquals("no photo", brain.speech?.text)
+            camera.stop().destroy()
+            assertNull(context.brain.cancelPhoto)
+            brain.cancelPhoto = null
+        }
+        // What was heard already does not count twice.
+        brain.obey("stop")
+        assertEquals(1, brain.status().entries.size)
+        pass(4000)
+        brain.obey("stop")
+        assertEquals("OK! Timer cancelled", brain.speech?.text)
+        assertEquals(0, brain.status().entries.size)
+    }
+
+    @Test
+    fun `stop ends a message before a timer`() {
+        brain.obey("timer 10 minutes")
+        write()
+        brain.obey("stop")
+        assertNotSent()
+        assertEquals(1, brain.status().entries.size)
     }
 }

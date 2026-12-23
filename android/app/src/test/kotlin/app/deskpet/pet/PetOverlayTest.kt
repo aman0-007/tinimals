@@ -194,6 +194,16 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `shows how far it is with several things`() {
+        brain.obey("take a photo and take a selfie")
+        for (i in 1..200) if (brain.speech?.text?.contains("Taking") != true) { Thread.sleep(5); pass(20) }
+        assertEquals("Step 1 of 2\nTaking a photo", brain.speech?.text)
+        pass(100)
+        picture("progress")
+        brain.obey("stop")
+    }
+
+    @Test
     fun `listens for its names only when asked to and not while talking`() {
         assertNull(brain.wakeWord)
         brain.settings.wakeByName = true

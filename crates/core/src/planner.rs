@@ -157,6 +157,13 @@ impl Planner {
         (index < self.entries.len()).then(|| self.entries.remove(index))
     }
 
+    /// Removes the timer that is shown, and returns its name.
+    pub fn cancel_timer(&mut self) -> Option<String> {
+        let ends = self.next_timer()?;
+        let index = self.entries.iter().position(|e| e.kind == Kind::Timer { ends })?;
+        self.remove(index).map(|e| e.name())
+    }
+
     /// Starts the stopwatch, or stops it and returns the seconds measured.
     pub fn toggle_stopwatch(&mut self, now: &Clock) -> Option<i64> {
         match self.stopwatch.take() {
