@@ -132,6 +132,18 @@ def whistle(t, noise):
     return out
 
 
+def binky(t, _):
+    """Hops on soft ground, each a little higher, with a happy squeak on top."""
+    out = 0.0
+    for i, start in enumerate((0.05, 0.35, 0.65, 0.95)):
+        age = t - start
+        if age > 0:
+            out += math.exp(-age * 26) * math.sin(TAU * (90 + 12 * i) * age)
+        if 0.06 < age < 0.2:
+            out += 0.45 * hump(age - 0.06, 0, 0.14) * math.sin(TAU * (1300 + 170 * i + 2600 * (age - 0.06)) * (age - 0.06))
+    return out
+
+
 SOUNDS = {
     "fox": (0.6, yip),
     "panda": (1.5, tumble),
@@ -143,6 +155,7 @@ SOUNDS = {
     "tocky": (1.9, ticking),
     "pockets": (1.5, shimmer),
     "benny": (1.5, whistle),
+    "clover": (1.4, binky),
 }
 
 for animal, (seconds, tone) in SOUNDS.items():
