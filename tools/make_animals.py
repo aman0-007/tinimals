@@ -117,11 +117,11 @@ class Fox:
     leg = fur        # the upper half of the legs
     cheek = P
     lash = N         # closed eyes
+    eye, glint, eye_ring = N, WHITE, WHITE  # open ones, and what shows around them in fright
     feet = ((13, 1), (23, 1), (10, 0), (20, 0))  # where the legs are, and which are the far ones
     hand = None      # a raised paw, if it looks different from the feet
     sleeve = None    # and the arm it belongs to
     wool = (44, 122, 140, 255), (30, 88, 106, 255)  # its sweater
-    folds_ears = False  # to sleep and to roll
     ears_back = False   # while it is in the air
 
     def tail(self, c, y, sway=0, x=0):
@@ -640,59 +640,155 @@ class Benny(Fox):
 
 
 class Clover(Fox):
-    """A rabbit who keeps a garden. One of its long ears is folded."""
+    """A white rabbit: a round back, long ears, large hind feet, and it hops."""
     name = "Clover"
-    fur, shade, light = (178, 128, 98, 255), (134, 90, 70, 255), (212, 166, 134, 255)
-    pale, paw = (255, 242, 224, 255), (250, 232, 208, 255)
-    leg = fur
-    scarf, scarf_dark = (112, 176, 92, 255), (74, 132, 70, 255)
+    fur, shade, light = (247, 246, 250, 255), (196, 196, 216, 255), (255, 255, 255, 255)
+    pale, paw = (255, 255, 255, 255), (232, 230, 242, 255)
+    eye, glint, eye_ring = (176, 24, 66, 255), (255, 150, 178, 255), (222, 220, 236, 255)
+    cheek, inner = (255, 178, 196, 255), (255, 158, 182, 255)
     wool = (196, 96, 122, 255), (154, 66, 94, 255)
-    folds_ears = True
 
-    def puff(self, c, x, y): c.oval((x, y, x + 6, y + 6), self.pale)
-    def tail(self, c, y, sway=0, x=0): self.puff(c, x + 4, y - 3 + sway // 2)
-    def tail_sitting(self, c, tip): self.puff(c, 4, 22 - tip // 2)
-    def tail_asleep(self, c): self.puff(c, 2, 21)
-    def tail_hanging(self, c, s): self.puff(c, 8 - s, 20)
+    def ear(self, c, outside, inside):
+        c.poly(outside, self.fur)
+        c.d.line([*outside, outside[0]], fill=self.shade)
+        c.d.line(inside, fill=self.inner, width=2)
 
     def ears(self, c, x, y, droop):
         if self.ears_back:
-            for dy in (0, 4):
-                c.poly([(x + 3, y + dy), (x - 3, y - 3 + dy), (x - 7, y - 2 + dy), (x - 6, y + dy), (x + 1, y + 4 + dy)], self.fur)
-                c.d.line([(x - 5, y - 1 + dy), (x - 1, y + dy)], fill=P)
-        elif droop:
-            for ex, side in ((x + 1, -1), (x + 12, 1)):  # hanging beside the face
-                c.poly([(ex, y), (ex + 3 * side, y + 1), (ex + 4 * side, y + 9), (ex + 2 * side, y + 11), (ex, y + 8)], self.fur)
-                c.d.line([(ex + 2 * side, y + 4), (ex + 2 * side, y + 9)], fill=P)
+            for dy in (-1, 3):
+                self.ear(c, [(x + 4, y + dy), (x - 3, y - 3 + dy), (x - 8, y - 2 + dy), (x - 7, y + dy), (x + 1, y + 4 + dy)],
+                         [(x - 5, y - 1 + dy), (x, y + 1 + dy)])
+        elif droop:  # out to the sides, with hanging tips
+            for ex, side in ((x + 3, -1), (x + 10, 1)):
+                self.ear(c, [(ex, y), (ex + 5 * side, y - 3), (ex + 9 * side, y), (ex + 9 * side, y + 5), (ex + 6 * side, y + 2), (ex + side, y + 4)],
+                         [(ex + 3 * side, y), (ex + 7 * side, y)])
         else:
-            c.poly([(x + 1, y + 3), (x, y - 6), (x + 2, y - 9), (x + 4, y - 6), (x + 5, y + 2)], self.fur)
-            c.box((x + 2, y - 6, x + 2, y - 1), P)
-            # Up, and then over to the side.
-            c.poly([(x + 8, y + 2), (x + 9, y - 6), (x + 12, y - 6), (x + 12, y + 3)], self.fur)
-            c.box((x + 10, y - 3, x + 10, y - 1), P)
-            c.poly([(x + 9, y - 6), (x + 13, y - 7), (x + 16, y - 3), (x + 14, y - 1), (x + 12, y - 4)], self.light)
+            top = max(1 - TOP, y - 14)
+            for ex, lean in ((x + 1, -1), (x + 8, 1)):
+                self.ear(c, [(ex, y + 3), (ex + lean, top + 3), (ex + 1 + lean, top), (ex + 3 + lean, top), (ex + 4 + lean, top + 3), (ex + 4, y + 3)],
+                         [(ex + 2 + lean, top + 3), (ex + 2, y)])
+
+    def behind_head(self, c, x, y):
+        """A soft shadow on the body, as both are white."""
+        for px, py in c.dots():
+            if ((px - x - 5) / 8) ** 2 + ((py - y - 6) / 6.5) ** 2 <= 1 and c.at(px, py)[3]:
+                c.px(px, py, self.shade)
 
     def face(self, c, x, y):
-        """A stripe between the eyes, and two teeth."""
-        c.box((x + 7, y + 1, x + 8, y + 6), self.pale)
-        c.box((x + 7, y + 9, x + 8, y + 10), WHITE)
+        """Full cheeks, whiskers, and a mouth like a small y upside down."""
+        c.oval((x - 1, y + 5, x + 5, y + 10), self.pale); c.oval((x + 9, y + 5, x + 14, y + 10), self.pale)
+        for wx in (x, x + 12):
+            c.box((wx, y + 7, wx + 1, y + 7), self.shade)
+        c.px(x + 7, y + 8, self.shade); c.px(x + 8, y + 8, self.shade)
+        c.px(x + 6, y + 9, self.shade); c.px(x + 9, y + 9, self.shade)
 
-    def nose(self, c, x, y): c.box((x + 7, y + 7, x + 8, y + 7), (214, 92, 112, 255))
+    def nose(self, c, x, y): c.box((x + 7, y + 7, x + 8, y + 7), (236, 92, 124, 255))
 
-    def coat(self, c, shape):
-        """The scarf, knotted under the chin."""
-        around, end = {
-            "stand": ([(17, 14), (24, 18), (26, 21), (21, 21), (16, 18)], (17, 19)),
-            "sit": ([(16, 15), (25, 17), (25, 20), (20, 20), (15, 18)], (17, 20)),
-            "sleep": ([(16, 19), (20, 20), (20, 25), (16, 24)], (15, 24)),
-            "dangle": ([(12, 14), (23, 14), (21, 18), (14, 18)], (16, 18)),
-            "land": ([(17, 17), (24, 20), (26, 24), (20, 23)], (17, 22)),
-            "stretch": ([(17, 17), (22, 19), (24, 25), (19, 23)], (17, 22)),
-        }.get(shape, (None, None))
-        if around:
-            c.poly(around, self.scarf)
-            x, y = end
-            c.box((x, y, x + 2, y + 3), self.scarf_dark)
+    def puff(self, c, x, y):
+        """The tail."""
+        c.oval((x, y, x + 6, y + 6), self.pale)
+        c.d.arc((x, y, x + 6, y + 6), 20, 130, fill=self.shade)
+
+    def foot(self, c, x, y, long=10):
+        """A hind foot, flat on the floor; y is its sole."""
+        c.oval((x, y - 3, x + long, y), self.paw)
+        c.d.line([(x + 1, y - 3), (x + long - 2, y - 3)], fill=self.shade)
+
+    def front_paw(self, c, x, top, bottom, far=False):
+        c.box((x, top, x + 2, bottom), self.shade if far else self.fur)
+        c.box((x, bottom - 1, x + 2, bottom), self.shade if far else self.paw)
+
+    def rump(self, c, box):
+        """The round back, with the thigh drawn in it."""
+        x0, y0, x1, y1 = box
+        c.oval(box, self.fur)
+        c.d.arc((x0 + 3, y0 + 5, x1 - 1, y1 + 2), 200, 350, fill=self.shade)
+
+    def stand(self, bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0, mouth=False):
+        """On all fours, crouched. Of the legs only the first two count: the hind and the front ones."""
+        c, b = Canvas(), bob
+        (hind, hind_up), (front, front_up) = legs[:2]
+        self.puff(c, 1, 17 + b + sway // 2)
+        self.front_paw(c, 24 + front, 21 + b, 28 - front_up, True)
+        c.oval((13, 14 + b, 27, 26 + b), self.fur)
+        self.front_paw(c, 21 + front, 21 + b, 28 - front_up)
+        self.rump(c, (4, 11 + b, 20, 27 + b))
+        self.foot(c, 6 + hind, 28 - hind_up)
+        head(c, 19, 8 + b + nod, eye, mouth)
+        return c.outline()
+
+    def hop(self, height, hind, front, eye):
+        return self.stand(-height, eye, height, ((hind, max(0, height - abs(hind) // 3)), (front, height)))
+
+    def walk(self, i):
+        """Hops, two for each round."""
+        return self.hop(*((0, 0, 0), (2, -3, 2), (3, -4, 3), (1, 2, 1))[i % 4], "open")
+
+    def run(self, i):
+        """Long leaps with its ears back."""
+        return in_the_air(lambda: self.hop(*((1, 3, -2), (4, -4, 3), (5, -5, 4), (2, 0, 2))[i], "glad"))
+
+    def sit(self, breath=0, eye="open", tip=0, paw=None, mouth=False, nod=0, droop=False):
+        c = Canvas()
+        self.puff(c, 3, 21 - max(0, tip))
+        c.poly([(10, 20), (17, 12), (26, 14), (26, 27), (14, 27)], self.fur)
+        self.front_paw(c, 24, 21, 28, True) if paw is None else None
+        self.rump(c, (5, 14 - breath, 21, 28))
+        self.front_paw(c, 21, 20, 28)
+        c.d.line([(20, 21), (20, 25)], fill=self.shade)
+        self.foot(c, 9, 28, 11)
+        head(c, 17, 7 - breath + nod, eye, mouth, droop)
+        if paw is not None:
+            c.box((26, 19 - paw, 28, 21), self.fur); c.box((26, 16 - paw, 28, 18 - paw), self.paw)
+            c.d.line([(25, 17 - paw), (25, 21)], fill=self.shade)
+        return c.outline()
+
+    def sleep(self, breath, z=None, eye="shut", nod=0):
+        """Like a loaf of bread, with its ears along its back."""
+        c = Canvas()
+        self.puff(c, 0, 21)
+        self.rump(c, (3, 14 - breath, 23, 28)); c.oval((12, 19, 30, 28), self.fur)
+        in_the_air(lambda: head(c, 18, 18 + nod, eye))
+        c.outline()
+        return c if z is None else snore(c, 26 + z, 9 - 2 * z)
+
+    def dangle(self, s, kick):
+        """Held up, it is much longer than one would think."""
+        c = Canvas()
+        self.puff(c, 7 - s, 19)
+        c.oval((11, 12, 24, 26), self.fur); c.oval((14, 15, 21, 24), self.pale)
+        for x, k in ((11, kick), (20, -kick)):
+            c.oval((x + s + k, 23, x + 4 + s + k, 28), self.paw); c.d.arc((x + s + k, 22, x + 4 + s + k, 27), 180, 360, fill=self.shade)
+            c.box((x + 2 - s, 17, x + 3 - s, 20), self.shade)
+        head(c, 11, 5, "wide")
+        return c.outline()
+
+    def land(self, squash):
+        c, s = Canvas(), squash
+        self.puff(c, 0, 19 + s)
+        c.oval((13, 18 + s, 28, 28), self.fur)
+        self.front_paw(c, 23, 25, 28); self.front_paw(c, 27, 25, 28, True)
+        self.rump(c, (3 - s // 3, 14 + s, 21, 28)); self.foot(c, 6, 28, 12)
+        head(c, 19, 11 + s, "shut")
+        return c.outline()
+
+    def stretch(self, i, eye=None):
+        """The front low, and its tail in the air."""
+        c, low = Canvas(), (2, 5, 5)[i]
+        self.puff(c, 2, 11 - (i == 2))
+        c.poly([(12, 13), (19, 15 + low), (27, 21 + low // 2), (26, 27), (12, 26)], self.fur)
+        self.rump(c, (5, 11, 20, 27)); self.foot(c, 6, 28)
+        c.box((22, 26, 31 + low // 2, 28), self.paw)
+        head(c, 19, 10 + low, eye or ("shut" if i else "half"))
+        return c.outline()
+
+    def ball(self, turn):
+        """A snowball with ears."""
+        c = Canvas()
+        self.puff(c, 5, 20)
+        self.rump(c, (7, 7, 28, 28)); self.foot(c, 11, 28)
+        in_the_air(lambda: head(c, 14, 10, "shut"))
+        return rolled(c, turn)
 
 
 ANIMALS = {"fox": Fox(), "panda": Panda(), "lion": Lion(), "stormy": Stormy(), "ember": Ember(), "rusty": Rusty(),
@@ -706,6 +802,15 @@ def pose(drawn):
     def either(*args, **options):
         return getattr(A, drawn.__name__, drawn)(*args, **options)
     return either
+
+
+def in_the_air(drawn):
+    """With its ears flying behind it."""
+    A.ears_back = True
+    try:
+        return drawn()
+    finally:
+        A.ears_back = False
 
 
 def head(c, x, y, eye="open", mouth=False, droop=False):
@@ -727,7 +832,7 @@ def head(c, x, y, eye="open", mouth=False, droop=False):
     c.px(x + 2, y + 8, A.cheek); c.px(x + 12, y + 8, A.cheek)
     for ex in (x + 4, x + 10):
         if eye == "open":
-            c.box((ex, y + 4, ex + 1, y + 6), N); c.px(ex + 1, y + 4, WHITE)
+            c.box((ex, y + 4, ex + 1, y + 6), A.eye); c.px(ex + 1, y + 4, A.glint)
         elif eye == "shut":
             c.box((ex - 1, y + 6, ex + 1, y + 6), A.lash)
         elif eye == "half":
@@ -738,9 +843,9 @@ def head(c, x, y, eye="open", mouth=False, droop=False):
             for dx, dy in ((-1, 4), (1, 4), (0, 5), (-1, 6), (1, 6)):
                 c.px(ex + dx, y + dy, A.lash)
         elif eye == "up":
-            c.box((ex, y + 3, ex + 1, y + 5), N); c.px(ex, y + 3, WHITE)
+            c.box((ex, y + 3, ex + 1, y + 5), A.eye); c.px(ex, y + 3, A.glint)
         else:  # wide
-            c.box((ex - 1, y + 3, ex + 1, y + 6), WHITE); c.box((ex, y + 4, ex + 1, y + 5), N)
+            c.box((ex - 1, y + 3, ex + 1, y + 6), A.eye_ring); c.box((ex, y + 4, ex + 1, y + 5), A.eye)
 
 
 def leg(c, x, top, bottom, far=False, shift=0):
@@ -762,6 +867,7 @@ def stand(bob=0, eye="open", sway=0, legs=((0, 0),) * 4, nod=0, mouth=False):
     return c.outline()
 
 
+@pose
 def walk(i, n=8):
     def step(phase):
         a = 2 * math.pi * (i / n + phase)
@@ -771,6 +877,7 @@ def walk(i, n=8):
     return stand(bob, sway=round(1.4 * math.sin(2 * math.pi * i / n)), legs=(b, a, a, b))
 
 
+@pose
 def run(i):
     reach = ((-3, 0), (-1, 2), (3, 1), (1, 0))
     back, front = reach[i], reach[(i + 2) % 4]
@@ -783,7 +890,7 @@ def sleep(breath, z=None, eye="shut", nod=0):
     c.oval((5, 18 - breath, 28, 28), A.fur)
     c.d.arc((8, 19 - breath, 26, 28), 190, 330, fill=A.light)
     A.coat(c, "sleep")
-    head(c, 18, 18 + nod, eye, droop=A.folds_ears)
+    head(c, 18, 18 + nod, eye)
     A.tail_asleep(c)
     c.outline()
     return c if z is None else snore(c, 26 + z, 9 - 2 * z)
@@ -1077,7 +1184,7 @@ def ball(turn):
     c.oval((9, 15, 21, 27), A.pale)
     A.coat(c, "ball")
     c.box((8, 21, 11, 24), A.paw); c.box((14, 25, 17, 28), A.paw); c.box((21, 24, 24, 27), A.paw)
-    head(c, 12, 9, "shut", droop=A.folds_ears)
+    head(c, 12, 9, "shut")
     return rolled(c, turn)
 
 
@@ -1176,7 +1283,7 @@ def crouch(i):
 
 def leap(down):
     """In the air: up nose first, or down nose first."""
-    c = stand(-2, "glad", 1, ((-3, 1), (3, 1), (-3, 1), (3, 1)))
+    c = in_the_air(lambda: stand(-2, "glad", 1, ((-3, 1), (3, 1), (-3, 1), (3, 1))))
     angle = -28 if down else 24
     c.show(c.im.rotate(angle, Image.NEAREST, center=in_cell((18, 17)))).head = None
     return c
@@ -1735,7 +1842,7 @@ def stargaze(i):
 
 def cheer(i):
     """Both arms up, in a shower of paper."""
-    c = (wave(0), wave(1).moved(0, -2).mirrored())[i]
+    c = (wave(0), in_the_air(lambda: wave(1)).moved(0, -2).mirrored())[i]
     bits = ((1, 1, RED), (6, -3, YELLOW), (12, 2, BLUE), (3, 12, GREEN), (35, 0, PINK), (38, 11, YELLOW), (28, -4, GREEN), (9, 7, PINK), (37, 20, BLUE))
     for x, y, colour in bits:
         c.box((x, y + 3 * i, x + 1, y + 3 * i + i % 2), colour)
@@ -1861,7 +1968,7 @@ def ice_cream(i):
 
 def puddle(i):
     """Jumps in with all four, and it splashes."""
-    c = (stand(1, "glad"), stand(-1, "glad", -1, ((-2, 2), (2, 2), (-2, 2), (2, 2))).moved(0, -4), stand(1, "shut", 1), stand(0, "glad", -1))[i]
+    c = (stand(1, "glad"), in_the_air(lambda: stand(-1, "glad", -1, ((-2, 2), (2, 2), (-2, 2), (2, 2)))).moved(0, -4), stand(1, "shut", 1), stand(0, "glad", -1))[i]
     c.box((2, 28, 35, 28), WATER)
     c.d.line([(5, 28), (9, 28)], fill=WHITE); c.d.line([(25, 28), (28, 28)], fill=WHITE)
     drops = (), (), ((0, 22), (3, 17), (-3, 25), (6, 13), (35, 21), (38, 17), (36, 25), (33, 12), (40, 23)), ((-3, 20), (1, 13), (38, 22), (36, 14))
@@ -1983,15 +2090,6 @@ def wheel(c, x, y, r, i):
         dx, dy = round((r - 1) * math.cos(a + k * math.pi / 2)), round((r - 1) * math.sin(a + k * math.pi / 2))
         c.d.line([(x - dx, y - dy), (x + dx, y + dy)], fill=TYRE)
     c.px(x, y, YELLOW)
-
-
-def in_the_air(drawn):
-    """With its ears flying behind it."""
-    A.ears_back = True
-    try:
-        return drawn()
-    finally:
-        A.ears_back = False
 
 
 def rider(i, x, y):
