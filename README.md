@@ -4,15 +4,15 @@ Tiny pixel animals that live on your Android screen. They walk over your other a
 answer to their name, take your photos and have moods of their own.
 
 Choose a **fox**, a **panda**, a **lion**, **Stormy** the spark squirrel, **Ember** the baby dragon, **Rusty** the robot puppy, **Gizmo** the
-inventor owl, **Tocky** the time-travelling turtle, **Pockets** the magician raccoon
-or **Benny**, a child who explores the world. Each has every animation,
+inventor owl, **Tocky** the time-travelling turtle, **Pockets** the magician raccoon,
+**Benny**, a child who explores the world, or **Clover** the rabbit, who keeps a garden. Each has every animation,
 a coin, a sound and a name of its own. You can also [add an animal](#adding-an-animal).
 
-![All ten pets doing their tricks](docs/tricks.png)
+![All eleven pets doing their tricks](docs/tricks.png)
 
 - **A pet with a day of its own:** left alone for a minute it finds something to do, then it yawns and falls asleep until you or a new idea wakes it. It dresses and plays for the season, the weather and the festivals, and being swung about too fast upsets its stomach.
 - **Tricks of their own:** the fox pounces, the panda rolls, the lion roars, Stormy sparks, Ember breathes fire, Rusty bounces
-  on springs, Gizmo tries out gadgets, Tocky vanishes and turns up elsewhere, Pockets does magic, and Benny rides a skateboard, plays the guitar and drinks chai. They also snack, play, jump, and dance when music plays,
+  on springs, Gizmo tries out gadgets, Tocky vanishes and turns up elsewhere, Pockets does magic, Benny rides a skateboard, plays the guitar and drinks chai, and Clover twists in the air, pulls carrots and hides in her burrow. They also snack, play, jump, and dance when music plays,
   all by themselves, more often in a good mood and seldom at night.
 - **Dressed for the season:** a nightcap at night, a Santa hat at Christmas, colours for Holi and lamps for Diwali.
 - **Knows the weather:** a small sun, moon, cloud, rain, snow, storm, fog or wind above its head now and then, with a rain hat,
@@ -68,7 +68,7 @@ It needs Android 12 or newer. The app then lists the permissions it needs, and w
 - **Double-tap** the pet (or choose *Talk to me*) and speak: "open YouTube", "turn on the flashlight", "flip a coin",
   "set a timer for ten minutes", "remind me to call mom at five thirty pm", "what time is it", "go to sleep", "stop".
 - Switch on *Wake up to its name* in the app to say "hey fox", "hey panda", "hey lion", "hey stormy", "hey ember", "hey rusty", "hey hooty" (Gizmo),
-  "hello turtle" (Tocky), "hey pockets" or "hey benny" instead of
+  "hello turtle" (Tocky), "hey pockets", "hey benny" or "hey rabbit" (Clover) instead of
   double-tapping when it does not listen. The names can be changed there, for each animal. "Hey lion" is the hardest to hear, and "hey line"
   also wakes it.
   A small model on the phone waits for them, only while the pet is on the screen. After a restart, double-tap once first.
