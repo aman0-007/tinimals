@@ -96,6 +96,11 @@ pub enum Command {
     /// What today brings.
     Briefing,
     TogglePomodoro,
+    /// The pet reads or codes along, and ignores all but the request to end it.
+    Focus { minutes: i64 },
+    EndFocus,
+    /// Whether `texts` are not for the pet, because the user focuses.
+    Ignores { texts: Vec<String> },
     ToggleStopwatch,
     Dismiss,
     Snooze,
@@ -138,6 +143,7 @@ struct Status {
     notes: Vec<String>,
     sleeping: bool,
     pomodoro: Option<&'static str>,
+    focusing: bool,
     stopwatch: bool,
     ringing: Option<String>,
     /// UTC seconds of whatever comes next, and whether it is an alarm.
@@ -303,6 +309,9 @@ impl Session {
             Command::Wifi => c.join_wifi(now),
             Command::Briefing => reply.text = Some(c.briefing(now)),
             Command::TogglePomodoro => c.toggle_pomodoro(now),
+            Command::Focus { minutes } => c.start_focus(minutes * 60, None, now),
+            Command::EndFocus => c.end_focus(now),
+            Command::Ignores { texts } => reply.yes = Some(c.ignores(&texts, now)),
             Command::StopClock => {
                 c.stop_clock(now);
             }
@@ -337,6 +346,7 @@ impl Session {
             notes,
             sleeping: c.pet.state() == State::Sleep,
             pomodoro: c.planner.phase().map(|p| if p == Phase::Focus { "Focus" } else { "Break" }),
+            focusing: c.planner.focus().is_some(),
             stopwatch: c.planner.stopwatch_running(),
             ringing: c.ringing().map(|r| r.text.clone()),
             due: due.map(|secs| now.unix + secs),

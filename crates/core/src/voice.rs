@@ -6,7 +6,7 @@ use crate::launch::{self, Launch, Music};
 use crate::phrasing::{contradict, lead, plain, times};
 use crate::touch::{self, Far, Key, Shot, Touch};
 use crate::notes::{note, Note};
-use crate::{games, parse, Clock, Entry};
+use crate::{focus, games, parse, Clock, Entry, Work};
 
 /// Similarity from 0 to 1 that counts as the same words.
 pub(crate) const SURE: f32 = 0.8;
@@ -65,6 +65,9 @@ pub enum Request {
     /// Find the answer to this on the internet.
     LookUp(String),
     Pomodoro,
+    /// Read or code along for so long, and listen to nothing else.
+    Focus { secs: i64, work: Option<Work> },
+    EndFocus,
     Stopwatch,
     Sleep,
     Wake,
@@ -173,8 +176,6 @@ const PHRASES: &[(&str, Request)] = &[
     ("start pomodoro", Request::Pomodoro),
     ("stop pomodoro", Request::Pomodoro),
     ("pomodoro", Request::Pomodoro),
-    ("start focus", Request::Pomodoro),
-    ("stop focus", Request::Pomodoro),
     ("start stopwatch", Request::Stopwatch),
     ("stop stopwatch", Request::Stopwatch),
     ("stopwatch", Request::Stopwatch),
@@ -518,6 +519,7 @@ pub fn understand(text: &str, apps: &[String], now: &Clock) -> Option<Request> {
     let raw = &spoken_words(text)[..];
     let spoken = words.concat();
     answer(&words)
+        .or_else(|| focus::request(text))
         .or_else(|| reply(raw).map(Request::Reply))
         .or_else(|| about(raw))
         .or_else(|| games::choices(raw).map(Request::Choose))
@@ -773,6 +775,7 @@ pub fn is_clear(text: &str) -> bool {
     };
     let (fit, _, touch) = touch::phrase(&words);
     PHRASES.iter().any(|(p, r)| is(p) && harmless(r))
+        || focus::request(&words.join(" ")) == Some(Request::EndFocus)
         || fit == 1.0 && (touch == Touch::Numbers || matches!(touch, Touch::Press { key } if !matches!(key, Key::Lock | Key::CloseAll)))
 }
 

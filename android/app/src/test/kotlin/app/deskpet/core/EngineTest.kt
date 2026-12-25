@@ -67,7 +67,7 @@ class EngineTest {
         val status = engine.status()
         assertEquals(now + 60_000, status.dueMillis)
         assertTrue(status.dueIsAlarm)
-        assertEquals(Ring("tea!", true), pass(60)?.ring)
+        assertEquals(Ring("tea!", true, false), pass(60)?.ring)
         assertEquals("tea!", engine.status().ringing)
         engine.dismiss()
         assertNull(engine.status().ringing)

@@ -65,6 +65,7 @@ moves! {
     Trick3 = "trick3", 1.5;
     Trick4 = "trick4", 1.5;
     Book = "book", 1.0;
+    Code = "code", 0.8;
     Gum = "gum", 0.8;
     Kite = "kite", 0.8;
     Garden = "garden", 0.8;
@@ -120,7 +121,7 @@ impl Move {
         let favourites: &[Move] = match feeling {
             Feeling::Playful => &[Move::Signature, Move::Pounce, Move::Jump, Move::Roll, Move::Ball],
             Feeling::Happy => &[Move::Signature, Move::Dance, Move::Jump, Move::Wave],
-            Feeling::Calm => &[Move::Snack, Move::Butterfly, Move::Scratch, Move::Trick3, Move::Book, Move::Garden],
+            Feeling::Calm => &[Move::Snack, Move::Butterfly, Move::Scratch, Move::Trick3, Move::Book, Move::Code, Move::Garden],
             Feeling::Bored => &[Move::Trick1, Move::Trick2, Move::Trick4, Move::Ball, Move::Butterfly, Move::Gum, Move::Kite],
             Feeling::Sleepy | Feeling::Grumpy => &[],
         };

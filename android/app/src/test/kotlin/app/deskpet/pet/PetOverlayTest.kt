@@ -460,6 +460,26 @@ class PetOverlayTest {
     }
 
     @Test
+    fun `chooses how long to focus from the menu`() {
+        fun choose(label: String) {
+            val menu = window<LinearLayout>()!!
+            (0 until menu.childCount).map { menu.getChildAt(it) }.first { (it as? TextView)?.text == label }.performClick()
+            pass(100)
+        }
+        overlay.onHold()
+        pass(100)
+        choose(context.getString(R.string.start_focus))
+        picture("focus-menu")
+        choose(context.getString(R.string.focus_minutes, 25))
+        assertTrue(brain.status().isFocusing)
+        picture("focus")
+        overlay.onHold()
+        pass(100)
+        choose(context.getString(R.string.stop_focus))
+        assertFalse(brain.status().isFocusing)
+    }
+
+    @Test
     fun `wears a headset and controls the music`() {
         brain.settings.animal = Animal.BENNY
         val audio = context.getSystemService(AudioManager::class.java)

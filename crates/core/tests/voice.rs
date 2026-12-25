@@ -35,7 +35,7 @@ fn does_what_was_said() {
         ("Photo { selfie: false }", &["click a photo", "take a picture", "hey foxy take a photo", "click a pic", "Take a photo."]),
         ("Photo { selfie: true }", &["take a selfie", "click a selfie", "selfie", "click my photo", "take a picture of me"]),
         ("take a photo 17:00 today", &["remind me to take a photo at 5 pm"]),
-        ("Pomodoro", &["start pomodoro", "stop focus"]),
+        ("Pomodoro", &["start pomodoro", "stop pomodoro"]),
         ("Stopwatch", &["start stopwatch", "start stop watch"]),
         ("Sleep", &["go to sleep", "good night"]),
         ("Stop", &["stop", "be quiet"]),

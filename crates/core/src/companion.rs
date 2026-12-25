@@ -8,9 +8,9 @@ use crate::since::Since;
 use crate::sky::{Scene, Sky, Weather, VISIT};
 use crate::toss::Toss;
 use crate::touch::Touch;
-use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand_any, Request};
+use crate::voice::{guess, is_name, is_unfinished, is_vague, lone_number, tidy, understand, understand_any, Request};
 use crate::hindi::{in_english, romanize};
-use crate::{format_date, format_time, outfit, season, sweater, Bed, Decor, Route, Vehicle, Festival, Season, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, Turn, World};
+use crate::{format_date, format_time, outfit, season, sweater, Bed, Decor, Route, Vehicle, Work, Festival, Season, Lessons, Outfit, Activity, Coin, Character, Clock, Diary, Event, Mood, Move, Notebook, Pet, Phase, Planner, Power, State, Turn, World};
 use crate::guest::{Guest, Visit};
 use crate::home::Home;
 use crate::water::{self, Water};
@@ -72,6 +72,8 @@ pub struct Ring {
     pub text: String,
     /// The user picked this moment, so be loud. Otherwise a nudge is enough.
     pub alarm: bool,
+    /// Worth being read out.
+    pub aloud: bool,
 }
 
 /// What an app has to act on after `advance`.
@@ -408,7 +410,7 @@ impl Companion {
     }
 
     fn advance_guest(&mut self, dt: f32, news: &mut News) {
-        let is_free = self.activity().is_none() && self.ringing.is_none() && self.route.is_none() && self.planner.phase() != Some(Phase::Focus);
+        let is_free = self.activity().is_none() && self.ringing.is_none() && self.route.is_none() && !self.is_focusing();
         let Some(mut guest) = self.guest.take() else {
             self.lonely_in -= dt;
             if self.lonely_in <= 0.0 && is_free && self.pet.wants_company() {
@@ -454,7 +456,7 @@ impl Companion {
 
     /// The user shook the phone.
     pub fn shake(&mut self) {
-        if self.route.is_some() || self.ringing.is_some() || self.planner.phase() == Some(Phase::Focus) {
+        if self.route.is_some() || self.ringing.is_some() || self.is_focusing() {
             return;
         }
         let again = self.shaken.replace(Since::default()).is_some_and(|age| age.secs() < SHAKEN_AGAIN);
@@ -467,7 +469,7 @@ impl Companion {
     /// The screen became as bright as it gets.
     pub fn dazzle(&mut self) {
         let is_busy = matches!(self.pet.state(), State::Sleep | State::Peek | State::Drag | State::Fall) || self.activity().is_some();
-        if !is_busy && self.route.is_none() && self.ringing.is_none() {
+        if !is_busy && self.route.is_none() && self.ringing.is_none() && !self.is_focusing() {
             self.perform(Move::Dazzled);
         }
     }
@@ -475,7 +477,7 @@ impl Companion {
     /// Offers a glass of water when it is time, unless the user is busy.
     fn offer_water(&mut self, now: &Clock) {
         let is_busy = self.route.is_some() || self.ringing.is_some() || self.activity().is_some() || self.game.is_some() || self.guest.is_some()
-            || self.said.is_some() || self.planner.phase() == Some(Phase::Focus) || matches!(self.pet.state(), State::Drag | State::Fall);
+            || self.said.is_some() || self.is_focusing() || matches!(self.pet.state(), State::Drag | State::Fall);
         if !is_busy && self.water.is_due(now) {
             self.pet.notice();
             self.pet.perform(Move::Drink, &self.character);
@@ -537,9 +539,67 @@ impl Companion {
         self.follow_pomodoro();
     }
 
+    /// The user is not to be disturbed.
+    fn is_focusing(&self) -> bool {
+        self.planner.focus().is_some() || self.planner.phase() == Some(Phase::Focus)
+    }
+
+    /// Reads or codes along for `secs`, soon.
+    pub fn start_focus(&mut self, secs: i64, work: Option<Work>, now: &Clock) {
+        match self.planner.start_focus(secs, work, now) {
+            Ok(()) => {
+                // Only the running clock. Words would hide its first seconds.
+                self.said = None;
+                self.game = None;
+                self.send_guest_home();
+                self.pet.pose(State::Stretch, 3.0);
+            }
+            Err(e) => self.say(e),
+        }
+        self.follow_pomodoro();
+    }
+
+    pub fn end_focus(&mut self, now: &Clock) {
+        match self.planner.end_focus() {
+            Some(focus) => {
+                self.tell(focus.farewell(now));
+                self.pet.pose(State::Happy, 2.0);
+            }
+            None => self.say("Focus mode is not on"),
+        }
+    }
+
+    /// Whether focus mode is on, and none of `texts` asks to end it.
+    pub fn ignores(&self, texts: &[String], now: &Clock) -> bool {
+        let Some(focus) = self.planner.focus() else { return false };
+        let ends = |text: &String| match understand(text, &[], now) {
+            Some(Request::EndFocus) => true,
+            // It has not begun yet, so there is still time to think again.
+            Some(Request::Stop | Request::StopClock | Request::Answer(false)) => !focus.is_ready(now),
+            _ => false,
+        };
+        !self.make_clear(texts).iter().any(ends)
+    }
+
+    /// Keeps at its book or laptop as long as the user focuses.
+    fn work_along(&mut self, now: &Clock) {
+        let Some(pastime) = self.planner.focus().filter(|f| !f.is_over(now)).and_then(|f| f.pastime(now)) else { return };
+        let is_needed = self.activity().is_some() || self.ringing.is_some() || self.route.is_some() || self.toss.is_some();
+        let is_busy = match self.pet.state() {
+            State::Drag | State::Fall | State::Land | State::Peek | State::Happy | State::Aim | State::Snap => true,
+            State::Do(m) => matches!(m, Move::Book | Move::Code | Move::Sick),
+            _ => false,
+        };
+        if !is_needed && !is_busy {
+            self.pet.perform(pastime, &self.character);
+        }
+    }
+
     /// Ends the clock that is shown, or returns false if there is none.
     pub fn stop_clock(&mut self, now: &Clock) -> bool {
-        if let Some(name) = self.planner.cancel_timer() {
+        if self.planner.focus().is_some() {
+            self.end_focus(now);
+        } else if let Some(name) = self.planner.cancel_timer() {
             self.say(format!("OK! {name} cancelled"));
         } else if self.planner.phase().is_some() {
             self.toggle_pomodoro(now);
@@ -1014,6 +1074,8 @@ impl Companion {
             Request::LookAt(question) => return vec![Deed::LookAt(question)],
             Request::LookUp(question) => return vec![Deed::LookUp(question)],
             Request::Pomodoro => self.toggle_pomodoro(now),
+            Request::Focus { secs, work } => self.start_focus(secs, work, now),
+            Request::EndFocus => self.end_focus(now),
             Request::Stopwatch => self.toggle_stopwatch(now),
             Request::Sleep => {
                 self.may_nap = true;
@@ -1112,6 +1174,7 @@ impl Companion {
             let before = self.pet.state();
             self.pet.update(dt, &self.world, &self.character);
             self.act_out();
+            self.work_along(now);
             let state = self.pet.state();
             let is_signature = |s| s == State::Do(Move::Signature);
             news.signature = is_signature(state) && !is_signature(self.shown);
@@ -1163,11 +1226,15 @@ impl Companion {
 
     fn poll_planner(&mut self, now: &Clock, visible: bool, news: &mut News) {
         let alarm = self.planner.alarm_within(0, now);
-        let mut rings = Vec::new();
+        let (mut rings, mut aloud) = (Vec::new(), false);
         for event in self.planner.poll(now) {
             news.save = true;
             match event {
                 Event::Ring(text) => rings.push(text),
+                Event::Break(text) => {
+                    aloud = true;
+                    rings.push(text);
+                }
                 Event::Say(text) if visible => self.say(text),
                 Event::Say(text) => news.unseen.push(text),
             }
@@ -1177,7 +1244,7 @@ impl Companion {
             // Joins whatever is still ringing.
             let old = self.ringing.take();
             rings.splice(0..0, old.iter().map(|r| r.text.clone()));
-            let ring = Ring { text: rings.join("\n"), alarm: alarm || old.is_some_and(|r| r.alarm) };
+            let ring = Ring { text: rings.join("\n"), alarm: alarm || old.is_some_and(|r| r.alarm), aloud };
             self.ringing = Some(ring.clone());
             self.pet.set_excited(true);
             news.ring = Some(ring);

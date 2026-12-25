@@ -276,7 +276,7 @@ fn all_animals_have_every_animation() {
     };
     let (fox, toml) = load("fox");
     let names: Vec<&str> = toml.lines().filter_map(|l| l.strip_prefix("[animations.")?.strip_suffix(']')).collect();
-    assert_eq!(names.len(), 64);
+    assert_eq!(names.len(), 65);
     for id in ["panda", "lion", "stormy", "ember", "rusty", "gizmo", "tocky", "pockets", "benny", "clover"] {
         let (animal, toml) = load(id);
         assert_eq!((animal.width, animal.height), (fox.width, fox.height));
