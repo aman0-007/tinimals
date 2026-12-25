@@ -1776,6 +1776,22 @@ def book(i):
     return c
 
 
+def coding(i):
+    """Types on a small laptop, line after line, until it works."""
+    c = sit(i % 2, ("half", "open", "half", "glad")[i], nod=(2, 1, 2, 0)[i], tip=i % 2).moved(-6)
+    c.poly([(20, 25), (32, 25), (34, 28), (20, 28)], N); c.d.line([(21, 26), (32, 26)], fill=SILVER)
+    for x in range(21, 32, 2):
+        c.px(x, 27, STRAP)
+    # The screen leans back, half turned to whoever looks on.
+    c.poly([(30, 25), (32, 12), (41, 12), (39, 25)], N); c.poly([(32, 24), (33, 13), (40, 13), (38, 24)], (38, 44, 72, 255))
+    lines = ((34, 4, GREEN), (35, 3, YELLOW), (34, 3, PINK), (34, 4, Z))
+    for k, (x, long, colour) in enumerate(lines[:i + 2]):
+        c.box((x - k // 3, 15 + 2 * k, x - k // 3 + long - 1, 15 + 2 * k), colour)
+    for x, y in ((22, 24 - i % 2), (27, 23 + i % 2)):
+        c.box((x - 1, y - 1, x + 3, y + 2), N); c.box((x, y, x + 2, y + 1), A.hand or A.paw)
+    return sparks(c, ((29, 9), (36, 8), (41, 9), (32, 6)), YELLOW) if i == 3 else c
+
+
 def gum(i):
     """A pink bubble that grows, and bursts."""
     c = sit(i % 2, ("half", "half", "up", "wide", "glad")[i], nod=-(i == 2), tip=i % 2).moved(-5)
@@ -2548,6 +2564,8 @@ def moves():
         "shake": Move(draw(shake, 2), each(2, 70, 9), ["shake", "shake it", "shake yourself"]),
         "wave": Move(draw(wave, 2), each(2, 200, 5), ["wave", "say hi", "say hello", "wave at me"], "Hi!"),
         "book": Move(draw(book, 3), [(0, 1500), (1, 200), (0, 1500), (1, 200), (2, 900), (0, 900)], ["read a book", "read your book", "do your homework"], "What a story!"),
+        "code": Move(draw(coding, 4), [(0, 170), (1, 170)] * 7 + [(2, 170), (1, 170)] * 7 + [(3, 900)],
+                     ["write some code", "do some coding", "open your laptop", "program something"], "It works!"),
         "gum": Move(draw(gum, 5), [(0, 500), (1, 500), (2, 900), (3, 180), (4, 1100)], ["blow a bubble", "chew gum", "bubble gum"], "Pop!"),
         "kite": Move(draw(kite, 4), each(4, 300, 4), ["fly a kite", "kite"], "So high!"),
         "garden": Move(draw(garden, 4), [(0, 800), (1, 800), (2, 800), (3, 1700)], ["water the plant", "grow a flower", "plant a flower"], "It is growing!"),

@@ -27,11 +27,20 @@ import app.deskpet.voice.ListenActivity
 class PetMenu(private val context: Context, private val brain: Brain) {
     private var window: OverlayWindow? = null
 
-    /** Shows the main page, or the one with the games. */
-    fun open(pet: Area, screen: Area, games: Boolean = false) {
+    private enum class Page { MAIN, GAMES, FOCUS }
+
+    fun open(pet: Area, screen: Area) = open(pet, screen, Page.MAIN)
+
+    private fun open(pet: Area, screen: Area, page: Page) {
         close()
         brain.hold(true)
-        val panel = panel(if (games) ({ games() }) else ({ main { open(pet, screen, games = true) } }))
+        val panel = panel {
+            when (page) {
+                Page.MAIN -> main { open(pet, screen, it) }
+                Page.GAMES -> games()
+                Page.FOCUS -> for (minutes in FOCUS) item(context.getString(R.string.focus_minutes, minutes)) { brain.startFocus(minutes) }
+            }
+        }
         panel.measure(
             MeasureSpec.makeMeasureSpec(screen.width, MeasureSpec.AT_MOST),
             MeasureSpec.makeMeasureSpec(screen.height, MeasureSpec.AT_MOST),
@@ -82,7 +91,7 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         if (brain.guest == null) item(R.string.invite, brain::invite) else item(R.string.send_home, brain::sendGuestHome)
     }
 
-    private fun LinearLayout.main(showGames: () -> Unit) {
+    private fun LinearLayout.main(show: (Page) -> Unit) {
         val status = brain.status()
         item(R.string.talk) { ListenActivity.open(context) }
         if (brain.inSession) item(R.string.stop_listening, brain::stopListening)
@@ -90,13 +99,14 @@ class PetMenu(private val context: Context, private val brain: Brain) {
         if (brain.guide.isOn) item(R.string.road_end) { brain.guide.end() }
         item(R.string.new_reminder) { launch(QuickAddActivity::class.java) }
         for (minutes in TIMERS) item(context.getString(R.string.timer_minutes, minutes)) { brain.startTimer(minutes) }
+        if (status.isFocusing) item(R.string.stop_focus, brain::endFocus) else item(R.string.start_focus) { show(Page.FOCUS) }
         item(if (status.pomodoro == null) R.string.start_pomodoro else R.string.stop_pomodoro, brain::togglePomodoro)
         item(if (status.stopwatch) R.string.stop_stopwatch else R.string.start_stopwatch, brain::toggleStopwatch)
         addView(musicButtons(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         item(R.string.take_photo) { SnapActivity.open(context, selfie = false) }
         item(R.string.take_selfie) { SnapActivity.open(context, selfie = true) }
         item(R.string.do_trick, brain::doTrick)
-        item(R.string.games, showGames)
+        item(R.string.games) { show(Page.GAMES) }
         item(if (brain.isFlashlightOn) R.string.flashlight_off else R.string.flashlight_on, brain::toggleFlashlight)
         item(if (status.sleeping) R.string.wake_up else R.string.sleep, brain::toggleSleep)
         item(R.string.peek, brain::peek)
@@ -120,5 +130,6 @@ class PetMenu(private val context: Context, private val brain: Brain) {
 
     private companion object {
         val TIMERS = listOf(5, 10, 25)
+        val FOCUS = listOf(15, 25, 45, 60, 90)
     }
 }

@@ -38,7 +38,7 @@ class Picture {
 /** What the bubble shows. A ticker is a running clock that touches pass through, and so is the next turn on the way. */
 data class Speech(val text: String, val isTicker: Boolean, val isWay: Boolean = false)
 
-data class Ring(val text: String, val isAlarm: Boolean)
+data class Ring(val text: String, val isAlarm: Boolean, /** Worth being read out. */ val isAloud: Boolean)
 
 /** [signature] is true when the pet begins its own special move, [aloud] when the speech is an answer to be heard. [due] is what the user's own rules ask for now. [wantsCompany]: another pet may come by. */
 data class News(val speech: Speech?, val ring: Ring?, val unseen: List<String>, val signature: Boolean, val aloud: Boolean, val due: List<String>, val wantsCompany: Boolean, val save: Boolean)
@@ -65,6 +65,7 @@ data class Status(
     val notes: List<String>,
     val sleeping: Boolean,
     val pomodoro: String?,
+    val isFocusing: Boolean,
     val stopwatch: Boolean,
     val ringing: String?,
     val dueMillis: Long?,
@@ -287,6 +288,13 @@ class Engine(manifest: String, sheet: ByteArray, memory: String, private val clo
         JSONObject().put("code", code).put("is_day", isDay).put("celsius", celsius).put("wind", wind).put("place", place)
 
     fun togglePomodoro() = run("toggle_pomodoro")
+
+    /** Reads or codes along for so long. */
+    fun startFocus(minutes: Int) = run("focus", "minutes" to minutes)
+    fun endFocus() = run("end_focus")
+
+    /** Whether the user focuses, and [texts] do not ask to end that. */
+    fun ignores(texts: List<String>) = ask("ignores", "texts" to JSONArray(texts)).getBoolean("yes")
     fun toggleStopwatch() = run("toggle_stopwatch")
     /** Ends the timer that is shown, or another clock. */
     fun stopClock() = run("stop_clock")
@@ -368,7 +376,7 @@ private fun JSONArray.strings(): List<String> = List(length(), ::getString)
 
 private fun readNews(json: JSONObject) = News(
     speech = json.optJSONObject("speech")?.let { Speech(it.getString("text"), it.getString("kind") != "say", it.getString("kind") == "way") },
-    ring = json.optJSONObject("ring")?.let { Ring(it.getString("text"), it.getBoolean("alarm")) },
+    ring = json.optJSONObject("ring")?.let { Ring(it.getString("text"), it.getBoolean("alarm"), it.getBoolean("aloud")) },
     unseen = json.getJSONArray("unseen").strings(),
     signature = json.getBoolean("signature"),
     aloud = json.getBoolean("aloud"),
@@ -458,6 +466,7 @@ private fun readStatus(json: JSONObject) = Status(
     notes = json.getJSONArray("notes").strings(),
     sleeping = json.getBoolean("sleeping"),
     pomodoro = json.text("pomodoro"),
+    isFocusing = json.getBoolean("focusing"),
     stopwatch = json.getBoolean("stopwatch"),
     ringing = json.text("ringing"),
     dueMillis = if (json.isNull("due")) null else json.getLong("due") * 1000,

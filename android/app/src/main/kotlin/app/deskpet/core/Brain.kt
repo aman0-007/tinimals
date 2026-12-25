@@ -87,6 +87,7 @@ class Brain(
     /** The phone to touch, or null without Android's permission. */
     private val phone: () -> Phone? = { HandsService.connected },
     atlas: Atlas = Atlas(),
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val settings = Settings(context)
     private var animal = settings.animal
@@ -141,6 +142,7 @@ class Brain(
     val silencer = Silencer(AndroidSounds(context))
     private val session = Session(listener, silencer, object : Session.Events {
         override fun onWords(soFar: String) {
+            if (isIgnored(listOf(soFar))) return
             if (isMeant(soFar)) return listen(soFar)
             // Other people's talk is not worth a bubble.
             isHearingWords = true
@@ -268,7 +270,11 @@ class Brain(
         }
         if (news.wantsCompany && settings.guests) main.post(::invite)
         news.unseen.forEach(notifications::showNote)
-        news.ring?.let(ringer::start)
+        news.ring?.let {
+            ringer.start(it)
+            // After the chime.
+            if (it.isAloud) main.postDelayed({ if (ringer.isRinging) speakOver(it.text) }, CHIME_MILLIS)
+        }
         speech?.takeIf { it != before && !it.isTicker && !isListening && !ringer.isRinging }
             ?.let { silencer.whenHeard { voice.speak(it.text, settings.voice) } }
         if (news.aloud && inSession && !ringer.isRinging) speech?.let { speakOver(it.text) }
@@ -575,12 +581,23 @@ class Brain(
     /** When the user last talked with the pet, or it asked something. */
     private var lastTalk = -ATTENTION_MILLIS
 
+    /** Whether the user focuses, and says something else than to end that. Only what is still going on can be stopped. */
+    private fun isIgnored(texts: List<String>) = !isWorking && question == null && engine.ignores(texts)
+
     /** Whether [sentence] is for the pet, and not one for somebody else in the room. */
     private fun isMeant(sentence: String) = !inSession || question != null || isAdvisorAsking || errands.isBusy ||
         SystemClock.elapsedRealtime() - lastTalk < ATTENTION_MILLIS || Attention.isFor(sentence, settings.names)
 
     /** A sentence from the microphone, which may be about anything while it is always on. */
     private fun hear(texts: List<String>) {
+        if (isIgnored(texts)) {
+            // In a session it just keeps quiet, but whoever calls it should know why.
+            if (!inSession) {
+                listen(null)
+                say(context.getString(R.string.focus_is_on))
+            }
+            return
+        }
         val isKnown = engine.isSure(texts, appNames())
         if (!isKnown && texts.none(::isMeant)) {
             isHearing = false
@@ -1170,6 +1187,10 @@ class Brain(
     private fun announce() {
         val news = inbox.find(untold).filterNot { it.app == phone()?.app() }
         if (news.isEmpty() || !isVisible) return untold.clear()
+        if (status().isFocusing) {
+            main.postDelayed(announce, NEWS_AFTER_FOCUS_MILLIS)
+            return
+        }
         if (!isFree()) {
             main.postDelayed(announce, NEWS_AGAIN_MILLIS)
             return
@@ -1225,7 +1246,7 @@ class Brain(
     /** Somebody calls, or null once that is over. */
     fun onCall(caller: Caller?) {
         this.caller = caller ?: return run { this.caller = null }
-        if (!settings.announceCalls || !isVisible) return
+        if (!settings.announceCalls || !isVisible || status().isFocusing) return
         lastTalk = SystemClock.elapsedRealtime()
         readOut(context.getString(R.string.calling, caller.name.ifEmpty { context.getString(R.string.somebody) }))
     }
@@ -1270,6 +1291,8 @@ class Brain(
     fun startTimer(minutes: Int) = act { engine.startTimer(minutes) }
     fun remove(index: Int) = act { engine.remove(index) }
     fun togglePomodoro() = act { engine.togglePomodoro() }
+    fun startFocus(minutes: Int) = act { engine.startFocus(minutes) }
+    fun endFocus() = act { engine.endFocus() }
     fun toggleStopwatch() = act { engine.toggleStopwatch() }
 
     fun dismiss() = act {
@@ -1309,11 +1332,11 @@ class Brain(
     private fun scheduleNext() = engine.status().let { scheduler.schedule(it.dueMillis, it.dueIsAlarm) }
 
     private fun openEngine() = try {
-        Engine(character.manifest, character.sheet, file.read())
+        Engine(character.manifest, character.sheet, file.read(), clock)
     } catch (e: IllegalArgumentException) {
         Log.e("Deskpet", "Starting fresh, the old memory is kept aside", e)
         file.setAside()
-        Engine(character.manifest, character.sheet, "")
+        Engine(character.manifest, character.sheet, "", clock)
     }
 
     private companion object {
@@ -1327,6 +1350,8 @@ class Brain(
         const val ATTENTION_MILLIS = 60_000L
         const val NEWS_MILLIS = 2_500L
         const val NEWS_AGAIN_MILLIS = 3_000L
+        const val NEWS_AFTER_FOCUS_MILLIS = 15_000L
+        const val CHIME_MILLIS = 1_500L
         const val MOST_NAMES = 3
         const val MOST_READ = 5
         const val LONGEST_NOTICE = 300

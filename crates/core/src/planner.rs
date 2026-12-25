@@ -1,6 +1,7 @@
-//! Timers, alarms, repeating reminders, date countdowns, stopwatch, Pomodoro.
+//! Timers, alarms, repeating reminders, date countdowns, stopwatch, Pomodoro, focus mode.
 
 use crate::clock::{format_date, format_span, format_time, Clock, DAY};
+use crate::{Focus, Work};
 use serde::{Deserialize, Serialize};
 
 /// Rung later than this, an entry is reported as missed.
@@ -119,6 +120,8 @@ struct Pomodoro {
 pub enum Event {
     /// Needs attention until the user reacts.
     Ring(String),
+    /// The focus time is over, which should be heard as well.
+    Break(String),
     /// Worth a passing mention.
     Say(String),
 }
@@ -128,6 +131,7 @@ pub enum Event {
 pub struct Planner {
     stopwatch: Option<i64>,
     pomodoro: Option<Pomodoro>,
+    focus: Option<Focus>,
     entries: Vec<Entry>,
 }
 
@@ -180,11 +184,26 @@ impl Planner {
     }
 
     pub fn start_pomodoro(&mut self, now: &Clock) {
+        self.focus = None;
         self.pomodoro = Some(Pomodoro { phase: Phase::Focus, ends: now.unix + FOCUS, rounds: 0 });
     }
 
     pub fn stop_pomodoro(&mut self) {
         self.pomodoro = None;
+    }
+
+    pub fn start_focus(&mut self, secs: i64, work: Option<Work>, now: &Clock) -> Result<(), String> {
+        self.focus = Some(Focus::new(secs, work, now)?);
+        self.pomodoro = None;
+        Ok(())
+    }
+
+    pub fn end_focus(&mut self) -> Option<Focus> {
+        self.focus.take()
+    }
+
+    pub fn focus(&self) -> Option<&Focus> {
+        self.focus.as_ref()
     }
 
     pub fn phase(&self) -> Option<Phase> {
@@ -193,6 +212,9 @@ impl Planner {
 
     /// The running clock to float above the pet, if any.
     pub fn ticker(&self, now: &Clock) -> Option<String> {
+        if let Some(focus) = &self.focus {
+            return Some(focus.ticker(now));
+        }
         if let Some(ends) = self.next_timer() {
             return Some(format_span(ends - now.unix));
         }
@@ -214,7 +236,7 @@ impl Planner {
     /// Seconds until something is due.
     pub fn next_due(&self, now: &Clock) -> Option<i64> {
         let entries = self.entries.iter().map(|e| e.due_unix(now));
-        entries.chain(self.pomodoro.iter().map(|p| p.ends)).min().map(|t| (t - now.unix).max(0))
+        entries.chain(self.pomodoro.iter().map(|p| p.ends)).chain(self.focus.iter().map(Focus::ends)).min().map(|t| (t - now.unix).max(0))
     }
 
     /// Whether something due within `secs` is an alarm rather than a nudge.
@@ -269,6 +291,9 @@ impl Planner {
                 }
             }
         });
+        if let Some(focus) = self.focus.take_if(|f| f.is_over(now)) {
+            events.push(if focus.is_long_over(now) { Event::Say("The focus time is over".into()) } else { Event::Break(focus.praise()) });
+        }
         if let Some(p) = &mut self.pomodoro {
             if now.unix - p.ends > LATE {
                 // The PC slept through it, so this session is over.

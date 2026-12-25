@@ -5,7 +5,7 @@
 use crate::voice::{norm, spoken_words};
 
 /// English words as Hindi speech recognition writes them.
-const BORROWED: [(&str, &str); 58] = [
+const BORROWED: [(&str, &str); 61] = [
     ("व्हाट्सएप", "whatsapp"), ("व्हाट्सऐप", "whatsapp"), ("वॉट्सऐप", "whatsapp"), ("वाट्सएप", "whatsapp"), ("व्हाट्सप्प", "whatsapp"),
     ("यूट्यूब", "youtube"), ("इंस्टाग्राम", "instagram"), ("फेसबुक", "facebook"), ("फ़ेसबुक", "facebook"), ("कैमरा", "camera"),
     ("क्रोम", "chrome"), ("गूगल", "google"), ("मैप्स", "maps"), ("मैप", "maps"), ("गैलरी", "gallery"), ("सेटिंग्स", "settings"),
@@ -15,7 +15,7 @@ const BORROWED: [(&str, &str); 58] = [
     ("साउंड", "sound"), ("होम", "home"), ("ओपन", "open"), ("क्लोज", "close"), ("क्लोज़", "close"), ("सेंड", "send"), ("टाइप", "type"),
     ("ऑन", "on"), ("ऑफ", "off"), ("ऑफ़", "off"), ("क्लिक", "click"), ("टैप", "tap"), ("स्क्रीनशॉट", "screenshot"), ("नंबर", "numbers"),
     ("नोटिफिकेशन", "notifications"), ("डिलीट", "delete"), ("म्यूट", "mute"), ("टाइम", "time"), ("मिनट", "minute"), ("ऐप", "app"),
-    ("ऐप्स", "apps"), ("डांस", "dance"), ("स्टॉप", "stop"), ("स्क्रीन", "screen"),
+    ("ऐप्स", "apps"), ("डांस", "dance"), ("स्टॉप", "stop"), ("स्क्रीन", "screen"), ("फोकस", "focus"), ("फ़ोकस", "focus"), ("मोड", "mode"),
 ];
 
 const CONSONANTS: [(char, &str); 34] = [
@@ -114,7 +114,7 @@ const HINT: &str = "zara jara please plz jaldi ab abhi mera meri mere";
 
 /// Only words that are surely not English.
 const HINDI: &str = "karo karna kariye kijiye kardo kholo khol kholna kholiye kholdo bhejo bhej bhejna bhejdo bhejiye bolo kaho likho \
-    batao jao jaao jaiye chalo aao neeche nichey upar uper oopar peeche wapas vapas jalao jalado bujhao band chalu chalao dabao dabaye \
+    batao jao jaao jaiye chalo aao neeche nichey upar uper oopar peeche wapas vapas jalao jalado bujhao band chalu chalao shuru khatam dabao dabaye \
     khincho kheecho khicho kheench nikalo padho sunao suno sunna sunte dikhao mitao hatao badhao badha ghatao ruko rukja chup nacho \
     naacho kudo khao ghumo palto khelo dahado hilao uchalo mausam mosam barish baarish gana gaana gaane bajao baja agla pichla sikka kitne kitni kitna baje samay lagao yaad haan nahi nahin mat rehne bas lo naya naye uthao kaato";
 
@@ -200,7 +200,7 @@ fn clause(words: &[Word]) -> Option<String> {
         Some((verb, object)) if last.is(DO) => (verb, object),
         _ => (last, before),
     };
-    reminder(words).or_else(|| simple(words, &has)).or_else(|| on_object(verb, object, last.is(DO)))
+    focus(words).or_else(|| reminder(words)).or_else(|| simple(words, &has)).or_else(|| on_object(verb, object, last.is(DO)))
 }
 
 /// Requests told by the words in them, in whatever order.
@@ -392,6 +392,24 @@ fn message(words: &[Word]) -> Option<String> {
         let text = &rest[noun..end - 1];
         write(if text.last().is_some_and(is_noun) { &text[..text.len() - 1] } else { text })
     })
+}
+
+/// "10 minute ke liye focus mode chalu karo", "focus mode band karo".
+fn focus(words: &[Word]) -> Option<String> {
+    let has = |of: &str| words.iter().any(|w| w.is(of));
+    if !has("focus") {
+        return None;
+    }
+    if has("band khatam ruko roko off") {
+        return Some("stop focus mode".into());
+    }
+    let time = words.windows(2).find_map(|w| Some((number(&w[0])?, &w[1])).filter(|(_, unit)| unit.is("minute ghante ghanta second")));
+    let time = time.map(|(count, unit)| match () {
+        () if unit.is("minute") => format!(" for {count} minutes"),
+        () if unit.is("second") => format!(" for {count} seconds"),
+        () => format!(" for {count} hours"),
+    });
+    has("chalu shuru lagao chalao karo karna kardo").then(|| format!("start focus mode{}", time.unwrap_or_default()))
 }
 
 /// "10 minute ka timer lagao", "5 baje dawai lena yaad dilana".

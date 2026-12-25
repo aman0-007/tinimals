@@ -24,6 +24,8 @@ a coin, a sound and a name of its own. You can also [add an animal](#adding-an-a
 - **Water breaks:** every hour or so it drinks a glass, asks you to join in, and counts yours.
 - **Feels the phone:** shaking makes it dizzy, and a very bright screen makes it cover its eyes.
 - **Reminders, timers and alarms**, a Pomodoro timer and a stopwatch, typed or spoken.
+- **Focus mode:** say "start focus mode for 30 minutes" and put the phone down. After five seconds your pet reads or codes along with
+  you, keeps new messages for later, and listens to nothing but "stop focus mode". When the time is over it tells you to take a break.
 - **Voice control:** open apps, switch the flashlight on, flip a coin, ask the time or battery.
 - **Messages and calls:** it tells you who wrote or is calling, reads it out, and answers for you.
 - **Remembers you:** facts, people, and rules of your own such as "when I reach home, play music". It learns what you usually ask for.
